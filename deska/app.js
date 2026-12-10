@@ -5,30 +5,43 @@
 // el puente que corre en la Mac de la persona los mueve a la API local.
 // El token que da el emparejamiento vive en deska.storage: no hay secretos
 // dentro del paquete.
+//
+// Los textos de estados y mensajes son los del diseño v1 de la App
+// (diseno/v1/LEEME.md), para que el panel y la App digan lo mismo.
 
 const RELEVO = 'https://cuadrilla-relevo.worldbrain.workers.dev'
 const RAPIDO_MS = 3000
 const LENTO_MS = 15000
 const ERROR_MS = 10000
 const FINALES = new Set(['listo', 'fallo'])
+const ACTIVOS = new Set(['recibido', 'planeando', 'trabajando', 'revisando'])
 
-const ESTADOS = {
-  recibido: 'Recibido. El jefe lo va a leer.',
-  planeando: 'El jefe está planeando el trabajo.',
-  trabajando: 'La cuadrilla está trabajando.',
-  revisando: 'El revisor está comprobando cada pieza.',
-  listo: 'Listo. Aquí está tu entrega.',
-  necesita_tu_ayuda: 'El jefe necesita tu ayuda.',
-  fallo: 'Algo falló y la cuadrilla se detuvo.',
+// Titular según el estado del encargo (diseño v1, pantalla b).
+const TITULARES = {
+  recibido: 'Recibimos tu encargo',
+  planeando: 'El jefe está repartiendo el trabajo',
+  trabajando: 'La cuadrilla está trabajando',
+  revisando: 'El revisor está comprobando todo',
+  listo: 'Tu encargo está listo',
+  necesita_tu_ayuda: 'Necesitamos algo de ti',
+  fallo: 'No pudimos terminar tu encargo',
 }
-const CORTOS = {
-  recibido: 'Recibido', planeando: 'Planeando', trabajando: 'Trabajando', revisando: 'Revisando',
-  listo: 'Listo', necesita_tu_ayuda: 'Te pregunta', fallo: 'Falló',
+// Pastilla corta de la lista de encargos (solo del panel; el diseño no la define).
+const CHIPS = {
+  recibido: 'Recibido', planeando: 'Repartiendo', trabajando: 'Trabajando', revisando: 'En revisión',
+  listo: 'Listo', necesita_tu_ayuda: 'Necesitamos algo de ti', fallo: 'Detenido',
 }
-const TAREAS = { pendiente: 'En espera', trabajando: 'Trabajando', revisando: 'En revisión', lista: 'Lista', fallo: 'Falló' }
-const ROLES = { jefe: 'Jefe', trabajador: 'Trabajador', revisor: 'Revisor' }
+const PASTILLAS = { pendiente: 'En espera', trabajando: 'Trabajando', revisando: 'En revisión', lista: 'Lista', fallo: 'Falló' }
+const ROLES = { jefe: 'Jefe', marca: 'Marca', pagina: 'Página', cartel: 'Cartel', redes: 'Redes', revisor: 'Revisor' }
+// El núcleo marca las piezas con rol «trabajador» y el id de la pieza.
+const ROL_POR_ID = { marca: 'Marca', pagina: 'Página', cartel: 'Cartel', posts: 'Redes', redes: 'Redes' }
+const MESES3 = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC']
 
 const $ = (id) => document.getElementById(id)
+const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
+const nombreRol = (t) => ROLES[t.rol] || ROL_POR_ID[t.id] || capital(t.rol || '')
+const esHttps = (url) => typeof url === 'string' && url.startsWith('https://')
+const esRechazo = (d) => d.estado === 'fallo' && (d.tareas || []).length === 1 && d.tareas[0].rol === 'jefe'
 
 function h(tag, props = {}, ...hijos) {
   const el = document.createElement(tag)
@@ -37,15 +50,22 @@ function h(tag, props = {}, ...hijos) {
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v)
     else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v)
   }
-  for (const hijo of hijos.flat()) if (hijo != null) el.append(hijo)
+  for (const hijo of hijos.flat()) if (hijo != null && hijo !== false) el.append(hijo)
   return el
 }
 
-function hora(iso) {
-  if (!iso) return ''
+function fecha(iso) {
   const d = new Date(iso)
-  // El panel está en español; la hora también, sin importar el idioma de Deska.
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })
+  return Number.isNaN(d.getTime()) ? null : d
+}
+// El panel está en español; la hora también, sin importar el idioma de Deska: «3:22 p.m.»
+const hora = (iso) => { const d = fecha(iso); return d ? d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : '' }
+const dia = (iso) => { const d = fecha(iso); return d ? d.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }) : '' }
+
+// Direcciones dentro de la evidencia van en mono.
+function conDirecciones(texto) {
+  const partes = String(texto || '').split(/((?:https?:\/\/)?(?:[\w-]+\.)+(?:pages\.dev|workers\.dev)\S*|https?:\/\/\S+|wa\.me\/\S+)/g)
+  return partes.map((p, i) => (i % 2 ? h('code', {}, p) : p))
 }
 
 function mostrarError(id, texto) {
@@ -97,9 +117,11 @@ let datos = (await deska.storage.get('cache')) || null // último /v1/estado, pa
 let vista = token ? { nombre: 'inicio' } : { nombre: 'emparejar' }
 let reloj = null
 let fallos = 0
-let respondidas = new Set() // ids con respuesta en camino
+const respondidas = new Set() // ids con respuesta en camino
+const escribiendo = new Set() // ids donde la persona eligió «Escribir otra respuesta»
 let ultimaCache = null
 let ultimoTitulo = null
+let vistos = new Map() // id -> { estado, tareas: Map(id -> estado) }, para anunciar cambios
 
 deska.on('storage', ({ key, value }) => {
   // Otra copia del panel se emparejó o se desconectó.
@@ -118,15 +140,15 @@ function conexion() {
   if (fallos > 0) { el.textContent = 'Sin relevo'; el.classList.add('mal'); return }
   if (!datos) { el.textContent = 'Conectando…'; return }
   if (datos.puente && datos.puente.conectado) { el.textContent = 'Tu Mac, conectada'; el.classList.add('bien'); return }
-  el.textContent = datos.puente && datos.puente.visto ? `Tu Mac no responde desde ${hora(datos.puente.visto)}` : 'Tu Mac no ha respondido'
+  el.textContent = datos.puente && datos.puente.visto ? `Tu Mac no responde desde las ${hora(datos.puente.visto)}` : 'Tu Mac no ha respondido'
   el.classList.add('mal')
 }
 
 function titulo() {
   if (!datos || !token) return
-  const activos = datos.encargos.filter((e) => !FINALES.has(e.estado))
   const ayuda = datos.encargos.filter((e) => e.estado === 'necesita_tu_ayuda').length
-  const t = (ayuda ? `${ayuda} te pregunta${ayuda > 1 ? 'n' : ''}` : activos.length ? `${activos.length} en marcha` : null) || init.panel.name
+  const activos = datos.encargos.filter((e) => ACTIVOS.has(e.estado)).length
+  const t = ayuda ? TITULARES.necesita_tu_ayuda : activos ? TITULARES.trabajando : init.panel.name
   if (t === ultimoTitulo) return
   ultimoTitulo = t
   deska.setTitle(t).catch(() => {})
@@ -136,12 +158,23 @@ function titulo() {
 async function avisar(antes, ahora) {
   if (!antes || !init.permissions.includes('notify')) return
   const previo = new Map(antes.encargos.map((e) => [e.id, e.estado]))
-  const cambios = ahora.encargos.filter((e) => previo.has(e.id) && previo.get(e.id) !== e.estado && (e.estado === 'necesita_tu_ayuda' || e.estado === 'listo'))
-  if (!cambios.length) return
-  const e = cambios[0]
-  const title = e.estado === 'listo' ? 'Tu encargo está listo' : 'El jefe te pregunta algo'
-  try { await deska.notify({ title, body: e.texto.slice(0, 200) }) } catch (err) { console.warn(err.code) }
+  const e = ahora.encargos.find((x) => previo.has(x.id) && previo.get(x.id) !== x.estado && (x.estado === 'necesita_tu_ayuda' || x.estado === 'listo'))
+  if (!e) return
+  try { await deska.notify({ title: TITULARES[e.estado], body: e.texto.slice(0, 200) }) } catch (err) { console.warn(err.code) }
 }
+
+// Una sola región aria-live: «Página: Lista. Cartel: Trabajando» y el titular nuevo.
+function anunciar(d) {
+  const antes = vistos.get(d.id)
+  const ahora = { estado: d.estado, tareas: new Map((d.tareas || []).map((t) => [t.id, t.estado])) }
+  vistos.set(d.id, ahora)
+  if (!antes) return
+  const partes = (d.tareas || []).filter((t) => antes.tareas.get(t.id) !== t.estado).map((t) => `${nombreRol(t)}: ${PASTILLAS[t.estado] || t.estado}`)
+  if (antes.estado !== d.estado) partes.push(titularDe(d))
+  if (partes.length) $('anuncio').textContent = partes.join('. ')
+}
+
+const titularDe = (d) => (esRechazo(d) ? 'Este encargo no lo podemos hacer' : TITULARES[d.estado] || d.estado)
 
 // --- sondeo ---------------------------------------------------------------------
 
@@ -187,15 +220,27 @@ async function olvidar(motivo) {
   dibujar()
 }
 
+function irA(nueva) {
+  vista = nueva
+  dibujar()
+  window.scrollTo(0, 0)
+}
+
+async function pedir(texto) {
+  const r = await relevo('/v1/encargos', { metodo: 'POST', cuerpo: { texto } })
+  if (datos) datos.pedidos.push({ n: r.pedido, tipo: 'encargar', estado: 'en_cola', texto, creado: new Date().toISOString() })
+  sondear()
+  return r
+}
+
 // --- vistas ---------------------------------------------------------------------
 
 function dibujar() {
   conexion()
   titulo()
   const main = $('vista')
-  const plantilla = $(`t-${vista.nombre}`)
   if (main.dataset.vista !== vista.nombre) {
-    main.replaceChildren(plantilla.content.cloneNode(true))
+    main.replaceChildren($(`t-${vista.nombre}`).content.cloneNode(true))
     main.dataset.vista = vista.nombre
     delete main.dataset.firma
     montar[vista.nombre]()
@@ -214,8 +259,7 @@ const montar = {
         const r = await relevo('/v1/emparejar', { metodo: 'POST', cuerpo: { codigo: $('codigo').value } })
         token = r.token
         await deska.storage.set('token', token)
-        vista = { nombre: 'inicio' }
-        dibujar()
+        irA({ nombre: 'inicio' })
         sondear()
       } catch (err) {
         mostrarError('e-emparejar', err.message)
@@ -225,19 +269,24 @@ const montar = {
   },
 
   inicio() {
+    if (vista.texto) $('texto').value = vista.texto
+    for (const b of document.querySelectorAll('.ejemplo')) {
+      b.addEventListener('click', () => { $('texto').value = b.textContent; $('texto').focus() })
+    }
     $('f-encargo').addEventListener('submit', async (ev) => {
       ev.preventDefault()
       const boton = ev.submitter
       const texto = $('texto').value.trim()
-      if (texto.length < 3) return mostrarError('e-encargo', 'Escribe un poco más de lo que necesitas.')
+      const vacio = texto.length < 3
+      $('n-encargo').hidden = vacio
+      if (vacio) return mostrarError('e-encargo', 'Escribe tu encargo para empezar.')
       boton.disabled = true
       mostrarError('e-encargo', '')
       try {
-        const r = await relevo('/v1/encargos', { metodo: 'POST', cuerpo: { texto } })
+        await pedir(texto)
         $('texto').value = ''
-        if (datos) datos.pedidos.push({ n: r.pedido, tipo: 'encargar', estado: 'en_cola', texto, creado: new Date().toISOString() })
+        delete vista.texto
         dibujar()
-        sondear()
       } catch (err) {
         if (err.status === 401) return olvidar(err.message)
         mostrarError('e-encargo', err.message)
@@ -252,10 +301,44 @@ const montar = {
   },
 
   encargo() {
-    $('b-volver').addEventListener('click', () => { vista = { nombre: 'inicio' }; dibujar() })
+    $('b-volver').addEventListener('click', () => irA({ nombre: 'inicio' }))
+    $('b-otra').addEventListener('click', () => { escribiendo.add(vista.id); delete $('vista').dataset.firma; dibujar(); $('respuesta').focus() })
     $('f-respuesta').addEventListener('submit', (ev) => {
       ev.preventDefault()
-      responder($('respuesta').value.trim(), ev.submitter)
+      const texto = $('respuesta').value.trim()
+      if (!texto) return mostrarError('e-respuesta', 'Escribe tu respuesta.')
+      responder(texto, ev.submitter)
+    })
+    $('f-telefono').addEventListener('submit', (ev) => {
+      ev.preventDefault()
+      let digitos = $('telefono').value.replace(/\D/g, '')
+      if (digitos.length === 12 && digitos.startsWith('52')) digitos = digitos.slice(2)
+      if (digitos.length === 13 && digitos.startsWith('521')) digitos = digitos.slice(3)
+      if (digitos.length !== 10) return mostrarError('e-respuesta', 'Faltan números: escribe los 10 dígitos de tu WhatsApp.')
+      responder(digitos, ev.submitter)
+    })
+    $('b-otro').addEventListener('click', () => { irA({ nombre: 'inicio' }); $('texto').focus() })
+    $('b-cambiar').addEventListener('click', () => {
+      const d = datos && datos.detalles[vista.id]
+      irA({ nombre: 'inicio', texto: d ? d.texto : '' })
+      $('texto').focus()
+    })
+    $('b-whatsapp').addEventListener('click', () => {
+      irA({ nombre: 'inicio', texto: 'Quiero mi página para que me pidan por WhatsApp' })
+      $('texto').focus()
+    })
+    $('b-reintentar').addEventListener('click', async (ev) => {
+      const d = datos && datos.detalles[vista.id]
+      if (!d) return
+      ev.currentTarget.disabled = true
+      try {
+        await pedir(d.texto)
+        irA({ nombre: 'inicio' })
+      } catch (err) {
+        if (err.status === 401) return olvidar(err.message)
+        mostrarError('e-fallo', err.message)
+        ev.currentTarget.disabled = false
+      }
     })
   },
 }
@@ -286,9 +369,9 @@ const refrescar = {
           ? h('span', { class: 'chip fallo', title: p.error || '' }, 'No se pudo pedir')
           : h('span', { class: 'chip' }, 'Enviando a tu Mac…'))),
       ...datos.encargos.map((e) => h('li', {},
-        h('button', { class: 'fila-encargo', type: 'button', onclick: () => { vista = { nombre: 'encargo', id: e.id }; dibujar() } },
+        h('button', { class: 'fila-encargo', type: 'button', onclick: () => irA({ nombre: 'encargo', id: e.id }) },
           h('span', { class: 'texto' }, e.texto),
-          h('span', { class: `chip ${e.estado}` }, CORTOS[e.estado] || e.estado),
+          h('span', { class: `chip ${e.estado}` }, CHIPS[e.estado] || e.estado),
           h('span', { class: 'hora' }, hora(e.creado))))),
     ]
     lista.replaceChildren(...(filas.length ? filas : [h('li', { class: 'vacio' }, 'Todavía no pides nada. Escribe arriba lo que necesitas.')]))
@@ -300,87 +383,182 @@ const refrescar = {
       $('d-texto').textContent = 'Este encargo ya no está en la lista.'
       return
     }
-    const firma = JSON.stringify([d, respondidas.has(d.id)])
+    const firma = JSON.stringify([d, respondidas.has(d.id), escribiendo.has(d.id)])
     if ($('vista').dataset.firma === firma) return
     $('vista').dataset.firma = firma
+    anunciar(d)
+
+    const tareas = d.tareas || []
+    const rechazo = esRechazo(d)
+
+    // Cabeza: el encargo y su titular
     $('d-texto').textContent = d.texto
-    const estado = $('d-estado')
-    estado.textContent = ESTADOS[d.estado] || d.estado
-    estado.className = `estado-grande ${d.estado}`
+    $('d-titular').textContent = titularDe(d)
+    $('d-titular').className = `titular ${d.estado}`
+    const listas = tareas.filter((t) => t.estado === 'lista').length
+    let sub = `Empezó a las ${hora(d.creado)}`
+    if (tareas.length > 1) sub += ` · ${listas} de ${tareas.length} tareas listas`
+    if (rechazo) sub = 'El jefe de cuadrilla revisó tu encargo'
+    else if (d.estado === 'fallo') sub = 'Encargo detenido'
+    $('d-sub').textContent = sub
+    $('d-nota').hidden = !ACTIVOS.has(d.estado)
 
-    // Pregunta del jefe
-    const caja = $('d-pregunta')
-    caja.hidden = !d.pregunta
-    if (d.pregunta) {
-      const enviada = respondidas.has(d.id)
-      $('p-texto').textContent = d.pregunta.texto
-      $('p-opciones').replaceChildren(...(d.pregunta.opciones || []).map((o) =>
-        h('button', { class: 'opcion', type: 'button', disabled: enviada, onclick: (ev) => responder(o, ev.currentTarget) }, o)))
-      $('f-respuesta').hidden = enviada
-      $('p-enviada').hidden = !enviada
-    }
+    pintarPregunta(d)
+    pintarFallo(d, rechazo)
+    pintarComprobante(d)
+    pintarEntrega(d)
 
-    // Entrega
-    const entrega = $('d-entrega')
-    entrega.hidden = !d.entrega
-    if (d.entrega) {
-      $('x-resumen').textContent = d.entrega.resumen || ''
-      $('x-enlaces').replaceChildren(...(d.entrega.enlaces || []).map((l) => botonAbrir(l.titulo, l.url, 'principal')))
-      const archivos = d.entrega.archivos || []
-      $('x-archivos').replaceChildren(...archivos.map((a) => {
-        const local = !esHttps(a.url)
-        return h('li', {}, botonAbrir(local ? `${a.titulo} · en tu Mac` : a.titulo, a.url, 'archivo'),
-          a.tipo ? h('span', { class: 'tipo' }, a.tipo.toUpperCase()) : null)
-      }))
-      $('x-local').hidden = !archivos.some((a) => !esHttps(a.url))
-      $('x-comprobante').replaceChildren(...(d.entrega.comprobante || []).map((c) =>
-        h('li', { class: c.resultado === 'ok' ? 'ok' : 'fallo' },
-          h('span', { class: 'marca-prueba', 'aria-hidden': 'true' }, c.resultado === 'ok' ? '✓' : '✗'),
-          h('span', {}, h('span', { class: 'sr' }, c.resultado === 'ok' ? 'Pasó: ' : 'Falló: '), c.prueba,
-            h('span', { class: 'evidencia' }, c.evidencia || '')))))
-    }
-
-    // Tareas
-    $('d-tareas').replaceChildren(...(d.tareas || []).map((t) => h('li', { class: `tarea ${t.estado}` },
-      h('div', { class: 'tarea-cabeza' },
-        h('span', { class: 'rol' }, ROLES[t.rol] || t.rol),
-        h('span', { class: `chip ${t.estado}` }, TAREAS[t.estado] || t.estado)),
-      h('p', { class: 'tarea-titulo' }, t.titulo),
-      h('p', { class: 'secundario' }, t.detalle || ''))))
+    // Lo que hace cada quien
+    $('d-hueco').hidden = !(tareas.length <= 1 && ACTIVOS.has(d.estado))
+    $('d-tareas').replaceChildren(...tareas.map((t) => {
+      const pastilla = d.estado === 'fallo' && t.estado === 'pendiente' ? 'No empezó' : PASTILLAS[t.estado] || t.estado
+      return h('li', { class: `tarea ${t.estado}` },
+        h('div', { class: 'tarea-cabeza' },
+          h('span', { class: 'rol' }, nombreRol(t)),
+          h('span', { class: `chip ${t.estado}` }, pastilla)),
+        h('p', { class: 'tarea-titulo' }, t.titulo),
+        h('p', { class: 'secundario' }, t.detalle || ''))
+    }))
   },
 }
 
-const esHttps = (url) => typeof url === 'string' && url.startsWith('https://')
+function pintarPregunta(d) {
+  const caja = $('d-pregunta')
+  caja.hidden = !d.pregunta
+  if (!d.pregunta) return
+  const enviada = respondidas.has(d.id)
+  // La primera oración que termina en «?» va en grande; el resto, debajo.
+  const m = String(d.pregunta.texto || '').match(/^([\s\S]*?\?)\s*([\s\S]*)$/)
+  $('p-texto').textContent = m ? m[1] : d.pregunta.texto
+  $('p-resto').textContent = m ? m[2] : ''
+  $('p-resto').hidden = !(m && m[2])
+  const opciones = d.pregunta.opciones || []
+  const telefono = !opciones.length && /whatsapp|tel[eé]fono|n[uú]mero/i.test(d.pregunta.texto || '')
+  const otra = escribiendo.has(d.id)
+  $('p-opciones').replaceChildren(...opciones.map((o) =>
+    h('button', { class: 'opcion', type: 'button', disabled: enviada, onclick: (ev) => responder(o, ev.currentTarget) }, o)))
+  $('p-opciones').hidden = !opciones.length
+  $('b-otra').hidden = enviada || !opciones.length || otra
+  $('f-telefono').hidden = enviada || !telefono
+  $('f-respuesta').hidden = enviada || telefono || (opciones.length > 0 && !otra)
+  $('p-enviada').hidden = !enviada
+}
 
-// deska.openUrl solo abre https y debe llamarse directo desde el clic. Los
-// archivos que Cuadrilla sirve en http://127.0.0.1 quedan como botón apagado.
+function pintarFallo(d, rechazo) {
+  const caja = $('d-fallo')
+  caja.hidden = d.estado !== 'fallo'
+  if (d.estado !== 'fallo') return
+  const tareas = d.tareas || []
+  const fallida = rechazo ? tareas[0] : tareas.find((t) => t.estado === 'fallo') || tareas[0]
+  $('f-etiqueta').textContent = rechazo ? 'Por qué' : 'Qué pasó'
+  $('f-detalle').textContent = (fallida && fallida.detalle) || ''
+  $('f-puede').hidden = !rechazo
+  $('b-reintentar').hidden = rechazo
+  $('b-whatsapp').hidden = !rechazo
+  const publicada = (d.entrega && (d.entrega.enlaces || []).length > 0) ||
+    tareas.some((t) => (t.id === 'pagina' || t.rol === 'pagina') && t.estado === 'lista')
+  // Desde el panel solo se reenvía el texto, así que no prometemos «la misma foto».
+  $('f-nota').textContent = rechazo
+    ? 'No se hizo ni se publicó nada con este encargo.'
+    : publicada
+      ? 'Tu página sí quedó publicada. Si lo intentas otra vez, usamos el mismo texto.'
+      : 'No se publicó nada a tu nombre. Si lo intentas otra vez, usamos el mismo texto.'
+}
+
+function pintarComprobante(d) {
+  const pruebas = (d.entrega && d.entrega.comprobante) || []
+  const caja = $('d-comprobante')
+  caja.hidden = !pruebas.length
+  if (!pruebas.length) return
+  const ok = pruebas.filter((p) => p.resultado === 'ok').length
+  const malas = pruebas.length - ok
+  $('c-etiqueta').textContent = d.estado === 'fallo' ? 'Lo que encontró el revisor' : 'Comprobante del revisor'
+  $('c-titulo').textContent = !malas
+    ? 'Revisé tu encargo y todo funciona'
+    : malas === 1 ? 'Revisé tu encargo: 1 cosa no funciona' : `Revisé tu encargo: ${malas} cosas no funcionan`
+  $('c-fecha').textContent = `${dia(d.actualizado)}, ${hora(d.actualizado)}`
+  $('c-resultado').textContent = `${ok} de ${pruebas.length} pruebas bien`
+  $('c-pruebas').replaceChildren(...pruebas.map((p) => {
+    const bien = p.resultado === 'ok'
+    return h('li', { class: bien ? 'ok' : 'fallo' },
+      h('span', { class: 'marca-prueba', 'aria-hidden': 'true' }, bien ? '✓' : '✕'),
+      h('div', {},
+        h('div', { class: 'prueba-cabeza' }, h('span', { class: 'prueba' }, p.prueba), h('span', { class: 'resultado' }, bien ? 'Bien' : 'No funciona')),
+        h('p', { class: 'evidencia' }, conDirecciones(p.evidencia))))
+  }))
+  const sello = $('c-sello')
+  sello.hidden = malas > 0
+  if (!malas) {
+    const f = fecha(d.actualizado) || new Date()
+    sello.setAttribute('aria-label', `Sello: revisado, ${ok} de ${pruebas.length}, ${dia(d.actualizado)}`)
+    sello.replaceChildren(h('strong', {}, 'REVISADO'), h('span', {}, `${ok} de ${pruebas.length}`),
+      h('span', {}, `${String(f.getDate()).padStart(2, '0')} ${MESES3[f.getMonth()]} ${f.getFullYear()}`))
+  }
+}
+
+function pintarEntrega(d) {
+  const e = d.entrega
+  const caja = $('d-entrega')
+  caja.hidden = !(e && d.estado === 'listo')
+  if (caja.hidden) return
+  const pruebas = e.comprobante || []
+  const ok = pruebas.filter((p) => p.resultado === 'ok').length
+  $('x-revisado').textContent = pruebas.length ? `Revisado: ${ok} de ${pruebas.length} pruebas bien` : ''
+  $('x-resumen').textContent = e.resumen || ''
+  const archivos = e.archivos || []
+  const carteles = archivos.filter((a) => a.tipo === 'pdf')
+  const imagenes = archivos.filter((a) => a.tipo === 'png' || a.tipo === 'jpg' || a.tipo === 'jpeg')
+  const otros = archivos.filter((a) => !carteles.includes(a) && !imagenes.includes(a))
+  const piezas = [
+    ...(e.enlaces || []).map((l) => h('div', { class: 'pieza' },
+      h('h3', {}, l.titulo || 'Tu página'),
+      h('p', {}, h('code', {}, l.url)),
+      h('p', { class: 'secundario' }, 'Mándala a tus clientes. Desde ahí ven lo que vendes y te piden por WhatsApp.'),
+      botonAbrir('Abrir mi página', l.url, 'principal'),
+      h('p', { class: 'terciario' }, 'Tu página es pública: cualquiera con el enlace la puede ver.'))),
+    ...carteles.map((a) => h('div', { class: 'pieza' },
+      h('h3', {}, 'Cartel con QR para imprimir'),
+      h('p', { class: 'secundario' }, 'Tamaño carta. Pégalo en tu negocio: quien lo escanee llega a tu página.'),
+      botonAbrir('Descargar cartel (PDF)', a.url, 'secundaria'))),
+    imagenes.length ? h('div', { class: 'pieza' },
+      h('h3', {}, `${imagenes.length} publicaciones para tus redes`),
+      h('p', { class: 'secundario' }, 'Imagen y texto listos para Facebook, Instagram o tu estado de WhatsApp.'),
+      h('div', { class: 'botones' }, imagenes.map((a) => botonAbrir(a.titulo, a.url, 'secundaria')))) : null,
+    otros.length ? h('div', { class: 'pieza' }, h('div', { class: 'botones' }, otros.map((a) => botonAbrir(a.titulo, a.url, 'secundaria')))) : null,
+  ]
+  $('x-piezas').replaceChildren(...piezas.filter(Boolean))
+  $('x-local').hidden = !archivos.some((a) => !esHttps(a.url)) && (e.enlaces || []).every((l) => esHttps(l.url))
+}
+
+// deska.openUrl solo abre https y debe llamarse directo desde el clic. Lo que
+// Cuadrilla sirve en http://127.0.0.1 queda como botón apagado «en tu Mac».
 function botonAbrir(texto, url, clase) {
   const https = esHttps(url)
   return h('button', {
     class: clase,
     type: 'button',
     disabled: !https,
-    title: https ? url : 'Este archivo está en tu Mac; ábrelo desde Cuadrilla.',
+    title: https ? url : 'Está en tu Mac; ábrelo desde Cuadrilla.',
     onclick: async () => {
       mostrarError('e-abrir', '')
       try {
         await deska.openUrl(url)
       } catch (err) {
-        if (err.code === 'permission_denied') mostrarError('e-abrir', 'Deska no deja a este panel abrir enlaces. Actívalo en Permisos del panel.')
+        if (err.code === 'permission_denied') mostrarError('e-abrir', 'Deska no deja a este panel abrir enlaces. Actívalo en los permisos del panel.')
         else if (err.code !== 'not_focused' && err.code !== 'declined') mostrarError('e-abrir', 'No se pudo abrir el enlace.')
       }
     },
-  }, texto)
+  }, https ? texto : `${texto} · en tu Mac`)
 }
 
 async function responder(texto, boton) {
-  if (!texto) return mostrarError('e-respuesta', 'Escribe tu respuesta.')
   const id = vista.id
   if (boton) boton.disabled = true
   mostrarError('e-respuesta', '')
   try {
     await relevo(`/v1/encargos/${encodeURIComponent(id)}/respuesta`, { metodo: 'POST', cuerpo: { respuesta: texto } })
     respondidas.add(id)
+    escribiendo.delete(id)
     dibujar()
     sondear()
   } catch (err) {

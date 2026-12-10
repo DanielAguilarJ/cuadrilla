@@ -1,116 +1,122 @@
 #!/usr/bin/env node
 // Servidor falso de Cuadrilla: sigue el contrato v1 de la API local
-// (cuadrilla/docs/contrato-api.md) para probar el panel, el puente y el MCP
-// mientras el núcleo no existe. No arma nada de verdad: avanza por estados
-// con un reloj y entrega enlaces de ejemplo.
+// (docs/contrato-api.md) para probar el panel, el puente y el MCP sin el
+// núcleo. No arma nada de verdad: avanza por estados con un reloj. Las tareas
+// tienen los ids, roles y títulos del núcleo (app/backend/estado.py) y los
+// textos de ejemplo son los del diseño v1 (Tamales Doña Chayo).
 //
 //   node puente/servidor-falso.mjs            # http://127.0.0.1:8790
 //   FALSO_PUERTO=8790 FALSO_PASO_MS=2500 node puente/servidor-falso.mjs
 //
-// Un texto que contenga "falla" termina en estado "fallo", para probar ese caso.
+// Un texto con «falla» termina en fallo; uno con «tarjeta» o «cobrar», en rechazo.
 
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
 
 const PUERTO = Number(process.env.FALSO_PUERTO || 8790)
 const PASO = Number(process.env.FALSO_PASO_MS || 2500)
+const SITIO = 'https://example.com/' // un https que existe, para probar deska.openUrl
 const encargos = new Map()
 
 const ahora = () => new Date().toISOString()
 
-function tarea(id, rol, titulo) {
-  return { id, rol, titulo, estado: 'pendiente', detalle: 'En espera.', actualizado: ahora() }
+const FIJAS = {
+  jefe: ['jefe', 'Entender tu encargo y repartir el trabajo'],
+  pagina: ['trabajador', 'Armar y publicar tu página'],
+  cartel: ['trabajador', 'Hacer tu cartel con QR para imprimir'],
+  posts: ['trabajador', 'Escribir tus posts para redes'],
+  revisor: ['revisor', 'Revisar cada pieza antes de entregártela'],
+}
+
+function poner(e, id, estado, detalle) {
+  let t = e.tareas.find((x) => x.id === id)
+  if (!t) {
+    t = { id, rol: FIJAS[id][0], titulo: FIJAS[id][1], estado: 'pendiente', detalle: 'Esperando su turno', actualizado: ahora() }
+    e.tareas.push(t)
+  }
+  if (estado) t.estado = estado
+  if (detalle) t.detalle = detalle
+  t.actualizado = ahora()
 }
 
 function nuevoEncargo({ texto, whatsapp }) {
   const id = 'enc_' + randomBytes(5).toString('hex')
   const e = {
-    id,
-    texto,
-    estado: 'recibido',
-    tareas: [
-      tarea('t1', 'jefe', 'Entender el encargo y repartirlo'),
-      tarea('t2', 'trabajador', 'Armar y publicar la página'),
-      tarea('t3', 'trabajador', 'Hacer el cartel con QR en PDF'),
-      tarea('t4', 'trabajador', 'Escribir 3 posts'),
-      tarea('t5', 'revisor', 'Comprobar cada pieza con evidencia'),
-    ],
-    pregunta: null,
-    entrega: null,
-    creado: ahora(),
-    actualizado: ahora(),
-    whatsapp: whatsapp || null,
+    id, texto, estado: 'recibido', tareas: [], pregunta: null, entrega: null, creado: ahora(), actualizado: ahora(),
+    whatsapp: whatsapp ? String(whatsapp).replace(/\D/g, '').slice(-10) : null,
     paso: 0,
     falla: /falla/i.test(texto),
+    rechazo: /tarjeta|cobrar/i.test(texto),
   }
+  poner(e, 'jefe', 'pendiente', 'Esperando su turno')
   encargos.set(id, e)
   programar(e)
   return e
 }
 
-function poner(e, idTarea, estado, detalle) {
-  const t = e.tareas.find((x) => x.id === idTarea)
-  t.estado = estado
-  t.detalle = detalle
-  t.actualizado = ahora()
-}
-
-// Cada paso es una función que cambia el encargo. Si devuelve 'espera', se
-// detiene hasta que llegue una respuesta.
+// Cada paso cambia el encargo. 'espera' se detiene hasta la respuesta; 'fin' termina.
 const PASOS = [
-  (e) => { e.estado = 'planeando'; poner(e, 't1', 'trabajando', 'El jefe está leyendo tu encargo.') },
+  (e) => { e.estado = 'planeando'; poner(e, 'jefe', 'trabajando', 'Está leyendo tu encargo y repartiendo el trabajo.') },
   (e) => {
+    if (e.rechazo) {
+      e.estado = 'fallo'
+      poner(e, 'jefe', 'fallo', 'Nos pediste cobrar con tarjeta desde tu página. La cuadrilla no maneja cobros ni dinero.')
+      return 'fin'
+    }
+    for (const id of ['pagina', 'cartel', 'posts', 'revisor']) poner(e, id)
     if (e.whatsapp) return
     e.estado = 'necesita_tu_ayuda'
     e.pregunta = {
-      texto: '¿A qué número de WhatsApp quieres que te lleguen los pedidos?',
-      opciones: ['55 1234 5678 (número de prueba)'],
+      texto: '¿A qué número de WhatsApp te mandan los pedidos? Lo necesitamos para que el botón de tu página te mande los pedidos a ti.',
+      opciones: [],
     }
-    poner(e, 't1', 'trabajando', 'El jefe necesita un dato que solo tú tienes.')
     return 'espera'
   },
   (e) => {
     e.estado = 'trabajando'
-    poner(e, 't1', 'lista', `Repartió el trabajo. Los pedidos irán al ${e.whatsapp}.`)
-    poner(e, 't2', 'trabajando', 'Está escribiendo la página con tus productos.')
+    poner(e, 'jefe', 'lista', 'Repartió el trabajo entre 3 ayudantes y el revisor.')
+    poner(e, 'pagina', 'trabajando', 'Está poniendo tus productos con su precio y el botón de WhatsApp.')
+    poner(e, 'cartel', 'pendiente', 'Espera la dirección de tu página para hacer el código QR.')
+    poner(e, 'posts', 'pendiente', 'Espera la dirección de tu página.')
   },
   (e) => {
     if (e.falla) {
       e.estado = 'fallo'
-      poner(e, 't2', 'fallo', 'No se pudo publicar la página (fallo simulado).')
+      poner(e, 'pagina', 'fallo', 'Tu página no se pudo publicar en internet. Lo intentamos 3 veces y no respondió.')
       return 'fin'
     }
-    poner(e, 't2', 'revisando', 'Publicada; el revisor la está abriendo.')
-    poner(e, 't3', 'trabajando', 'Está armando el cartel con el QR.')
-    poner(e, 't4', 'trabajando', 'Está escribiendo los posts.')
+    poner(e, 'pagina', 'revisando', 'El revisor la está abriendo para ver que funcione.')
+    poner(e, 'cartel', 'trabajando', 'Está haciendo un cartel tamaño carta para pegar en tu puesto.')
+    poner(e, 'posts', 'trabajando', 'Está escribiendo 3 publicaciones para Facebook e Instagram.')
   },
   (e) => {
-    poner(e, 't2', 'lista', 'La página responde y el botón abre WhatsApp.')
-    poner(e, 't3', 'lista', 'El PDF tiene el QR y apunta a tu página.')
-    poner(e, 't4', 'lista', '3 posts listos con su imagen.')
+    poner(e, 'pagina', 'lista', 'Ya está en internet y abre bien.')
+    poner(e, 'cartel', 'lista', 'Listo para imprimir. Su código QR lleva a tu página.')
+    poner(e, 'posts', 'lista', 'Las 3 llevan imagen, texto y el enlace a tu página.')
     e.estado = 'revisando'
-    poner(e, 't5', 'trabajando', 'Está comprobando cada pieza.')
+    poner(e, 'revisor', 'trabajando', 'Está comprobando tu página.')
   },
   (e) => {
-    poner(e, 't5', 'lista', '5 pruebas, todas bien.')
+    poner(e, 'revisor', 'lista', 'Comprobó 6 de 6 pruebas.')
     e.estado = 'listo'
-    const sitio = 'https://example.com/'
+    const base = `http://127.0.0.1:${PUERTO}/archivos/${e.id}`
     e.entrega = {
-      resumen: 'Tu página de pedidos está publicada, con su cartel con QR y 3 posts para tus redes.',
-      enlaces: [{ titulo: 'Tu página de pedidos', url: sitio }],
-      // Como el núcleo (app/backend/motor.py), los archivos se sirven en la Mac y la página en https.
+      resumen: '«Tamales Doña Chayo» ya tiene su página en internet. Tus clientes ven tus tamales con su precio y te piden por WhatsApp. También tienes tu cartel para imprimir y 3 publicaciones.',
+      enlaces: [{ titulo: 'Tu página', url: SITIO }],
+      // Como el núcleo (app/backend/motor.py): los archivos se sirven en la Mac y la página en https.
       archivos: [
-        { titulo: 'Cartel con QR para imprimir (PDF)', url: `http://127.0.0.1:${PUERTO}/archivos/${e.id}/cartel.pdf`, tipo: 'pdf' },
-        { titulo: 'Post 1', url: `http://127.0.0.1:${PUERTO}/archivos/${e.id}/post-1.png`, tipo: 'png' },
-        { titulo: 'Post 2', url: `http://127.0.0.1:${PUERTO}/archivos/${e.id}/post-2.png`, tipo: 'png' },
-        { titulo: 'Post 3', url: `http://127.0.0.1:${PUERTO}/archivos/${e.id}/post-3.png`, tipo: 'png' },
+        { titulo: 'Cartel con QR para imprimir (PDF)', url: `${base}/cartel.pdf`, tipo: 'pdf' },
+        { titulo: 'Post 1', url: `${base}/post-1.png`, tipo: 'png' },
+        { titulo: 'Post 2', url: `${base}/post-2.png`, tipo: 'png' },
+        { titulo: 'Post 3', url: `${base}/post-3.png`, tipo: 'png' },
       ],
       comprobante: [
-        { prueba: 'La página responde', resultado: 'ok', evidencia: 'HTTP 200 en 0.3 s' },
-        { prueba: 'El botón abre WhatsApp con tu número', resultado: 'ok', evidencia: `wa.me/${String(e.whatsapp).replace(/\D/g, '')}` },
-        { prueba: 'El QR del cartel lleva a tu página', resultado: 'ok', evidencia: `QR leído: ${sitio}` },
-        { prueba: 'El cartel es un PDF de 1 página', resultado: 'ok', evidencia: 'PDF carta, 1 página' },
-        { prueba: 'Hay 3 posts con imagen y texto', resultado: 'ok', evidencia: '3 PNG de 1080×1080' },
+        { prueba: 'Tu página abre', resultado: 'ok', evidencia: `La abrimos desde internet y respondió bien (código 200): ${SITIO}` },
+        { prueba: 'Tus 6 productos están con su precio', resultado: 'ok', evidencia: 'Encontramos en tu página los 6 productos de tu menú, con los mismos precios.' },
+        { prueba: 'El botón de WhatsApp lleva a tu número', resultado: 'ok', evidencia: `El botón «Pedir por WhatsApp» abre wa.me/52${e.whatsapp}, el número que nos diste. No mandamos ningún mensaje.` },
+        { prueba: 'El código QR del cartel lleva a tu página', resultado: 'ok', evidencia: `Leímos el código QR del PDF y lleva a ${SITIO}` },
+        { prueba: 'El cartel se imprime en una hoja carta', resultado: 'ok', evidencia: 'El PDF tiene 1 página tamaño carta (21.6 × 27.9 cm).' },
+        { prueba: 'Tus 3 publicaciones llevan tu enlace', resultado: 'ok', evidencia: 'Las 3 imágenes están listas y cada texto trae la dirección de tu página.' },
       ],
     }
     return 'fin'
@@ -130,7 +136,7 @@ function programar(e) {
 }
 
 function publico(e) {
-  const { whatsapp, paso, falla, ...resto } = e
+  const { whatsapp, paso, falla, rechazo, ...resto } = e
   return resto
 }
 
@@ -173,7 +179,7 @@ const servidor = createServer(async (req, res) => {
       if (typeof d.respuesta !== 'string' || !d.respuesta.trim()) return enviar(res, 400, { error: 'falta respuesta' })
       if (!e.pregunta) return enviar(res, 409, { error: 'no hay pregunta' })
       console.log(`[falso] respuesta ${e.id}: ${d.respuesta}`)
-      e.whatsapp = d.respuesta.trim()
+      e.whatsapp = d.respuesta.replace(/\D/g, '').slice(-10) || d.respuesta.trim()
       e.pregunta = null
       e.estado = 'trabajando'
       e.paso += 1

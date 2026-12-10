@@ -37,6 +37,7 @@ async function esperar(token, prueba, msg, ms = 60000) {
   afirmar(false, msg)
 }
 
+await fetch(`${PUENTE}/codigo`, { method: 'POST', redirect: 'manual' }) // un código nuevo, como el botón de la página
 const { codigo } = await (await fetch(`${PUENTE}/codigo.json`)).json()
 afirmar(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(codigo || ''), 'el puente muestra un código')
 

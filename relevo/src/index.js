@@ -307,9 +307,11 @@ export class Relevo {
       await this.ctx.storage.put('pedidos', pedidos)
     }
 
+    const codigo = await this.get('codigo', null)
     return json(200, {
       cola: pedidos.filter((p) => p.estado === 'en_cola').map(({ n, tipo, datos: d }) => ({ n, tipo, datos: d })),
       apagado: await this.get('apagado', false),
+      codigoVigente: Boolean(codigo && codigo.expira > ahora), // false si ya se usó, venció o se agotaron los intentos
     })
   }
 }

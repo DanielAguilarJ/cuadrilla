@@ -76,6 +76,7 @@ function guardarHechos() {
 const estado = {
   codigo: null,
   expira: null,
+  codigoDesde: 0,
   relevo: { ok: false, mensaje: 'Sin conectar todavía', cuando: null },
   api: { ok: false, mensaje: 'Sin conectar todavía', cuando: null },
   ultimaSubida: null,
@@ -177,6 +178,7 @@ async function vuelta() {
   }
 
   const enviados = pendientes
+  const inicio = Date.now()
   let res
   try {
     res = await alRelevo('/v1/puente/sincronizar', { ...(espejo ? { espejo } : {}), resultados: enviados })
@@ -190,6 +192,12 @@ async function vuelta() {
   }
   estado.relevo = { ok: true, mensaje: 'Conectado', cuando: new Date().toISOString() }
   estado.apagado = Boolean(res.datos.apagado)
+  // Solo si la vuelta empezó después de pedir el código: una respuesta vieja no borra uno nuevo.
+  if (res.datos.codigoVigente === false && estado.codigo && estado.codigoDesde < inicio) {
+    console.log('[puente] el código ya se usó o venció; pide uno nuevo en la página del puente')
+    estado.codigo = null
+    estado.expira = null
+  }
   pendientes = pendientes.filter((r) => !enviados.includes(r))
   if (espejo) {
     ultimoEspejo = JSON.stringify(espejo)
@@ -233,6 +241,7 @@ async function nuevoCodigo() {
   if (!res.ok) throw new Error(`El relevo respondió ${res.status}`)
   estado.codigo = res.datos.codigo
   estado.expira = res.datos.expira
+  estado.codigoDesde = Date.now()
   console.log(`[puente] código para emparejar el panel: ${estado.codigo} (vence ${new Date(estado.expira).toLocaleTimeString('es-MX')})`)
   return res.datos
 }

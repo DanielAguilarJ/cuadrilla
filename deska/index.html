@@ -10,24 +10,25 @@
 </head>
 <body>
   <header class="barra">
-    <span class="marca">
-      <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="7" cy="9" r="3" fill="currentColor"/><circle cx="17" cy="9" r="3" fill="currentColor"/><circle cx="12" cy="6" r="3.2" fill="currentColor"/><path d="M2 20c0-3 2.4-5 5-5s5 2 5 5M12 20c0-3 2.4-5 5-5s5 2 5 5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+    <span class="marca" aria-label="Cuadrilla, inicio">
+      <svg aria-hidden="true" viewBox="0 0 26 24" width="20" height="18"><circle cx="4" cy="12" r="2.6" fill="currentColor"/><circle cx="10.5" cy="12" r="2.6" fill="currentColor"/><circle cx="19" cy="12" r="5.5" fill="none" class="glifo-revisor" stroke-width="2"/><path d="M16.4 12.2l1.8 1.8 3.2-3.4" fill="none" class="glifo-revisor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       Cuadrilla
     </span>
     <span id="conexion" class="pastilla" role="status">Cargando…</span>
   </header>
 
-  <main id="vista" aria-live="polite"></main>
+  <main id="vista"></main>
+  <p id="anuncio" class="sr" aria-live="polite"></p>
 
   <template id="t-emparejar">
     <section class="tarjeta">
-      <h1>Conecta este panel con tu Mac</h1>
+      <h1 class="titular">Conecta este panel con tu Mac</h1>
       <p class="secundario">En la Mac donde corre Cuadrilla, abre la página del puente
         (<code>127.0.0.1:8791</code>). Ahí aparece un código de 8 letras.</p>
       <form id="f-emparejar" autocomplete="off">
         <label for="codigo">Código</label>
         <input id="codigo" name="codigo" maxlength="9" placeholder="ABCD-2345" autocapitalize="characters" spellcheck="false" required>
-        <button class="principal" type="submit">Conectar</button>
+        <button class="principal ancho" type="submit">Conectar</button>
       </form>
       <p id="e-emparejar" class="aviso-error" role="alert" hidden></p>
     </section>
@@ -35,16 +36,21 @@
 
   <template id="t-inicio">
     <section class="tarjeta">
+      <h1 class="titular">¿Qué necesitas que hagamos por ti?</h1>
+      <p class="secundario">Escríbelo con tus palabras. Una cuadrilla lo hace, lo revisa y te lo entrega terminado.</p>
       <form id="f-encargo">
-        <h1 id="h-texto">¿Qué necesitas?</h1>
-        <textarea id="texto" name="texto" rows="3" maxlength="2000" required aria-labelledby="h-texto"
+        <label for="texto" class="etiqueta">Tu encargo</label>
+        <textarea id="texto" name="texto" rows="3" maxlength="2000"
           placeholder="Por ejemplo: quiero vender mis tamales en línea"></textarea>
-        <div class="fila">
-          <span class="terciario">Tu cuadrilla lo hace y te enseña la prueba.</span>
-          <button class="principal" type="submit">Pedir</button>
-        </div>
+        <button class="principal ancho" type="submit">Hacer mi encargo</button>
       </form>
+      <p id="n-encargo" class="terciario">Solo te vamos a preguntar lo que únicamente tú sabes, como tu número de WhatsApp.</p>
       <p id="e-encargo" class="aviso-error" role="alert" hidden></p>
+      <p class="etiqueta">O toca un ejemplo para empezar</p>
+      <div class="ejemplos">
+        <button type="button" class="ejemplo">Quiero vender mis tamales en línea</button>
+        <button type="button" class="ejemplo">Tengo una estética y quiero que mis clientas me encuentren y me escriban</button>
+      </div>
     </section>
     <h2>Tus encargos</h2>
     <ul id="lista" class="lista"></ul>
@@ -54,35 +60,84 @@
   <template id="t-encargo">
     <button id="b-volver" class="enlace volver" type="button">‹ Tus encargos</button>
     <section class="tarjeta">
-      <p id="d-texto" class="encargo-texto"></p>
-      <p id="d-estado" class="estado-grande"></p>
+      <p class="etiqueta">Tu encargo</p>
+      <blockquote id="d-texto" class="cita"></blockquote>
+      <h1 id="d-titular" class="titular"></h1>
+      <p id="d-sub" class="secundario"></p>
+      <p id="d-nota" class="terciario" hidden>Puedes salir de esta pantalla. La cuadrilla sigue trabajando y aquí encuentras tu encargo.</p>
     </section>
+
     <section id="d-pregunta" class="tarjeta destacada" hidden>
-      <h2>El jefe te pregunta</h2>
-      <p id="p-texto"></p>
-      <div id="p-opciones" class="opciones"></div>
-      <form id="f-respuesta" autocomplete="off">
-        <label for="respuesta" class="secundario">O escribe tu respuesta</label>
-        <div class="fila">
-          <input id="respuesta" name="respuesta" maxlength="1000" required>
-          <button class="principal" type="submit">Responder</button>
+      <p class="cinta">Necesitamos algo de ti</p>
+      <p class="etiqueta">El jefe de cuadrilla te pregunta:</p>
+      <p id="p-texto" class="pregunta"></p>
+      <p id="p-resto" class="secundario" hidden></p>
+      <div id="p-opciones" class="opciones" role="group" aria-label="Elige una respuesta"></div>
+      <button id="b-otra" class="enlace" type="button" hidden>Escribir otra respuesta</button>
+      <form id="f-telefono" autocomplete="off" hidden>
+        <p class="aviso">Este número se va a ver en tu página y en tu cartel.</p>
+        <div class="telefono">
+          <span class="prefijo" aria-hidden="true">+52</span>
+          <input id="telefono" inputmode="numeric" maxlength="16" placeholder="10 dígitos" aria-label="Tu número de WhatsApp, 10 dígitos">
         </div>
+        <p class="terciario">Escribe los 10 dígitos, sin el +52.</p>
+        <button class="principal ancho" type="submit">Usar este número</button>
+      </form>
+      <form id="f-respuesta" autocomplete="off" hidden>
+        <input id="respuesta" maxlength="1000" placeholder="Escribe aquí tu respuesta" aria-label="Tu respuesta">
+        <button class="principal ancho" type="submit">Mandar mi respuesta</button>
       </form>
       <p id="p-enviada" class="secundario" hidden>Respuesta enviada. La cuadrilla sigue en cuanto tu Mac la reciba.</p>
       <p id="e-respuesta" class="aviso-error" role="alert" hidden></p>
+      <p class="terciario">Solo te preguntamos lo que únicamente tú sabes. Todo lo demás lo decide el jefe.</p>
     </section>
-    <section id="d-entrega" class="tarjeta lista-entrega" hidden>
-      <h2>Tu entrega</h2>
+
+    <section id="d-fallo" class="tarjeta" hidden>
+      <p id="f-etiqueta" class="etiqueta"></p>
+      <p id="f-detalle"></p>
+      <div id="f-puede" hidden>
+        <p class="etiqueta">Lo que sí podemos hacer por ti</p>
+        <ul class="puntos">
+          <li>Tu página en internet, con pedidos por WhatsApp</li>
+          <li>Un cartel con código QR para imprimir</li>
+          <li>3 publicaciones para tus redes</li>
+        </ul>
+      </div>
+      <div class="botones">
+        <button id="b-reintentar" class="principal" type="button">Intentar otra vez</button>
+        <button id="b-cambiar" class="secundaria" type="button">Cambiar mi encargo</button>
+        <button id="b-whatsapp" class="secundaria" type="button" hidden>Pedir mi página con WhatsApp</button>
+      </div>
+      <p id="f-nota" class="terciario"></p>
+      <p id="e-fallo" class="aviso-error" role="alert" hidden></p>
+    </section>
+
+    <section id="d-comprobante" class="tarjeta recibo" hidden>
+      <p id="c-etiqueta" class="etiqueta">Comprobante del revisor</p>
+      <h2 id="c-titulo" class="titulo-tarjeta"></h2>
+      <dl class="datos">
+        <dt>Revisado</dt><dd id="c-fecha"></dd>
+        <dt>Resultado</dt><dd id="c-resultado"></dd>
+      </dl>
+      <ul id="c-pruebas" class="comprobante"></ul>
+      <div id="c-sello" class="sello" role="img" hidden></div>
+      <p class="terciario">El revisor hizo cada prueba con tu página, tu cartel y tus publicaciones ya terminados. Comprueba los enlaces; no manda mensajes por ti.</p>
+    </section>
+
+    <section id="d-entrega" class="tarjeta" hidden>
+      <p id="x-revisado" class="etiqueta"></p>
+      <h2 class="titulo-tarjeta">Lo que te entregamos</h2>
       <p id="x-resumen"></p>
-      <div id="x-enlaces" class="botones"></div>
-      <ul id="x-archivos" class="archivos"></ul>
-      <p id="x-local" class="terciario" hidden>Los archivos marcados «en tu Mac» se abren desde Cuadrilla, en la computadora donde corre.</p>
-      <h3>Comprobante</h3>
-      <ul id="x-comprobante" class="comprobante"></ul>
+      <div id="x-piezas" class="piezas"></div>
+      <p id="x-local" class="terciario" hidden>Lo marcado «en tu Mac» se abre desde Cuadrilla, en la computadora donde corre.</p>
       <p id="e-abrir" class="aviso-error" role="alert" hidden></p>
+      <p class="secundario">¿Algo no quedó como querías? Haz otro encargo y dinos qué cambiar.</p>
+      <button id="b-otro" class="secundaria ancho" type="button">Hacer otro encargo</button>
     </section>
-    <h2>El equipo</h2>
-    <ol id="d-tareas" class="tareas"></ol>
+
+    <h2 id="d-equipo">Lo que hace cada quien</h2>
+    <p id="d-hueco" class="hueco" hidden>Las tareas van a aparecer aquí en cuanto el jefe reparta el trabajo.</p>
+    <ol id="d-tareas" class="tareas" aria-labelledby="d-equipo"></ol>
   </template>
 </body>
 </html>

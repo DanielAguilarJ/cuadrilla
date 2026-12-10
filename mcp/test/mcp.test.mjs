@@ -72,7 +72,7 @@ test('encargar, ver_estado y ver_entrega contra el servidor falso', async () => 
   assert.match(estado.content[0].text, /La entrega está lista/)
 
   const entrega = await herramienta('ver_entrega', { id })
-  assert.match(entrega.content[0].text, /5 de 5 pruebas bien/)
+  assert.match(entrega.content[0].text, /6 de 6 pruebas bien/)
   const json = JSON.parse(entrega.content[0].text.slice(entrega.content[0].text.indexOf('{')))
   assert.ok(json.entrega.enlaces[0].url.startsWith('https://'))
 })
