@@ -118,7 +118,8 @@ Ajustes opcionales de `ajustes.json` (`app/backend/hooks.py:7-9`, `:30-36`): `pu
 ### Pruebas
 
 ```bash
-# Desde la raíz del repo. Turnos simulados, herramientas reales; publica en el sitio de pruebas.
+# Desde la raíz del repo. Turnos simulados, herramientas reales.
+# Publica en cuadrilla-pruebas-tamales; no toca la página demo del video.
 python app/pruebas/prueba_simulada.py
 
 # Pruebas unitarias del motor y de las validaciones.
@@ -137,11 +138,15 @@ Para un encargo real contra la App que ya está corriendo, que consume turnos de
 python3 app/pruebas/encargo_real.py --foto /ruta/a/menu.png
 ```
 
+Revisa `nombre_sitio_fijo` antes de lanzarlo: si tiene un valor, cada corrida vuelve a publicar en ese mismo sitio y puede reemplazar la página que quieras conservar.
+
 Para retirar una página de prueba:
 
 ```bash
-echo '{"nombre_sitio":"cuadrilla-demo-tamales"}' | node herramientas/borrar_pagina/index.mjs
+echo '{"nombre_sitio":"cuadrilla-pruebas-tamales"}' | node herramientas/borrar_pagina/index.mjs
 ```
+
+No uses esto con `cuadrilla-demo-tamales` si quieres conservar la página de la corrida del video.
 
 `borrar_pagina` normaliza el nombre y le antepone `cuadrilla-`, así que no puede borrar un proyecto ajeno a ese prefijo (`herramientas/lib/comun.mjs:101-110`).
 
