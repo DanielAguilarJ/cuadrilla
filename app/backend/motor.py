@@ -12,7 +12,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import shutil
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -65,6 +68,24 @@ INSTRUCCION = {
 class Turnos(Protocol):
     async def run(self, prompt: str, *, agent: str, label: str, work_dir: Path,
                   tools: list[str], model: str, timeout_secs: int) -> Any: ...
+
+
+def _estado_http(url: str) -> int:
+    """Código HTTP de un GET a *url*, con reintentos cortos mientras el despliegue se propaga."""
+    codigo = 0
+    for _ in range(10):
+        try:
+            req = urllib.request.Request(url, method="GET", headers={"User-Agent": "cuadrilla-revisor"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                codigo = r.status
+        except urllib.error.HTTPError as exc:
+            codigo = exc.code
+        except OSError:
+            codigo = 0
+        if codigo == 200:
+            return 200
+        time.sleep(2)
+    return codigo
 
 
 def _resumen(valor: Any, limite: int = 300) -> str:
@@ -236,6 +257,7 @@ class Motor:
 
             ultimo = e["comprobantes"][-1]
             if ultimo["todo_ok"]:
+                await self._publicar_piezas(eid)
                 await self.almacen.cambiar(eid, self._entregar)
                 return
             pendientes = [p for p in e["devoluciones_pendientes"] if p in e["piezas"]]
@@ -262,14 +284,23 @@ class Motor:
             poner_tarea(e, p, "lista", DETALLE_LISTA[p].format(n=n_posts))
         total = len(ultimo["comprobante"])
         poner_tarea(e, "revisor", "lista", f"Comprobó {total} de {total} pruebas.")
+        publicos = a.get("publicos") or {}
+
+        def archivo(titulo: str, ruta: str, tipo: str) -> dict[str, str]:
+            # url: el enlace https publicado junto a la página (Deska solo abre https).
+            # url_local: el de esta Mac, de respaldo; es el único si la subida falló.
+            local = self._url_archivo(e["id"], ruta)
+            return {"titulo": titulo, "url": publicos.get(str(Path(ruta).resolve())) or local,
+                    "tipo": tipo, "url_local": local}
+
         archivos = []
         if a.get("pdf"):
-            archivos.append({"titulo": "Cartel con QR para imprimir", "url": self._url_archivo(e["id"], a["pdf"]), "tipo": "pdf"})
+            archivos.append(archivo("Cartel con QR para imprimir", a["pdf"], "pdf"))
         if a.get("png_vista"):
             # tipo «vista»: la pantalla de entrega la usa como vista previa del cartel, no como publicación.
-            archivos.append({"titulo": "Vista del cartel", "url": self._url_archivo(e["id"], a["png_vista"]), "tipo": "vista"})
+            archivos.append(archivo("Vista del cartel", a["png_vista"], "vista"))
         for i, post in enumerate(a.get("posts") or [], 1):
-            archivos.append({"titulo": f"Publicación {i}", "url": self._url_archivo(e["id"], post["png"]), "tipo": "png"})
+            archivos.append(archivo(f"Publicación {i}", post["png"], "png"))
         nombre = (e["negocio"] or {}).get("nombre", "Tu negocio")
         partes = [f"«{nombre}» ya tiene su página en internet. Tus clientes ven lo que vendes con su precio "
                   "y te piden por WhatsApp."]
@@ -287,6 +318,65 @@ class Motor:
             "comprobante": ultimo["comprobante"],
         }
         e["estado"] = "listo"
+
+    async def _publicar_piezas(self, eid: str) -> None:
+        """Sube el cartel y las publicaciones junto a la página (mismo sitio), para dar enlaces https.
+
+        Se hace al final, cuando el revisor ya aprobó todo: copia las piezas a <página>/piezas/,
+        vuelve a publicar la misma carpeta en el mismo sitio y comprueba que cada enlace responda
+        200. Una pieza cuyo enlace no responde se entrega con su enlace local.
+        """
+        e = self.almacen.obtener(eid)
+        a = e["archivos"]
+        if not (a.get("url") and a.get("pagina_carpeta") and a.get("nombre_sitio")):
+            return
+        copias = []
+        if a.get("pdf"):
+            copias.append((a["pdf"], "cartel.pdf"))
+        if a.get("png_vista"):
+            copias.append((a["png_vista"], "cartel.png"))
+        for i, p in enumerate(a.get("posts") or [], 1):
+            copias.append((p["png"], f"publicacion-{i}.png"))
+        if not copias:
+            return
+        await self.almacen.cambiar(eid, lambda e: poner_tarea(
+            e, "revisor", "trabajando", "Ya revisó todo. Está subiendo tu cartel y tus publicaciones junto a tu página."))
+        destino = Path(a["pagina_carpeta"]) / "piezas"
+
+        def copiar() -> None:
+            destino.mkdir(parents=True, exist_ok=True)
+            for origen, nombre in copias:
+                shutil.copyfile(origen, destino / nombre)
+
+        inicio, t0 = ahora(), time.monotonic()
+        publicos: dict[str, str] = {}
+        evidencia: list[str] = []
+        error = ""
+        try:
+            await asyncio.to_thread(copiar)
+            salida, _ = await self.herr.correr("publicar_pagina", {"carpeta": a["pagina_carpeta"],
+                                                                   "nombre_sitio": a["nombre_sitio"]})
+            base = str(salida.get("url") or a["url"]).rstrip("/")
+            for origen, nombre in copias:
+                url = f"{base}/piezas/{nombre}"
+                codigo = await asyncio.to_thread(_estado_http, url)
+                evidencia.append(f"{nombre}: {codigo}")
+                if codigo == 200:
+                    publicos[str(Path(origen).resolve())] = url
+        except (ErrorHerramienta, OSError) as exc:
+            error = str(exc)[:300]
+        # La llama el motor (no un agente) en cuanto el revisor aprueba; va en la tarjeta del revisor.
+        fila = {"n": 0, "rol": "motor", "tarea": "revisor", "herramienta": "publicar_pagina",
+                "inicio": inicio, "fin": ahora(), "segundos": round(time.monotonic() - t0, 2),
+                "resultado": "ok" if publicos and not error else "error",
+                "entrada": _resumen({"subir": [n for _, n in copias], "nombre_sitio": a["nombre_sitio"]}),
+                "salida": _resumen(error or {"respondieron": evidencia})}
+
+        def fn(e):
+            e["archivos"]["publicos"] = publicos
+            fila["n"] = len(e["rastro"]) + 1
+            e["rastro"].append(fila)
+        await self.almacen.cambiar(eid, fn)
 
     def _url_archivo(self, eid: str, ruta: str) -> str:
         carpeta = self.almacen.carpeta(eid).resolve()

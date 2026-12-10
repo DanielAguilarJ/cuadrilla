@@ -174,10 +174,19 @@ async def principal(puerto: int, sitio: str, datos: Path, quedarse: int = 0) -> 
                 revisar(nombre in usadas, f"rastro tiene {nombre}")
             en = d.get("entrega") or {}
             revisar(bool(en.get("enlaces")) and en["enlaces"][0]["url"].startswith("https://"), f"entrega con URL pública: {en.get('enlaces')}")
-            revisar(sum(1 for a in en.get("archivos", []) if a["tipo"] == "png" and "post" in a["url"]) == 3, "entrega con 3 posts")
+            revisar(sum(1 for a in en.get("archivos", []) if a["tipo"] == "png") == 3, "entrega con 3 posts")
+            roles = {t["id"]: t["rol"] for t in d["tareas"]}
+            revisar(roles == {"jefe": "jefe", "pagina": "pagina", "cartel": "cartel", "posts": "redes", "revisor": "revisor"},
+                    f"cada tarea manda su rol: {roles}")
+            subida = [x for x in ra["herramientas"] if x["herramienta"] == "publicar_pagina" and x["rol"] == "motor"]
+            revisar(len(subida) == 1 and subida[0]["resultado"] == "ok", f"el motor subió las piezas junto a la página: {subida}")
+            pagina = en["enlaces"][0]["url"] if en.get("enlaces") else ""
             for a in en.get("archivos", []):
-                rr = await s.get(a["url"])
-                revisar(rr.status == 200, f"archivo {a['titulo']} responde 200")
+                revisar(a["url"].startswith(pagina + "piezas/") and a["url"] != a["url_local"],
+                        f"archivo {a['titulo']} con enlace https junto a la página: {a['url']}")
+                for cual in ("url", "url_local"):
+                    rr = await s.get(a[cual])
+                    revisar(rr.status == 200, f"archivo {a['titulo']} ({cual}) responde 200")
             print(f"  duró {segundos} s, {turnos.cuenta} turnos simulados, {len(ra['herramientas'])} llamadas a herramientas")
             if quedarse:
                 print(f"  servidor abierto {quedarse} s en {base}/#/e/{eid}", flush=True)

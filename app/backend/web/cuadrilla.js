@@ -292,9 +292,12 @@
     $('#e-marca span').textContent = `Revisado: ${ok} de ${total} pruebas bien`;
     $('#e-marca').href = `#/e/${e.id}`;
     $('#e-resumen').textContent = en.resumen;
-    const pdf = en.archivos.find((a) => a.tipo === 'pdf');
-    const vista = en.archivos.find((a) => a.tipo === 'vista');
-    const posts = en.archivos.filter((a) => a.tipo === 'png' || a.tipo === 'jpg');
+    // Esta pantalla vive en la Mac: usa el enlace local (mismo origen, para descargar y compartir
+    // el archivo); el https publicado es para Deska y para compartir fuera.
+    const local = (a) => a && Object.assign({}, a, { url: a.url_local || a.url });
+    const pdf = local(en.archivos.find((a) => a.tipo === 'pdf'));
+    const vista = local(en.archivos.find((a) => a.tipo === 'vista'));
+    const posts = en.archivos.filter((a) => a.tipo === 'png' || a.tipo === 'jpg').map(local);
     let h = '';
     en.enlaces.forEach((l, i) => {
       h += `<section class="tarjeta pieza pieza-pagina" aria-labelledby="p-pagina-${i}">

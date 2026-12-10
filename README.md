@@ -31,7 +31,7 @@ Cuadrilla es una **App de Kiro Crew** ([kirodotdev/KiroCrew](https://github.com/
 
 ## Contrato
 
-La API local y las herramientas siguen el contrato v1 en [`docs/contrato-api.md`](docs/contrato-api.md). Está congelado. La API escucha en `http://127.0.0.1:5492`; la página de depuración está en `/`. Extra al contrato: `GET /api/encargos/{id}/rastro` devuelve el rastro de herramientas, los turnos, los comprobantes y el historial de estados.
+La API local y las herramientas siguen el contrato v1 en [`docs/contrato-api.md`](docs/contrato-api.md). Está congelado. La API escucha en `http://127.0.0.1:5492`; la página de depuración está en `/`. Extras al contrato: `GET /api/encargos/{id}/rastro` devuelve el rastro de herramientas, los turnos, los comprobantes y el historial de estados. En `entrega.archivos[]`, `url` es el enlace https del cartel o la publicación, subido junto a la página (`<página>/piezas/...`), y `url_local` es el de esta Mac, de respaldo; si la subida falla, `url` es el local. En `tareas[]`, `rol` es `jefe`, `pagina`, `cartel`, `redes` o `revisor`.
 
 ## Cómo correrlo
 
