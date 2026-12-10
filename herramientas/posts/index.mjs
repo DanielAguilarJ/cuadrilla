@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join, resolve, extname } from 'node:path';
 import QRCode from 'qrcode';
-import { correr, exigir, texto, validarNegocio, esc, precioTexto, ESTILO, abrirChrome } from '../lib/comun.mjs';
+import { correr, exigir, texto, validarNegocio, esc, precioTexto, ESTILO, abrirChrome, palabras } from '../lib/comun.mjs';
 
 const TIPOS = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
@@ -29,6 +29,9 @@ function tamNombre(nombre, grande, chico) {
   return nombre.length > 26 ? chico : nombre.length > 16 ? Math.round((grande + chico) / 2) : grande;
 }
 
+// shortcut: un nombre de 13 a 16 letras ya ocupa dos renglones y con 3 productos la lista tapa el eslogan.
+// En servicio se corta a 2 desde 13 letras; comida sigue con el corte de antes (16) para salir idéntica.
+// Cuando se acepte cambiar la salida de comida, usar 12 para los dos.
 function diseñoPortada(n, url) {
   return `<style>${BASE}
 .c{flex:1;display:flex;flex-direction:column;padding:90px 90px 80px}
@@ -38,13 +41,19 @@ h1{font-size:${tamNombre(n.nombre, 150, 96)}px;line-height:.98;font-weight:700;m
 .lista div{display:flex;justify-content:space-between;gap:24px;padding:20px 0;font-size:34px;border-bottom:3px dashed rgba(42,26,18,.14)}
 .lista div:last-child{border:0}
 .lista b{font-family:${ESTILO.serif};color:${ESTILO.chile};font-size:38px}</style>
-<div class="picado"></div><div class="c"><p class="marca">Pedidos por WhatsApp</p>
+<div class="picado"></div><div class="c"><p class="marca">${palabras(n).marca}</p>
 <h1 class="serif">${esc(n.nombre)}</h1>${n.eslogan ? `<p class="es serif">${esc(n.eslogan)}</p>` : ''}
-<div class="lista">${n.productos.slice(0, n.nombre.length > 16 ? 2 : 3).map((p) => `<div><span>${esc(p.nombre)}</span><b>${esc(precioTexto(p.precio))}</b></div>`).join('')}</div>
-<div class="pie" style="margin-top:0"><span class="pastilla">Pide por WhatsApp</span><span class="url">${esc(url)}</span></div></div>`;
+<div class="lista">${n.productos.slice(0, n.nombre.length > (n.tipo === 'servicio' ? 12 : 16) ? 2 : 3).map((p) => `<div><span>${esc(p.nombre)}</span><b>${esc(precioTexto(p.precio))}</b></div>`).join('')}</div>
+<div class="pie" style="margin-top:0"><span class="pastilla">${palabras(n).pastilla}</span><span class="url">${esc(url)}</span></div></div>`;
+}
+
+// En servicio, la duración va junto al nombre («Corte de dama · 45 min»). En comida no se agrega nada.
+function conDuracion(n, p) {
+  return n.tipo === 'servicio' && p.duracion ? ` <small>· ${esc(p.duracion)}</small>` : '';
 }
 
 function diseñoMenu(n, url) {
+  const w = palabras(n);
   const lista = n.productos.slice(0, 6);
   const fila = lista.length > 5 ? 34 : 38;
   return `<style>${BASE}
@@ -55,10 +64,10 @@ ul{list-style:none;margin-top:38px}
 li{display:flex;justify-content:space-between;align-items:baseline;gap:30px;padding:${lista.length > 5 ? 18 : 24}px 0;border-bottom:3px dashed rgba(42,26,18,.16);font-size:${fila}px}
 li:last-child{border:0}
 li b{font-family:${ESTILO.serif};color:${ESTILO.chile};font-size:${fila + 6}px}
-.pie{margin-top:auto}</style>
-<div class="picado"></div><div class="c"><p class="marca">${esc(n.nombre)}</p><h2 class="serif">Nuestro menú</h2>
-<ul>${lista.map((p) => `<li><span>${esc(p.nombre)}</span><b>${esc(precioTexto(p.precio))}</b></li>`).join('')}</ul>
-<div class="pie"><span class="pastilla">Pide por WhatsApp</span><span class="url">${esc(url)}</span></div></div>`;
+.pie{margin-top:auto}${n.tipo === 'servicio' ? `\nli small{font-size:${fila - 8}px;color:${ESTILO.suave};font-weight:600;white-space:nowrap}` : ''}</style>
+<div class="picado"></div><div class="c"><p class="marca">${esc(n.nombre)}</p><h2 class="serif">${w.tituloLista}</h2>
+<ul>${lista.map((p) => `<li><span>${esc(p.nombre)}${conDuracion(n, p)}</span><b>${esc(precioTexto(p.precio))}</b></li>`).join('')}</ul>
+<div class="pie"><span class="pastilla">${w.pastilla}</span><span class="url">${esc(url)}</span></div></div>`;
 }
 
 function diseñoComoPedir(n, url, svgQr) {
@@ -74,25 +83,26 @@ li::before{content:counter(p);flex:none;width:62px;height:62px;border-radius:50%
 .qr{background:#fff;border-radius:32px;padding:26px}
 .qr svg{display:block;width:100%;height:auto}
 .hor{grid-column:1/-1;font-size:30px;color:${ESTILO.masa};border-top:2px solid rgba(246,231,193,.35);padding-top:28px}</style>
-<div class="picado"></div><div class="c"><div><p class="marca">${esc(n.nombre)}</p><h2 class="serif">Así de fácil pides</h2>
-<ol><li>Escanea el código o entra a la página</li><li>Elige lo que se te antoje</li><li>Toca «Pedir por WhatsApp»</li></ol></div>
+<div class="picado"></div><div class="c"><div><p class="marca">${esc(n.nombre)}</p><h2 class="serif">${palabras(n).tituloPasos}</h2>
+<ol>${palabras(n).pasos.map((p) => `<li>${esc(p)}</li>`).join('')}</ol></div>
 <div class="qr">${svgQr}</div>
 <p class="hor">${n.horario ? esc(n.horario) + '<br>' : ''}<span style="white-space:nowrap;font-weight:700">${esc(url)}</span></p></div>`;
 }
 
 function diseñoProducto(n, url, p) {
   const foto = fotoDatos(p.foto);
+  const dur = n.tipo === 'servicio' && p.duracion;
   return `<style>${BASE}
 .c{flex:1;display:flex;flex-direction:column;padding:${foto ? 56 : 90}px 90px 70px}
 .f{width:100%;height:430px;object-fit:cover;border-radius:28px;margin-top:26px}
 h2{font-size:${foto ? 84 : tamNombre(p.nombre, 128, 92)}px;line-height:1;margin-top:${foto ? 30 : 34}px;text-wrap:balance}
 .precio{font-family:${ESTILO.serif};font-weight:700;color:${ESTILO.chile};font-size:${foto ? 70 : 110}px;margin-top:18px}
 .d{font-size:36px;color:${ESTILO.suave};margin-top:14px;line-height:1.3}
-.pie{margin-top:auto}</style>
+.pie{margin-top:auto}${dur ? `\n.dur{font-size:40px;font-weight:700;color:${ESTILO.hoja};margin-top:10px}` : ''}</style>
 <div class="picado"></div><div class="c"><p class="marca">${esc(n.nombre)}</p>
 ${foto ? `<img class="f" src="${foto}" alt="">` : ''}
-<h2 class="serif">${esc(p.nombre)}</h2><p class="precio">${esc(precioTexto(p.precio))}</p>${p.descripcion ? `<p class="d">${esc(p.descripcion)}</p>` : ''}
-<div class="pie"><span class="pastilla">Pide por WhatsApp</span><span class="url">${esc(url)}</span></div></div>`;
+<h2 class="serif">${esc(p.nombre)}</h2><p class="precio">${esc(precioTexto(p.precio))}</p>${dur ? `<p class="dur">Dura ${esc(p.duracion)}</p>` : ''}${p.descripcion ? `<p class="d">${esc(p.descripcion)}</p>` : ''}
+<div class="pie"><span class="pastilla">${palabras(n).pastilla}</span><span class="url">${esc(url)}</span></div></div>`;
 }
 
 function etiqueta(nombre) {
@@ -100,8 +110,16 @@ function etiqueta(nombre) {
 }
 
 function textos(n, url, extra) {
-  const tags = [etiqueta(n.nombre), ...extra.map(etiqueta), '#HechoEnMexico'].filter((t, i, a) => t.length > 1 && a.indexOf(t) === i).join(' ');
-  const menu = n.productos.slice(0, 6).map((p) => `• ${p.nombre}: ${precioTexto(p.precio)}`).join('\n');
+  const servicio = n.tipo === 'servicio';
+  const tags = [etiqueta(n.nombre), ...extra.map(etiqueta), servicio ? '#NegocioLocal' : '#HechoEnMexico'].filter((t, i, a) => t.length > 1 && a.indexOf(t) === i).join(' ');
+  const menu = n.productos.slice(0, 6).map((p) => `• ${p.nombre}${servicio && p.duracion ? ` (${p.duracion})` : ''}: ${precioTexto(p.precio)}`).join('\n');
+  const horario = n.horario ? `\nHorario: ${n.horario}` : '';
+  if (servicio) return {
+    portada: `${n.nombre}${n.eslogan ? ': ' + n.eslogan : ''}.\n${n.descripcion ? n.descripcion + '\n' : ''}Agenda tu cita por WhatsApp desde nuestra página 👉 ${url}\n\n${tags}`,
+    menu: `Nuestros servicios 📋\n${menu}\n\nAgenda tu cita por WhatsApp aquí 👉 ${url}${horario}\n\n${tags}`,
+    pedir: `¿Cómo agendar tu cita? Muy fácil:\n1. Entra a ${url} o escanea el código.\n2. Elige tu servicio.\n3. Toca «Agenda por WhatsApp» y te decimos qué horarios tenemos libres.${n.horario ? '\n' + horario : ''}${n.direccion ? `\nDirección: ${n.direccion}` : ''}\n\n${tags}`,
+    producto: (p) => `${p.nombre}: ${precioTexto(p.precio)}${p.duracion ? `, dura ${p.duracion}` : ''}.${p.descripcion ? ' ' + p.descripcion : ''}\nAgenda tu cita por WhatsApp 👉 ${url}\n\n${tags}`,
+  };
   return {
     portada: `${n.nombre}${n.eslogan ? ': ' + n.eslogan : ''}.\n${n.descripcion ? n.descripcion + '\n' : ''}Haz tu pedido por WhatsApp desde nuestra página 👉 ${url}\n\n${tags}`,
     menu: `Nuestro menú 📋\n${menu}\n\nPide por WhatsApp aquí 👉 ${url}${n.horario ? `\nHorario: ${n.horario}` : ''}\n\n${tags}`,

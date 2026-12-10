@@ -1,0 +1,17 @@
+{
+  "tipo": "servicio",
+  "nombre": "Estética Lupita",
+  "eslogan": "Tu corte de siempre, a la vuelta de tu casa",
+  "descripcion": "Cortes, tintes y uñas con cita, para que no esperes. Negocio de demostración: el número de WhatsApp es ficticio.",
+  "productos": [
+    { "nombre": "Corte de dama", "precio": 180, "duracion": "45 min", "descripcion": "Lavado, corte y secado." },
+    { "nombre": "Corte de caballero", "precio": 120, "duracion": "30 min", "descripcion": "Con máquina o tijera, como lo pidas." },
+    { "nombre": "Tinte completo", "precio": 650, "duracion": "2 h", "descripcion": "Incluye lavado y secado. En cabello largo el precio puede cambiar." },
+    { "nombre": "Manicure", "precio": 150, "duracion": "40 min", "descripcion": "Limado, cutícula y esmalte del color que elijas." },
+    { "nombre": "Peinado para evento", "precio": 350, "duracion": "1 h", "descripcion": "Para XV años, bodas y graduaciones." }
+  ],
+  "etiquetas": ["Estética", "CDMX"],
+  "whatsapp": "52 55 0000 0001",
+  "direccion": "Calle de las Tijeras 45, Col. Centro, Ciudad de México",
+  "horario": "Martes a domingo, de 10:00 a. m. a 7:00 p. m."
+}

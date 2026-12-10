@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
-import { correr, exigir, texto, validarNegocio, tamanoPng } from '../lib/comun.mjs';
+import { correr, exigir, texto, validarNegocio, tamanoPng, palabras } from '../lib/comun.mjs';
 
 function desescapar(s) {
   return s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
@@ -65,8 +65,9 @@ function pruebaWhatsapp(neg, html, c) {
   }
   const sinBoton = neg.productos.filter((p) => !mensajes.some((t) => t.includes(p.nombre))).map((p) => p.nombre);
   const ok = enlaces.length > 0 && !malos.length && !otrosNumeros.size && !sinBoton.length;
+  const w = palabras(neg);
   let evidencia = `Encontré ${enlaces.length} botones de WhatsApp`;
-  if (ok) evidencia += `, todos con el formato https://wa.me/<número>?text=<pedido> y al número ${neg.whatsapp}; cada uno de los ${neg.productos.length} productos tiene su botón con su nombre en el mensaje.`;
+  if (ok) evidencia += `, todos con el formato https://wa.me/<número>?text=<${w.mensaje}> y al número ${neg.whatsapp}; cada uno de los ${neg.productos.length} ${w.cosas} tiene su botón con su nombre en el mensaje.`;
   else {
     const partes = [];
     if (!enlaces.length) partes.push('ninguno en la página');
@@ -125,17 +126,28 @@ function pruebaPdf(pdf, url, c) {
 
   const tmp = mkdtempSync(join(tmpdir(), 'cuadrilla-qr-'));
   try {
+    // Primero el PDF mismo. Si no se puede, la vista PNG, y la evidencia lo dice: nunca afirma que leyó el PDF sin hacerlo.
     let leido = null;
     let fuente = '';
+    let notaPdf = '';
     const desdePdf = pdfAPng(pdf, tmp);
-    if (desdePdf) { leido = leerQr(desdePdf); fuente = 'el PDF mismo'; }
+    if (desdePdf) {
+      leido = leerQr(desdePdf);
+      if (leido) fuente = 'el PDF mismo';
+      else notaPdf = 'en el PDF no encontré el QR';
+    } else {
+      notaPdf = 'el PDF no se pudo leer';
+    }
     const vista = pdf.replace(/\.pdf$/i, '.png');
-    if (!leido && existsSync(vista)) { leido = leerQr(vista); fuente = 'la vista PNG del cartel'; }
-    c.push({
-      prueba: 'QR del cartel',
-      resultado: leido === url ? 'ok' : 'fallo',
-      evidencia: leido === null ? 'No pude leer ningún QR en el cartel.' : leido === url ? `Leí el QR en ${fuente} y lleva a ${leido}, la misma dirección de la página.` : `El QR de ${fuente} lleva a ${leido}, no a ${url}.`,
-    });
+    if (!leido && existsSync(vista)) {
+      leido = leerQr(vista);
+      fuente = `la vista PNG del cartel (${notaPdf})`;
+    }
+    let evidencia;
+    if (leido === null) evidencia = `No pude leer ningún QR en el cartel: ${notaPdf}${existsSync(vista) ? ' y tampoco en la vista PNG' : ' y no hay vista PNG'}.`;
+    else if (fuente === 'el PDF mismo') evidencia = leido === url ? `Leí el QR en el PDF mismo y lleva a ${leido}, la misma dirección de la página.` : `El QR del PDF lleva a ${leido}, no a ${url}.`;
+    else evidencia = leido === url ? `QR leído de la vista PNG del cartel, no del PDF: ${notaPdf}. Lleva a ${leido}, la misma dirección de la página.` : `El QR de ${fuente} lleva a ${leido}, no a ${url}.`;
+    c.push({ prueba: 'QR del cartel', resultado: leido === url ? 'ok' : 'fallo', evidencia });
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

@@ -4,7 +4,7 @@ import { mkdirSync, copyFileSync, writeFileSync, existsSync, statSync, readdirSy
 import { join, resolve, extname, relative } from 'node:path';
 import {
   correr, exigir, texto, validarNegocio, enlaceWhatsapp, enlaceMapa, mensajePedido,
-  precioTexto, esc, ESTILO, abrirChrome,
+  precioTexto, esc, ESTILO, abrirChrome, palabras,
 } from '../lib/comun.mjs';
 
 const TIPOS_FOTO = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
@@ -46,9 +46,19 @@ function favicon(nombre) {
   return 'data:image/svg+xml,' + encodeURIComponent(svg);
 }
 
+// Solo para servicio: la duración de cada servicio. Comida no lleva nada de esto, así sale igual que antes.
+const CSS_SERVICIO = `
+.duracion{display:inline-flex;align-items:center;gap:6px;color:var(--hoja);font-weight:700;font-size:15px;margin-top:-4px}
+.destacados small{display:block;font-size:14px;color:var(--suave);font-weight:400;margin-top:1px}`;
+
+function duracionHtml(n, p) {
+  return n.tipo === 'servicio' && p.duracion ? `\n          <p class="duracion">${ICONO_RELOJ}<span>${esc(p.duracion)}</span></p>` : '';
+}
+
 function htmlPagina(n, fotos) {
+  const w = palabras(n);
   const general = enlaceWhatsapp(n.whatsapp, mensajePedido(n));
-  const descripcionMeta = n.descripcion || n.eslogan || `Pide a ${n.nombre} por WhatsApp.`;
+  const descripcionMeta = n.descripcion || n.eslogan || w.descripcionMeta(n.nombre);
   const tarjetas = n.productos.map((p, i) => {
     const enlace = enlaceWhatsapp(n.whatsapp, mensajePedido(n, p));
     const foto = fotos[i]
@@ -61,9 +71,9 @@ function htmlPagina(n, fotos) {
           <div class="producto-cabeza">
             <h3>${esc(p.nombre)}</h3>
             <p class="precio">${esc(precioTexto(p.precio))}</p>
-          </div>
+          </div>${duracionHtml(n, p)}
           ${p.descripcion ? `<p class="producto-desc">${esc(p.descripcion)}</p>` : ''}
-          <a class="boton boton-wa" data-producto="${esc(p.nombre)}" href="${esc(enlace)}" target="_blank" rel="noopener">${ICONO_WA}<span>Pedir por WhatsApp</span></a>
+          <a class="boton boton-wa" data-producto="${esc(p.nombre)}" href="${esc(enlace)}" target="_blank" rel="noopener">${ICONO_WA}<span>${w.boton}</span></a>
         </div>
       </li>`;
   }).join('');
@@ -151,7 +161,7 @@ footer{padding:40px 0 24px;color:var(--suave);font-size:14px;text-align:center}
   .menu{grid-template-columns:repeat(3,1fr)}
   .barra{display:none}
 }
-@media (prefers-reduced-motion:reduce){.boton{transition:none}}
+@media (prefers-reduced-motion:reduce){.boton{transition:none}}${n.tipo === 'servicio' ? CSS_SERVICIO : ''}
 </style>
 </head>
 <body>
@@ -159,31 +169,31 @@ footer{padding:40px 0 24px;color:var(--suave);font-size:14px;text-align:center}
 <header class="portada">
   <div class="envoltura portada-rejilla">
    <div>
-    <p class="marca">Pedidos por WhatsApp</p>
+    <p class="marca">${w.marca}</p>
     <h1>${esc(n.nombre)}</h1>
     ${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
     ${n.descripcion ? `<p class="descripcion">${esc(n.descripcion)}</p>` : ''}
     <div class="acciones">
-      <a class="boton boton-wa" href="${esc(general)}" target="_blank" rel="noopener">${ICONO_WA}<span>Pedir por WhatsApp</span></a>
-      <a class="boton boton-claro" href="#menu">Ver el menú</a>
+      <a class="boton boton-wa" href="${esc(general)}" target="_blank" rel="noopener">${ICONO_WA}<span>${w.boton}</span></a>
+      <a class="boton boton-claro" href="#${w.ancla}">${w.verLista}</a>
     </div>
    </div>
-   <aside class="destacados" aria-label="Lo más pedido"><p>Lo más pedido</p><ul>${n.productos.slice(0, 4).map((p) => `<li><span>${esc(p.nombre)}</span><b>${esc(precioTexto(p.precio))}</b></li>`).join('')}</ul></aside>
+   <aside class="destacados" aria-label="${w.destacados}"><p>${w.destacados}</p><ul>${n.productos.slice(0, 4).map((p) => `<li><span>${esc(p.nombre)}${n.tipo === 'servicio' && p.duracion ? `<small>${esc(p.duracion)}</small>` : ''}</span><b>${esc(precioTexto(p.precio))}</b></li>`).join('')}</ul></aside>
   </div>
 </header>
 <main>
-  <section id="menu">
+  <section id="${w.ancla}">
     <div class="envoltura">
-      <h2>Menú</h2>
-      <p class="sub">Elige lo que se te antoje y mándanos tu pedido por WhatsApp.</p>
+      <h2>${w.seccion}</h2>
+      <p class="sub">${w.subSeccion}</p>
       <ul class="menu">${tarjetas}
       </ul>
     </div>
   </section>
-  ${datos.length ? `<section id="visitanos"><div class="envoltura"><h2>Visítanos</h2><p class="sub">También puedes pasar por tu pedido.</p><div class="datos">${datos.join('')}</div></div></section>` : ''}
+  ${datos.length ? `<section id="visitanos"><div class="envoltura"><h2>Visítanos</h2><p class="sub">${w.subVisitanos}</p><div class="datos">${datos.join('')}</div></div></section>` : ''}
 </main>
 <footer><div class="envoltura">${esc(n.nombre)} · Página hecha con Cuadrilla</div></footer>
-<div class="barra"><a class="boton boton-wa" href="${esc(general)}" target="_blank" rel="noopener">${ICONO_WA}<span>Pedir por WhatsApp</span></a></div>
+<div class="barra"><a class="boton boton-wa" href="${esc(general)}" target="_blank" rel="noopener">${ICONO_WA}<span>${w.boton}</span></a></div>
 </body>
 </html>
 `;
@@ -203,7 +213,7 @@ ul{list-style:none;background:${ESTILO.papel};border-radius:24px;padding:20px 30
 li{display:flex;justify-content:space-between;gap:20px;padding:16px 0;font-size:28px;border-bottom:2px dashed rgba(42,26,18,.15)}
 li:last-child{border:0}
 li b{font-family:${ESTILO.serif};color:${ESTILO.chile}}
-</style></head><body><div class="picado"></div><div class="cuerpo"><div><p class="marca">Pedidos por WhatsApp</p><h1>${esc(n.nombre)}</h1>${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}</div><ul>${productos}</ul></div></body></html>`;
+</style></head><body><div class="picado"></div><div class="cuerpo"><div><p class="marca">${palabras(n).marca}</p><h1>${esc(n.nombre)}</h1>${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}</div><ul>${productos}</ul></div></body></html>`;
 }
 
 function listar(carpeta, base = carpeta) {
