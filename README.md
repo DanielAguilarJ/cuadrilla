@@ -35,10 +35,20 @@ La API local y las herramientas siguen el contrato v1 en [`docs/contrato-api.md`
 
 ## Cómo correrlo
 
-Pendiente de completar al cerrar la ronda 2. Prueba sin agentes (turnos simulados, herramientas reales):
+Necesitas Kiro Crew en el commit de arriba (`make build` desde su código), Node 22 o más nuevo, Chrome instalado y, para publicar, una sesión de `wrangler` con permiso de Cloudflare Pages.
+
+1. Instala las dependencias de las herramientas: `cd herramientas && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install`.
+2. Arranca Kiro Crew desde tu propia Terminal (no desde un chat de agente: un gateway lanzado dentro de una sesión hereda su sandbox y no ve tu inicio de sesión). Con `agent.kas_bundle: true`, inicia sesión una vez con `kirocrew kas login`.
+3. Instala y habilita la App: `kirocrew app install <este repo>/app`, crea `<KIROCREW_HOME>/apps/cuadrilla/data/ajustes.json` con `{"herramientas_dir": "<este repo>/herramientas"}` y aprueba sus 9 herramientas en la página de la App del tablero (o con `POST /api/apps/cuadrilla/enable` y `grantsConsent.agentTools`, con sesión de dueño).
+4. Abre `http://127.0.0.1:5492/`. La página de depuración está en `/depuracion`.
+
+Ajustes opcionales en `ajustes.json`: `puerto` (5492), `modelo` (`claude-opus-5.5`), `modelo_texto`, `max_concurrent` (2), `nombre_sitio_fijo`, `cartel_espera_url` (false), `tiempo_turno` (600).
+
+Pruebas sin agentes (turnos simulados, herramientas reales; publica en el sitio de pruebas `cuadrilla-demo-tamales`):
 
 ```bash
-cd herramientas && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install && cd ..
-python app/pruebas/prueba_simulada.py   # Python con aiohttp, por ejemplo el venv de Kiro Crew
+python app/pruebas/prueba_simulada.py            # Python con aiohttp, por ejemplo el venv de Kiro Crew
 python -m unittest discover -s app/pruebas -p 'test_*.py'
 ```
+
+Encargo real contra la App corriendo: `python3 app/pruebas/encargo_real.py --foto menu.png`.
