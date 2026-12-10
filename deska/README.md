@@ -21,8 +21,9 @@ Necesitas Deska 1.26.0 o más nueva (escritorio).
 
 1. En tu Mac, arranca Cuadrilla y el puente (ver [`../puente`](../puente)).
 2. En Deska abre **Marketplace › Yours › My panels › Create a panel** y elige **Load a folder**.
-3. Escoge esta carpeta, `deska/` (la que tiene `panel.json`).
-4. El panel aparece en tu escritorio. Escribe el código de 8 letras que muestra la página del puente (`http://127.0.0.1:8791`) y pulsa **Conectar**.
+3. Escoge esta carpeta, `deska/` (la que tiene `panel.json`). Queda en **Loaded folders** como «Cuadrilla · Ready».
+4. Pulsa **Add to canvas**: el panel aparece en tu escritorio. Escribe el código de 8 letras que muestra la página del puente (`http://127.0.0.1:8791`) y pulsa **Conectar**.
+5. Para abrir tu página, Deska pregunta una vez «Open …?» antes de mandarla a tu navegador.
 
 ## Probarlo sin Deska
 
