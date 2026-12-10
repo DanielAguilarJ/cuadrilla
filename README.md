@@ -1,54 +1,285 @@
 # Cuadrilla
 
-> README provisional (ronda 2 del Deskathon, 10 de diciembre de 2026). La rama de integración y por defecto es `nucleo`.
+> Pides algo para tu negocio con tus palabras, o mandas una foto de tu menú, y una cuadrilla de agentes te lo entrega terminado.
+>
+> Es para personas que venden y no programan: no hay tableros que aprender ni pasos técnicos.
+>
+> Recibes una página publicada con pedidos por WhatsApp, un cartel con QR para imprimir y tres publicaciones, con un comprobante de las pruebas.
 
-Una persona común escribe lo que necesita (o manda una foto, por ejemplo su menú escrito a mano) y una cuadrilla de agentes se lo entrega terminado:
+Estado: Deskathon, 10 de diciembre de 2026. La rama de integración y por defecto es `nucleo`. El ejemplo que usamos es «quiero vender mis tamales en línea».
 
-- un **jefe** que entiende el encargo, lee la foto y reparte el trabajo; solo pregunta lo que únicamente la persona puede dar (su WhatsApp, un precio que no se lee),
-- **trabajadores** que usan herramientas reales (armar la página, publicarla, hacer el cartel con QR, hacer los posts),
-- un **revisor** que comprueba cada pieza con evidencia y devuelve la que no pasa, hasta que todo sale bien.
+## Qué entrega
 
-La persona ve al equipo trabajar en frases simples. Encargo del video: «quiero vender mis tamales en línea» -> página publicada con pedidos por WhatsApp + cartel con QR en PDF + 3 posts, con su comprobante.
+- Una **página publicada** con el nombre, los productos y los precios que el jefe leyó del encargo o de la foto, y botones que abren WhatsApp con el pedido escrito.
+- Un **cartel en PDF**, tamaño carta, con un QR que lleva a esa página, y una vista en PNG.
+- **Tres posts** para redes, cada uno con imagen de 1080 × 1080 y su texto con la dirección.
+- Un **comprobante**: cada prueba dice qué se revisó, si pasó y cuál es la evidencia. Si una pieza falla, el revisor la devuelve, su trabajador la rehace y se vuelve a comprobar. El motor no marca «listo» por lo que diga un agente.
 
-## Sobre qué está hecho
-
-Cuadrilla es una **App de Kiro Crew** ([kirodotdev/KiroCrew](https://github.com/kirodotdev/KiroCrew), licencia Apache-2.0). Kiro Crew es una dependencia fijada al commit `c3f67348d86ae3b01079a37ac092bf1a1aeb8618` de su rama `main` y **no** está copiado en este repositorio; tampoco cambiamos su núcleo. Todo el código de este repositorio se escribió durante el Deskathon, desde el jueves 10 de diciembre de 2026.
-
-| Carpeta | Qué es | Rama de origen |
-|---|---|---|
-| `app/` | La App de Kiro Crew: manifiesto, agentes (jefe, trabajador, revisor), backend con la API de encargos, el estado, el motor y la página de depuración | `nucleo` |
-| `herramientas/` | Las herramientas que usan los trabajadores y el revisor (scripts de node) | `herramientas` |
-| `docs/` | Contratos congelados (`docs/contrato-api.md`) | `nucleo` |
-| panel de Deska | El panel que habla con Cuadrilla | `panel-deska` |
+En la corrida real del 10 de diciembre (`20261210-c02466`, de 17:02:41 a 17:09:32, hora de México), el revisor encontró que el QR del cartel llevaba a la vista previa local en vez de a la página publicada. Devolvió el cartel, se rehízo y la segunda revisión terminó con 8 de 8 pruebas en `ok`. Fueron 6 min 51 s, 9 turnos de agente y 13 llamadas a herramientas. La página de demostración quedó en [cuadrilla-demo-tamales.pages.dev](https://cuadrilla-demo-tamales.pages.dev/) con un número de WhatsApp ficticio (`55 0000 0000`).
 
 ## Cómo funciona por dentro
 
-- Los agentes son **turnos de la App** (`permissions.agentTurns`, `ctx.turns.pool` con `max_concurrent=2`), un encargo a la vez. No tienen shell: cada uno solo ve las herramientas de la App que le tocan (`agentTools`).
-- Las herramientas de la App corren `node herramientas/<nombre>/index.mjs` con JSON por stdin; nunca pasa texto del encargo por un shell.
-- El estado de cada encargo es un JSON en la carpeta de datos de la App. El motor solo marca «listo» cuando el último comprobante de `comprobar` trae todas las pruebas en `ok`.
-- El cartel se hace en paralelo con la publicación de la página. Si la página aún no está publicada, el cartel usa la dirección de la vista previa; el revisor compara el QR con la URL publicada, lo marca en fallo con su evidencia y devuelve el cartel, que se rehace con la URL correcta. Se apaga con `cartel_espera_url: true` en `ajustes.json`.
-- Cada llamada a herramienta queda en un rastro (qué, cuándo, cuánto tardó, qué entró y qué produjo).
+```text
+ Persona: texto o foto + WhatsApp
+          │
+          ▼
+ App de Cuadrilla sobre Kiro Crew (API local en 127.0.0.1:5492)
+          │
+          ▼
+ Jefe: lee la foto, pregunta solo lo que falta y guarda el plan
+          │
+          ├──────────────┬───────────────┐
+          ▼              ▼               ▼
+ Trabajador Página   Trabajador Cartel   Trabajador Redes
+ armar_pagina        cartel_qr           posts
+ publicar_pagina          │               │
+          │               │               │
+          └───────────────┴───────┬───────┘
+                                  ▼
+                       Revisor: comprobar
+                                  │
+                     ┌────────────┴────────────┐
+                     │ falla: devolver         │ todo ok:
+                     │ y rehacer esa pieza     │ entregar
+                     └────────────┬────────────┘
+                                  ▼
+              página + PDF con QR + 3 posts + comprobante
 
-## Contrato
+ Panel de Deska ──https──▶ relevo ◀──https── puente ──▶ API local
+ Otro agente por MCP (stdio) ─────────────────────────▶ API local
+```
 
-La API local y las herramientas siguen el contrato v1 en [`docs/contrato-api.md`](docs/contrato-api.md). Está congelado. La API escucha en `http://127.0.0.1:5492`; la página de depuración está en `/`. Extras al contrato: `GET /api/encargos/{id}/rastro` devuelve el rastro de herramientas, los turnos, los comprobantes y el historial de estados. En `entrega.archivos[]`, `url` es el enlace https del cartel o la publicación, subido junto a la página (`<página>/piezas/...`), y `url_local` es el de esta Mac, de respaldo; si la subida falla, `url` es el local. En `tareas[]`, `rol` es `jefe`, `pagina`, `cartel`, `redes` o `revisor`.
+La App registra tres agentes (`app/agents/jefe.json`, `app/agents/trabajador.json`, `app/agents/revisor.json`) y nueve herramientas (`app/app.json`). Cada rol solo recibe las suyas:
+
+| Quién | Herramientas | Qué hacen |
+|---|---|---|
+| Jefe | `cuadrilla_guardar_plan`, `cuadrilla_preguntar`, `cuadrilla_rechazar` | Guarda los datos leídos y las piezas; pregunta un dato que solo la persona sabe; rechaza un encargo que no se debe publicar. |
+| Trabajador de página | `cuadrilla_armar_pagina`, `cuadrilla_publicar_pagina` | Construye el sitio estático y lo publica en Cloudflare Pages. |
+| Trabajador de cartel | `cuadrilla_cartel_qr` | Genera el PDF y su vista PNG con el QR. |
+| Trabajador de redes | `cuadrilla_posts` | Genera las imágenes y los textos de los posts. |
+| Revisor | `cuadrilla_comprobar`, `cuadrilla_devolver` | Corre las pruebas sobre las piezas y devuelve una cuando su evidencia no pasa. |
+
+Los agentes no tienen shell. El backend ejecuta `node herramientas/<nombre>/index.mjs` con `asyncio.create_subprocess_exec`, pasa la entrada como JSON por stdin y recibe JSON por stdout (`app/backend/herramientas.py`). Las herramientas de navegador se serializan para abrir un Chrome a la vez.
+
+El estado de cada encargo es un JSON en la carpeta de datos de la App. El motor lleva los estados `recibido → planeando → trabajando → revisando → listo` (o `necesita_tu_ayuda` / `fallo`), permite dos intentos por turno y hasta tres rondas de revisión (`app/backend/motor.py:197-208`, `:222-235`, `:239-281`). Cada llamada queda en un rastro con rol, herramienta, tiempos, entrada y resultado. El contrato congelado de API y herramientas está en [`docs/contrato-api.md`](docs/contrato-api.md).
+
+Cuando todo pasa, el motor sube el cartel y los posts junto a la página, bajo `/piezas/`, comprueba que los enlaces respondan y entrega las direcciones https con una copia local de respaldo (`app/backend/motor.py:326-383`).
 
 ## Cómo correrlo
 
-Necesitas Kiro Crew en el commit de arriba (`make build` desde su código), Node 22 o más nuevo, Chrome instalado y, para publicar, una sesión de `wrangler` con permiso de Cloudflare Pages.
+**Lo comprobado** es la App corriendo en una instancia aislada de Kiro Crew de esta Mac, con los pasos de abajo. **La instalación completa desde cero en otra Mac está por probar**; si un paso depende de tu instalación de Kiro Crew, conserva esos nombres y ajusta solo las rutas.
 
-1. Instala las dependencias de las herramientas: `cd herramientas && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install`.
-2. Arranca Kiro Crew desde tu propia Terminal (no desde un chat de agente: un gateway lanzado dentro de una sesión hereda su sandbox y no ve tu inicio de sesión). Con `agent.kas_bundle: true`, inicia sesión una vez con `kirocrew kas login`.
-3. Instala y habilita la App: `kirocrew app install <este repo>/app`, crea `<KIROCREW_HOME>/apps/cuadrilla/data/ajustes.json` con `{"herramientas_dir": "<este repo>/herramientas"}` y aprueba sus 9 herramientas en la página de la App del tablero (o con `POST /api/apps/cuadrilla/enable` y `grantsConsent.agentTools`, con sesión de dueño).
-4. Abre `http://127.0.0.1:5492/`. La página de depuración está en `/depuracion`.
+### Requisitos
 
-Ajustes opcionales en `ajustes.json`: `puerto` (5492), `modelo` (`claude-opus-5.5`), `modelo_texto`, `max_concurrent` (2), `nombre_sitio_fijo`, `cartel_espera_url` (false), `tiempo_turno` (600).
+- macOS. La lectura del QR intenta usar el PDF mismo con `sips`; si no puede, usa la vista PNG y lo dice en la evidencia. En otro sistema esa parte queda por probar.
+- [Kiro Crew](https://github.com/kirodotdev/KiroCrew) en el commit `c3f67348d86ae3b01079a37ac092bf1a1aeb8618` (`make build` desde su código). Cuadrilla no cambia su núcleo.
+- Node 22 o más nuevo y Google Chrome instalado. Las herramientas usan el Chrome del sistema y no descargan otro navegador.
+- Para las pruebas de Python: Python 3 con `aiohttp` (por ejemplo, el entorno virtual de Kiro Crew).
+- Para publicar: una sesión de `wrangler` con permiso de escritura en Cloudflare Pages. Las herramientas solo crean nombres `cuadrilla-*`.
 
-Pruebas sin agentes (turnos simulados, herramientas reales; publica en el sitio de pruebas `cuadrilla-demo-tamales`):
+### Pasos
+
+1. Clona este repositorio y entra en la rama `nucleo`.
+2. Instala las dependencias de las herramientas:
+
+   ```bash
+   cd herramientas
+   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install
+   ```
+
+3. Arranca Kiro Crew **desde tu propia Terminal**, no desde un chat de agente: un gateway lanzado dentro de una sesión puede heredar su sandbox y no ver tu inicio de sesión. Para reproducir nuestra configuración de agentes, activa `agent.kas_bundle: true` en los ajustes de Kiro Crew e inicia sesión una vez:
+
+   ```bash
+   kirocrew kas login
+   ```
+
+4. Instala y habilita la App:
+
+   ```bash
+   kirocrew app install /ruta/a/cuadrilla/app
+   ```
+
+   Crea `<KIROCREW_HOME>/apps/cuadrilla/data/ajustes.json`:
+
+   ```json
+   {"herramientas_dir": "/ruta/a/cuadrilla/herramientas"}
+   ```
+
+   Habilita la App y aprueba sus nueve herramientas en su página del tablero. Son permisos para publicar y borrar únicamente páginas `cuadrilla-*` en tu cuenta de Cloudflare. Después de un cambio de código:
+
+   ```bash
+   kirocrew app update cuadrilla --source /ruta/a/cuadrilla/app
+   ```
+
+5. Abre `http://127.0.0.1:5492/`. La pantalla para la persona está en `/` y la página de depuración en `/depuracion`.
+
+Ajustes opcionales de `ajustes.json` (`app/backend/hooks.py:7-9`, `:30-36`): `puerto` (5492), `modelo` (`claude-opus-5.5`), `modelo_texto`, `max_concurrent` (2), `nombre_sitio_fijo`, `cartel_espera_url` (`false`) y `tiempo_turno` (600 segundos). Si no pones `herramientas_dir`, busca la carpeta `herramientas/` del repositorio.
+
+### Pruebas
 
 ```bash
-python app/pruebas/prueba_simulada.py            # Python con aiohttp, por ejemplo el venv de Kiro Crew
+# Desde la raíz del repo. Turnos simulados, herramientas reales; publica en el sitio de pruebas.
+python app/pruebas/prueba_simulada.py
+
+# Pruebas unitarias del motor y de las validaciones.
 python -m unittest discover -s app/pruebas -p 'test_*.py'
+
+# Herramientas, sin publicar (8 pasan y la publicación real queda saltada).
+cd herramientas && npm test
+
+# Las 9, incluida una publicación real que se borra al final.
+cd herramientas && npm run test:publicar
 ```
 
-Encargo real contra la App corriendo: `python3 app/pruebas/encargo_real.py --foto menu.png`.
+Para un encargo real contra la App que ya está corriendo, que consume turnos de agente y publica:
+
+```bash
+python3 app/pruebas/encargo_real.py --foto /ruta/a/menu.png
+```
+
+Para retirar una página de prueba:
+
+```bash
+echo '{"nombre_sitio":"cuadrilla-demo-tamales"}' | node herramientas/borrar_pagina/index.mjs
+```
+
+`borrar_pagina` normaliza el nombre y le antepone `cuadrilla-`, así que no puede borrar un proyecto ajeno a ese prefijo (`herramientas/lib/comun.mjs:101-110`).
+
+## Panel de Deska
+
+El panel vive en la rama [`panel-deska`](https://github.com/DanielAguilarJ/cuadrilla/tree/panel-deska), carpeta `deska/`. Desde Deska se escribe un encargo, se contesta la pregunta del jefe, se ve al equipo avanzar y se abre la entrega.
+
+Un panel no puede llamar a `localhost`; por eso hay un relevo HTTPS y un puente que solo hace conexiones de salida:
+
+```text
+panel (Deska) ──https──▶ relevo (Worker) ◀──https── puente (tu Mac) ──▶ 127.0.0.1:5492
+```
+
+El panel declara un solo sitio en `network` y los permisos `open-url` y `notify`; no guarda secretos. El relevo publicado es [cuadrilla-relevo.worldbrain.workers.dev](https://cuadrilla-relevo.worldbrain.workers.dev). El código de emparejamiento es de un uso, dura 15 minutos y se anula tras cinco intentos.
+
+### Instalar el panel (por probar fuera de la Mac del equipo)
+
+Necesitas Deska 1.26.0 o más nueva. Los pasos se comprobaron en Deska 2.10.0; en otras versiones y en otra Mac quedan **por probar**.
+
+1. En una copia de la rama `panel-deska`, con Cuadrilla ya corriendo, despliega tu propio relevo. El Worker publicado es del equipo y no puedes administrar sus secretos:
+
+   ```bash
+   git switch panel-deska
+   node puente/puente.mjs --crear-secreto
+   cd relevo
+   npm install
+   npx wrangler deploy
+   npx wrangler secret put PUENTE_SECRETO < ~/.cuadrilla/puente-secreto
+   ```
+
+   El secreto queda fuera del repo. Anota la URL que devuelve `wrangler deploy`, cámbiala por el dominio de `network` en `deska/panel.json` y úsala como `RELEVO_URL` al arrancar el puente. **Desplegar un relevo propio y cambiar ese dominio está por probar** fuera de la cuenta del equipo.
+
+2. Cada vez que uses el panel, arranca el puente desde la raíz del repo y deja `http://127.0.0.1:8791` abierto para ver el código de ocho letras. Con el relevo del equipo no hace falta definir la variable; con el tuyo:
+
+   ```bash
+   cd /ruta/a/cuadrilla
+   RELEVO_URL=https://tu-relevo.tu-cuenta.workers.dev node puente/puente.mjs
+   ```
+
+3. En Deska: **Marketplace › Yours › My panels › Create a panel › Load a folder** y elige la carpeta `deska/` (la que contiene `panel.json`). Debe aparecer como «Cuadrilla · Ready» en **Loaded folders**.
+4. Pulsa **Add to canvas**, escribe el código del puente y pulsa **Conectar**. No hay que enviar el panel a revisión para usarlo.
+
+Sin Deska, la vista previa de [deska-panels-examples](https://github.com/0xPasho/deska-panels-examples) sirve para probarlo:
+
+```bash
+git clone --depth 1 https://github.com/0xPasho/deska-panels-examples.git
+node deska-panels-examples/tools/preview/server.mjs /ruta/a/cuadrilla/deska
+# http://127.0.0.1:5170/?panel=cuadrilla
+```
+
+Detalle en [`deska/README.md`](https://github.com/DanielAguilarJ/cuadrilla/blob/panel-deska/deska/README.md) y [`puente/README.md`](https://github.com/DanielAguilarJ/cuadrilla/blob/panel-deska/puente/README.md). El panel no manda foto; la entrada fotográfica se prueba en la App.
+
+## Conector MCP para otros agentes
+
+`mcp/cuadrilla-mcp.mjs` es un servidor MCP local por stdio, sin dependencias (Node 20 o más nuevo). Expone tres acciones: `encargar`, `ver_estado` y `ver_entrega`. La dirección se configura con `CUADRILLA_API` (por omisión `http://127.0.0.1:5492`).
+
+**Claude Code**
+
+```bash
+claude mcp add cuadrilla --scope user -e CUADRILLA_API=http://127.0.0.1:5492 -- node /ruta/a/cuadrilla/mcp/cuadrilla-mcp.mjs
+```
+
+**Codex** (`~/.codex/config.toml`)
+
+```toml
+[mcp_servers.cuadrilla]
+command = "node"
+args = ["/ruta/a/cuadrilla/mcp/cuadrilla-mcp.mjs"]
+env = { CUADRILLA_API = "http://127.0.0.1:5492" }
+```
+
+**OpenCode** (`opencode.json` del proyecto)
+
+```json
+{
+  "mcp": {
+    "cuadrilla": {
+      "type": "local",
+      "command": ["node", "/ruta/a/cuadrilla/mcp/cuadrilla-mcp.mjs"],
+      "environment": { "CUADRILLA_API": "http://127.0.0.1:5492" },
+      "enabled": true
+    }
+  }
+}
+```
+
+En Deska, una tarea usa los servidores MCP que carga su agente en esa cuenta y ese proyecto. Que aparezca en una tarea depende de esa configuración, no del panel. Pruebas locales: `node --test mcp/test/mcp.test.mjs`. Más formas de configuración en [`mcp/README.md`](https://github.com/DanielAguilarJ/cuadrilla/blob/panel-deska/mcp/README.md).
+
+### Qué hay de los puntos extra
+
+No damos por ganados los puntos de otros agentes. Lo que hay hoy:
+
+- **Panel:** el ciclo completo dentro de Deska se probó contra un servidor falso y por el relevo real. La corrida con la App real desde Deska queda **por probar**. El panel no declara `agent`; este id declara `network`, y un id que tuvo `agent` ya no puede declarar `network`.
+- **Acciones para otros agentes:** el MCP pasó sus pruebas y una prueba con el cliente oficial de MCP. Que un agente dentro de una tarea de Deska use una acción queda **por probar**, y que esa vía cuente para los puntos extra **espera respuesta de los organizadores**. No la simulamos.
+
+## Problemas conocidos de los agentes que atacamos
+
+No son garantías absolutas; cada defensa tiene su límite en la sección siguiente.
+
+| Problema | Qué hace Cuadrilla | Dónde está |
+|---|---|---|
+| Un texto o una imagen intenta dar órdenes al agente | El jefe recibe el encargo y la foto delimitados como datos, con la instrucción de no obedecerlos y de leer solo la foto indicada. | `app/agents/jefe.json`; `app/backend/motor.py:421-440` |
+| El agente inventa el WhatsApp o un precio | El WhatsApp debe aparecer en el texto, el campo o una respuesta de la persona; si no, la validación lo rechaza. Un producto sin precio válido también se rechaza y el jefe debe preguntar. | `app/backend/validar.py:26-50`, `:53-85`; `app/agents/jefe.json` |
+| El agente ejecuta comandos o usa herramientas de más | Cada rol solo recibe sus herramientas de App; no hay shell. Los procesos `node` reciben JSON por stdin, sin interpolar texto del encargo en una línea de comandos. | `app/app.json`; `app/backend/herramientas.py:17-22`, `:55-75`; `app/backend/motor.py:28-39` |
+| Un agente dice «listo» sin terminar | El motor solo entrega si el último comprobante tiene filas, `todo_ok` verdadero y todas en `ok`. Los turnos sin herramienta tienen un segundo intento; si no hay revisión o corrección, el encargo falla. | `app/backend/motor.py:197-208`, `:222-235`, `:239-281`, `:706-725` |
+| El cartel apunta a una dirección provisional | El revisor decodifica el QR y lo compara con la URL publicada; si no coincide, devuelve el cartel, se rehace y se repiten todas las pruebas. | `app/backend/motor.py:643-674`, `:727-742`; `herramientas/comprobar/index.mjs:126-138` |
+| Un rechazo se confunde con una falla del sistema | Solo `cuadrilla_rechazar` pone `rechazado: true`; el resto de fallos se muestran como falla nuestra. | `app/backend/motor.py:594-606`; `app/backend/estado.py:175`; `app/backend/web/cuadrilla.js:407` |
+| Una herramienta borra más de lo debido | Publicar y borrar normalizan el nombre y exigen el prefijo `cuadrilla-`. | `herramientas/lib/comun.mjs:101-110`; `herramientas/borrar_pagina/index.mjs:7-16` |
+
+## Límites honestos
+
+- **No hace «cualquier cosa»**. El flujo está hecho para vender productos con precio: de 1 a 40, página, cartel y posts. Otros giros, servicios o citas necesitan otro contrato; no los presentamos como terminados.
+- **El revisor no es independiente de todos los datos**. `comprobar` recibe el negocio del mismo plan con el que se armó la página. Comprueba el nombre, los botones, el PDF, el QR y los posts, pero no contrasta cada producto y precio contra la foto original. Un dato inventado e internamente consistente podría pasar. La validación de WhatsApp y precio reduce ese riesgo, no lo elimina.
+- **La defensa contra instrucciones escondidas es principalmente de prompt**. No hay un clasificador determinista de inyección ni de contenido. El jefe puede rechazar encargos ilegales, de odio, sexuales o de suplantación, pero ese filtro no es una garantía. Usa datos de demostración y no subas información sensible.
+- **El QR se lee del PDF con `sips` en macOS**. Si eso falla y existe la vista PNG, se lee esa y la evidencia dice cuál se usó; no es lo mismo que leer el PDF.
+- **El revisor comprueba el enlace `wa.me`, el número y el texto**, no que WhatsApp abra o entregue un mensaje en un teléfono. Tampoco envía mensajes, cobra ni publica en redes.
+- **Publicar necesita la sesión de Cloudflare de quien instala**. Los sitios de prueba son públicos; retíralos con `borrar_pagina` cuando terminen. La página demo usa un WhatsApp ficticio.
+- **Un encargo a la vez**. El pool tiene dos turnos concurrentes por omisión. En la corrida real, cartel y redes ocuparon esos lugares mientras esperaban la URL y la página tardó unos cinco minutos en empezar; el ajuste de orden queda pendiente.
+- **No hay memoria entre encargos ni «aprendizaje»**. El estado, las devoluciones y los comprobantes se guardan por encargo. Nada cambia automáticamente el siguiente trabajo.
+- **El panel y el MCP no sustituyen a la App para la foto**. El panel no adjunta foto. El MCP toma texto y, si ya se conoce, WhatsApp. La prueba con otro agente en una tarea de Deska y la del panel contra la App real están pendientes.
+- **La instalación en otra Mac y la prueba con una persona no programadora están por probar**. No las damos por hechas.
+
+## Licencias y créditos
+
+- **Kiro Crew**, [github.com/kirodotdev/KiroCrew](https://github.com/kirodotdev/KiroCrew), licencia **Apache-2.0**, es una dependencia fijada al commit `c3f67348d86ae3b01079a37ac092bf1a1aeb8618`. No está copiado en este repositorio y no modificamos su núcleo. Su licencia y sus avisos se conservan en ese proyecto.
+- El código de Cuadrilla se escribió durante el Deskathon. El paquete `herramientas/package.json` declara licencia MIT. No hay código fuente de terceros copiado dentro del repo: las dependencias se instalan con npm y conservan sus licencias (`jsqr` Apache-2.0, `playwright-core` Apache-2.0, `pngjs` MIT, `qrcode` MIT, `wrangler` MIT o Apache-2.0). La vista previa de Deska se clona aparte desde `0xPasho/deska-panels-examples` (MIT); no forma parte de este repo.
+- Las páginas que genera `armar_pagina` usan fuentes del sistema, no cargan scripts, estilos ni imágenes de terceros y no incluyen formularios.
+
+## Enlaces
+
+| Qué | Dirección |
+|---|---|
+| Código | [github.com/DanielAguilarJ/cuadrilla](https://github.com/DanielAguilarJ/cuadrilla) |
+| Página de demostración | [cuadrilla-demo-tamales.pages.dev](https://cuadrilla-demo-tamales.pages.dev/) |
+| Panel y conector | rama [`panel-deska`](https://github.com/DanielAguilarJ/cuadrilla/tree/panel-deska), carpetas `deska/` y `mcp/` |
+| Relevo del panel | [cuadrilla-relevo.worldbrain.workers.dev](https://cuadrilla-relevo.worldbrain.workers.dev) |
+| Video de 2 minutos | **pendiente** |
+| Corrida real sin cortes, con reloj | **pendiente** |
+| Recorrido público del encargo | **pendiente** |
+
+Cuando existan, el video y el recorrido se enlazarán aquí y en la descripción de la entrega. No se publicará acceso directo a la Mac ni un formulario público que consuma cuota.
