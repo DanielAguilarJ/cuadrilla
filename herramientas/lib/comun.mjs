@@ -4,6 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { lookup } from 'node:dns/promises';
+import { BlockList, isIP } from 'node:net';
 
 export const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -142,6 +144,59 @@ export function mensajePedido(negocio, producto) {
 
 export function enlaceWhatsapp(numero, mensaje) {
   return `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`;
+}
+
+// Direcciones que las herramientas abren por su cuenta (la página que revisa comprobar, su og:image, la foto que baja
+// armar_pagina): solo https y solo internet pública. CUADRILLA_PERMITIR_RED_LOCAL=1 acepta http y la red local; es
+// solo para las pruebas, que sirven las páginas desde 127.0.0.1. Va en una variable de entorno y no en la entrada JSON
+// para que ningún agente pueda encenderla.
+export function permitirRedLocal() {
+  return process.env.CUADRILLA_PERMITIR_RED_LOCAL === '1';
+}
+
+// Revisa la forma de la dirección sin tocar la red. Devuelve el URL.
+export function exigirUrl(url, que) {
+  let u = null;
+  try { u = new URL(url); } catch { /* abajo */ }
+  exigir(u && /^https?:$/.test(u.protocol) && !/\s/.test(url), `${que} «${url}» no es una dirección http(s):// válida.`);
+  exigir(u.protocol === 'https:' || permitirRedLocal(), `${que} «${url}» debe empezar con https://.`);
+  return u;
+}
+
+const RED_LOCAL = new BlockList();
+for (const [red, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
+  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]]) RED_LOCAL.addSubnet(red, bits, 'ipv4');
+for (const [red, bits] of [['::', 127], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) RED_LOCAL.addSubnet(red, bits, 'ipv6');
+
+export function esRedLocal(ip) {
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip); // IPv4 escrita como IPv6
+  if (v4) return RED_LOCAL.check(v4[1], 'ipv4');
+  return RED_LOCAL.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4');
+}
+
+// fetch que revisa la dirección y cada redirección antes de pedirla: https y fuera de la red local (loopback, redes
+// privadas, link-local con los metadatos de la nube, IPv6 local). Devuelve {respuesta, url} con la dirección final.
+// shortcut: revisa el DNS antes de pedir y no fija la IP revisada; un DNS que cambie entre la revisión y la petición
+// podría colarse. Si algún día estas herramientas atienden a desconocidos, conectar a la IP ya revisada.
+export async function traerPublica(url, opciones = {}, que = 'La dirección') {
+  let actual = url;
+  for (let salto = 0; salto <= 5; salto++) {
+    const u = exigirUrl(actual, salto ? `${que} redirigió a` : que);
+    if (!permitirRedLocal()) {
+      const host = u.hostname.replace(/^\[|\]$/g, '');
+      const ips = isIP(host) ? [host] : (await lookup(host, { all: true, verbatim: true })).map((a) => a.address);
+      const local = ips.find(esRedLocal);
+      exigir(!local, `${que} «${actual}» apunta a la red local (${local}); solo se aceptan direcciones públicas de internet.`);
+    }
+    const respuesta = await fetch(actual, { ...opciones, redirect: 'manual' });
+    const destino = respuesta.headers.get('location');
+    if (respuesta.status >= 300 && respuesta.status < 400 && destino) {
+      actual = new URL(destino, actual).href;
+      continue;
+    }
+    return { respuesta, url: actual };
+  }
+  throw new Error(`${que} «${url}» redirige más de 5 veces.`);
 }
 
 export function enlaceMapa(direccion) {

@@ -4,7 +4,7 @@ import { mkdirSync, copyFileSync, writeFileSync, existsSync, statSync, readdirSy
 import { join, resolve, extname, relative } from 'node:path';
 import {
   correr, exigir, texto, validarNegocio, enlaceWhatsapp, enlaceMapa, mensajePedido,
-  precioTexto, esc, ESTILO, abrirChrome, palabras,
+  precioTexto, esc, ESTILO, abrirChrome, palabras, traerPublica,
 } from '../lib/comun.mjs';
 
 const TIPOS_FOTO = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
@@ -15,7 +15,8 @@ async function traerFoto(origen, carpeta, i) {
   if (!origen) return '';
   mkdirSync(join(carpeta, 'fotos'), { recursive: true });
   if (/^https?:\/\//i.test(origen)) {
-    const r = await fetch(origen, { redirect: 'follow', signal: AbortSignal.timeout(20000) });
+    // Solo https a internet pública, también en cada redirección (ver traerPublica).
+    const { respuesta: r } = await traerPublica(origen, { signal: AbortSignal.timeout(20000) }, 'La foto');
     exigir(r.ok, `No pude bajar la foto ${origen} (HTTP ${r.status}).`);
     const tipo = (r.headers.get('content-type') || '').split(';')[0];
     const ext = Object.keys(TIPOS_FOTO).find((e) => TIPOS_FOTO[e] === tipo);

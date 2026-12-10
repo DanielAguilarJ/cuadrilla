@@ -9,7 +9,7 @@ import { join, extname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PNG } from 'pngjs';
 import jsQR from 'jsqr';
-import { RAIZ, nombreSitio, numeroWhatsapp, tamanoPng, validarNegocio } from '../lib/comun.mjs';
+import { RAIZ, nombreSitio, numeroWhatsapp, tamanoPng, validarNegocio, esRedLocal } from '../lib/comun.mjs';
 
 const DEMO = JSON.parse(readFileSync(join(RAIZ, 'pruebas', 'demo-tamales.json'), 'utf8'));
 const ESTETICA = JSON.parse(readFileSync(join(RAIZ, 'pruebas', 'demo-estetica.json'), 'utf8'));
@@ -19,14 +19,18 @@ let tmp;
 let servidor;
 let urlLocal;
 
-function herramienta(nombre, entrada) {
+// Las pruebas sirven las páginas desde 127.0.0.1, así que encienden CUADRILLA_PERMITIR_RED_LOCAL salvo que se pida { local: false }.
+function herramienta(nombre, entrada, { local = true } = {}) {
+  const env = { ...process.env };
+  if (local) env.CUADRILLA_PERMITIR_RED_LOCAL = '1';
+  else delete env.CUADRILLA_PERMITIR_RED_LOCAL;
   return new Promise((resolver, rechazar) => {
-    const p = spawn(process.execPath, [join(RAIZ, nombre, 'index.mjs')], { stdio: ['pipe', 'pipe', 'inherit'] });
+    const p = spawn(process.execPath, [join(RAIZ, nombre, 'index.mjs')], { stdio: ['pipe', 'pipe', 'inherit'], env });
     let salida = '';
     p.stdout.on('data', (d) => (salida += d));
     p.on('error', rechazar);
-    p.on('close', (codigo) => {
-      try { resolver({ codigo, json: JSON.parse(salida) }); } catch { rechazar(new Error(`${nombre} no devolvió JSON: ${salida.slice(0, 300)}`)); }
+    p.on('close', (codigo, senal) => {
+      try { resolver({ codigo, senal, json: JSON.parse(salida) }); } catch { rechazar(new Error(`${nombre} no devolvió JSON: ${salida.slice(0, 300)}`)); }
     });
     p.stdin.end(typeof entrada === 'string' ? entrada : JSON.stringify(entrada));
   });
@@ -48,7 +52,7 @@ before(async () => {
   // Servidor local para que comprobar haga GET sin publicar nada: /sitio/ es Tamales y /sitio-estetica/ la estética.
   servidor = createServer((req, res) => {
     const ruta = join(tmp, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
-    if (!ruta.startsWith(tmp + '/') || !/^(sitio|sitio-estetica)\//.test(ruta.slice(tmp.length + 1)) || !existsSync(ruta)) { res.writeHead(404).end('no'); return; }
+    if (!ruta.startsWith(tmp + '/') || !/^(sitio|sitio-estetica|sitio-alterado)\//.test(ruta.slice(tmp.length + 1)) || !existsSync(ruta)) { res.writeHead(404).end('no'); return; }
     res.writeHead(200, { 'content-type': TIPOS[extname(ruta)] || 'application/octet-stream' }).end(readFileSync(ruta));
   });
   await new Promise((s) => servidor.listen(0, '127.0.0.1', s));
@@ -132,7 +136,8 @@ test('comprobar: todo ok con lo que arman las otras herramientas', async () => {
   assert.deepEqual(fallos, []);
   assert.equal(json.todo_ok, true);
   const nombres = json.comprobante.map((x) => x.prueba);
-  for (const n of ['La página abre', 'Botones de WhatsApp', 'QR del cartel', 'Cartel en PDF', 'Posts para redes']) assert.ok(nombres.includes(n), n);
+  for (const n of ['La página abre', 'Productos y precios', 'Botones de WhatsApp', 'Sin recursos de terceros', 'QR del cartel', 'Cartel en PDF', 'Posts para redes']) assert.ok(nombres.includes(n), n);
+  assert.match(json.comprobante.find((x) => x.prueba === 'Productos y precios').evidencia, /las 5 tarjetas de productos.*«Tamal verde de pollo» a \$25/);
   assert.match(json.comprobante.find((x) => x.prueba === 'QR del cartel').evidencia, /el PDF mismo/);
 });
 
@@ -243,6 +248,94 @@ test('servicio: cartel, posts y comprobar en verde con la estética', async () =
   assert.match(wa, /cada uno de los 5 servicios tiene su botón/);
   assert.match(wa, /text=<cita>/);
   assert.match(json.comprobante.find((x) => x.prueba === 'QR del cartel').evidencia, /el PDF mismo/);
+  assert.match(json.comprobante.find((x) => x.prueba === 'Servicios y precios').evidencia, /con su duración.*«Corte de dama» a \$180, 45 min/);
+});
+
+test('comprobar: una página con precios cambiados o con CSS de otro sitio da todo_ok false', async () => {
+  // Parte de la página buena de Tamales (la arma la prueba de armar_pagina) y la altera.
+  const buena = readFileSync(join(tmp, 'sitio', 'index.html'), 'utf8');
+  const alterada = buena.replace(/<p class="precio">[^<]*<\/p>/g, () => '<p class="precio">$1</p>')
+    .replace('</style>', 'body{background:url(https://otro.example/fondo.png)}</style>');
+  assert.notEqual(alterada, buena);
+  mkdirSync(join(tmp, 'sitio-alterado'), { recursive: true });
+  writeFileSync(join(tmp, 'sitio-alterado', 'index.html'), alterada);
+  writeFileSync(join(tmp, 'sitio-alterado', 'og.png'), readFileSync(join(tmp, 'sitio', 'og.png')));
+  const url = urlLocal.replace('/sitio/', '/sitio-alterado/');
+  const { codigo, json } = await herramienta('comprobar', { negocio: DEMO, url, piezas: ['pagina'] });
+  assert.equal(codigo, 0, JSON.stringify(json));
+  assert.equal(json.todo_ok, false);
+  const r = Object.fromEntries(json.comprobante.map((x) => [x.prueba, x]));
+  assert.equal(r['Productos y precios'].resultado, 'fallo');
+  assert.match(r['Productos y precios'].evidencia, /«Tamal verde de pollo» dice \$1 y el negocio dice \$25/);
+  assert.equal(r['Sin recursos de terceros'].resultado, 'fallo');
+  assert.match(r['Sin recursos de terceros'].evidencia, /otro\.example/);
+  assert.equal(r['Botones de WhatsApp'].resultado, 'ok', 'los botones siguen bien: el fallo es solo lo que se ve');
+
+  // Un producto de menos en el negocio: la página muestra uno que el negocio no tiene.
+  const menos = { ...DEMO, productos: DEMO.productos.slice(0, 4) };
+  const m = await herramienta('comprobar', { negocio: menos, url: urlLocal, piezas: ['pagina'] });
+  const fila = m.json.comprobante.find((x) => x.prueba === 'Productos y precios');
+  assert.equal(fila.resultado, 'fallo');
+  assert.match(fila.evidencia, /muestra 1 que el negocio no tiene: Champurrado/);
+});
+
+test('comprobar: el cartel debe ser tamaño carta y llegan al menos 3 posts con diseño', async () => {
+  const url = 'https://cuadrilla-demo.pages.dev/';
+  mkdirSync(join(tmp, 'a4'), { recursive: true });
+  writeFileSync(join(tmp, 'a4', 'cartel.pdf'), '%PDF-1.4\n1 0 obj << /Type /Page /MediaBox [0 0 595 842] >> endobj\n%%EOF\n');
+  const blanco = new PNG({ width: 1080, height: 1080 });
+  blanco.data.fill(255);
+  writeFileSync(join(tmp, 'blanco.png'), PNG.sync.write(blanco));
+  const p = await herramienta('posts', { negocio: DEMO, url, carpeta_salida: join(tmp, 'pocos'), cantidad: 2 });
+  const pocos = await herramienta('comprobar', { negocio: DEMO, url, pdf: join(tmp, 'a4', 'cartel.pdf'), posts: p.json.posts, piezas: ['cartel', 'posts'] });
+  const r = Object.fromEntries(pocos.json.comprobante.map((x) => [x.prueba, x]));
+  assert.deepEqual(Object.keys(r), ['Cartel en PDF', 'QR del cartel', 'Posts para redes'], 'sin la página no corre sus pruebas');
+  assert.equal(r['Cartel en PDF'].resultado, 'fallo');
+  assert.match(r['Cartel en PDF'].evidencia, /no es tamaño carta/);
+  assert.equal(r['Posts para redes'].resultado, 'fallo');
+  assert.match(r['Posts para redes'].evidencia, /llegaron 2 y se entregan al menos 3/);
+  const enBlanco = Array.from({ length: 3 }, () => ({ png: join(tmp, 'blanco.png'), texto: `Mira ${url}` }));
+  const b = await herramienta('comprobar', { negocio: DEMO, url, posts: enBlanco, piezas: ['posts'] });
+  assert.equal(b.json.todo_ok, false);
+  assert.match(b.json.comprobante[0].evidencia, /el post 1 está casi en blanco \(0\.0 % de contenido, 1 colores\)/);
+});
+
+test('comprobar: piezas elige qué se revisa; sin piezas se revisan las tres', async () => {
+  const solo = await herramienta('comprobar', { negocio: DEMO, url: urlLocal, pdf: '', posts: [], piezas: ['pagina'] });
+  assert.equal(solo.codigo, 0, JSON.stringify(solo.json));
+  assert.equal(solo.json.todo_ok, true, JSON.stringify(solo.json.comprobante, null, 1));
+  const nombres = solo.json.comprobante.map((x) => x.prueba);
+  assert.deepEqual(nombres, ['La página abre', 'Productos y precios', 'Botones de WhatsApp', 'Sin formularios', 'Sin recursos de terceros', 'Vista previa al compartir']);
+  const todas = await herramienta('comprobar', { negocio: DEMO, url: urlLocal, pdf: '', posts: [] });
+  assert.ok(todas.json.comprobante.some((x) => x.prueba === 'Cartel en PDF' && x.resultado === 'fallo'), 'sin piezas, un PDF que falta es fallo');
+  const mal = await herramienta('comprobar', { negocio: DEMO, url: urlLocal, piezas: ['pagina', 'video'] });
+  assert.equal(mal.codigo, 1);
+  assert.match(mal.json.error, /piezas/);
+});
+
+test('B1: sin la bandera de pruebas, solo https a internet pública', async () => {
+  for (const [ip, local] of [['127.0.0.1', true], ['10.1.2.3', true], ['172.16.5.4', true], ['172.32.0.1', false], ['192.168.1.10', true],
+    ['169.254.7.7', true], ['100.64.0.1', true], ['8.8.8.8', false], ['::1', true], ['fe80::1', true], ['fd00::1', true],
+    ['::ffff:127.0.0.1', true], ['2606:4700::1111', false]]) assert.equal(esRedLocal(ip), local, ip);
+  const http = await herramienta('comprobar', { negocio: DEMO, url: urlLocal, piezas: ['pagina'] }, { local: false });
+  assert.equal(http.codigo, 1);
+  assert.match(http.json.error, /debe empezar con https:\/\//);
+  const puerto = new URL(urlLocal).port;
+  for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
+    const r = await herramienta('comprobar', { negocio: DEMO, url: `https://${host}:${puerto}/sitio/`, piezas: ['pagina'] }, { local: false });
+    assert.equal(r.codigo, 0, `señal ${r.senal}: ${JSON.stringify(r.json)}`);
+    assert.equal(r.json.comprobante[0].resultado, 'fallo');
+    assert.match(r.json.comprobante[0].evidencia, /apunta a la red local/, host);
+  }
+  const foto = structuredClone(DEMO);
+  // Una red privada; la de metadatos de la nube (link-local) cae en la misma regla, como muestra esRedLocal arriba.
+  foto.productos[0].foto = 'https://10.0.0.5/foto.png';
+  const a = await herramienta('armar_pagina', { negocio: foto, carpeta_salida: join(tmp, 'b1') }, { local: false });
+  assert.equal(a.codigo, 1);
+  assert.match(a.json.error, /La foto .* apunta a la red local \(10\.0\.0\.5\)/);
+  foto.productos[0].foto = 'http://ejemplo.com/foto.png';
+  const a2 = await herramienta('armar_pagina', { negocio: foto, carpeta_salida: join(tmp, 'b1') }, { local: false });
+  assert.match(a2.json.error, /debe empezar con https:\/\//);
 });
 
 test('publicar_pagina y borrar_pagina: validan la entrada antes de tocar Cloudflare', async () => {
