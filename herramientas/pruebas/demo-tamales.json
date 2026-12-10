@@ -1,0 +1,16 @@
+{
+  "nombre": "Tamales Doña Chayo",
+  "eslogan": "Recién salidos de la vaporera",
+  "descripcion": "Tamales hechos a mano cada mañana con masa de maíz nixtamalizado. Negocio de demostración: el número de WhatsApp es ficticio.",
+  "productos": [
+    { "nombre": "Tamal verde de pollo", "precio": 25, "descripcion": "Salsa de tomate verde con pollo deshebrado." },
+    { "nombre": "Tamal rojo de cerdo", "precio": 25, "descripcion": "Chile guajillo y carne de cerdo." },
+    { "nombre": "Tamal de rajas con queso", "precio": 25, "descripcion": "Chile poblano y queso fresco." },
+    { "nombre": "Tamal de dulce", "precio": 22, "descripcion": "Rosado, con pasas." },
+    { "nombre": "Champurrado", "precio": 30, "descripcion": "Vaso de medio litro, con chocolate de mesa." }
+  ],
+  "etiquetas": ["Tamales", "CDMX"],
+  "whatsapp": "52 55 0000 0000",
+  "direccion": "Calle de los Tamales 123, Col. Centro, Ciudad de México",
+  "horario": "Lunes a sábado, de 7:00 a 11:00 a. m."
+}

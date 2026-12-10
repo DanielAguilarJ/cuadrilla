@@ -1,0 +1,22 @@
+{
+  "name": "cuadrilla-herramientas",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Herramientas que llaman los agentes de Cuadrilla: armar y publicar la página, cartel con QR, posts y comprobante.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 pruebas/*.test.mjs",
+    "test:publicar": "CUADRILLA_PRUEBA_PUBLICAR=1 node --test --test-concurrency=1 pruebas/*.test.mjs"
+  },
+  "dependencies": {
+    "jsqr": "^1.4.0",
+    "playwright-core": "^1.66.0",
+    "pngjs": "^7.0.0",
+    "qrcode": "^1.5.4",
+    "wrangler": "^4.173.1"
+  }
+}
