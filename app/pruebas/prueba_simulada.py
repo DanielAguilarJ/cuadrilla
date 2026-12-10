@@ -3,10 +3,10 @@
 No usa agentes ni Kiro Crew: un «turno» simulado llama a las mismas herramientas de
 agente que llamaría el agente. Sirve para probar la API v1, el estado, el ciclo del
 revisor y el rastro sin gastar cuota. Publica de verdad en Cloudflare Pages con el
-sitio fijo de pruebas (cuadrilla-demo-tamales) salvo que se pase otro nombre.
+sitio fijo de pruebas (cuadrilla-pruebas-tamales) salvo que se pase otro nombre.
 
 Uso (desde la raíz del repo, con un Python que tenga aiohttp):
-  python app/pruebas/prueba_simulada.py [--puerto 5493] [--sitio cuadrilla-demo-tamales]
+  python app/pruebas/prueba_simulada.py [--puerto 5493] [--sitio cuadrilla-pruebas-tamales]
 """
 
 from __future__ import annotations
@@ -201,7 +201,8 @@ async def principal(puerto: int, sitio: str, datos: Path, quedarse: int = 0) -> 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--puerto", type=int, default=5493)
-    ap.add_argument("--sitio", default="cuadrilla-demo-tamales")
+    # cuadrilla-demo-tamales guarda la corrida del video (10-dic 17:09) y no se vuelve a publicar.
+    ap.add_argument("--sitio", default="cuadrilla-pruebas-tamales")
     ap.add_argument("--datos", default="")
     ap.add_argument("--quedarse", type=int, default=0, help="segundos que el servidor sigue abierto al final")
     ap.add_argument("--lento", type=float, default=0, help="segundos de espera en cada turno simulado")
