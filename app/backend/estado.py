@@ -20,12 +20,13 @@ ESTADOS = ("recibido", "planeando", "trabajando", "revisando", "listo", "necesit
 ESTADOS_TAREA = ("pendiente", "trabajando", "revisando", "lista", "fallo")
 TERMINALES = ("listo", "fallo")
 
+# id de tarea -> (rol, titulo). Los roles y títulos son los del diseño v1 (LEEME.md).
 TAREAS_FIJAS = {
-    "jefe": ("jefe", "Entender tu encargo y repartir el trabajo"),
-    "pagina": ("trabajador", "Armar y publicar tu página"),
-    "cartel": ("trabajador", "Hacer tu cartel con QR para imprimir"),
-    "posts": ("trabajador", "Escribir tus posts para redes"),
-    "revisor": ("revisor", "Revisar cada pieza antes de entregártela"),
+    "jefe": ("jefe", "Entender tu encargo"),
+    "pagina": ("pagina", "Tu página"),
+    "cartel": ("cartel", "Cartel con QR"),
+    "posts": ("redes", "3 publicaciones"),
+    "revisor": ("revisor", "Tu comprobante"),
 }
 
 
@@ -101,7 +102,7 @@ class Almacen:
                 "whatsapp_dado": whatsapp or None,
                 "foto": ruta_foto,
                 "estado": "recibido",
-                "tareas": [nueva_tarea("jefe", "Recibí tu encargo")],
+                "tareas": [nueva_tarea("jefe", "Recibió tu encargo y va a empezar.")],
                 "pregunta": None,
                 "entrega": None,
                 "creado": ahora(),

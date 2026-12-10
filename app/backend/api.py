@@ -124,6 +124,8 @@ def crear_app(motor: Any, puerto: int) -> web.Application:
         if not destino.is_file():
             raise web.HTTPNotFound()
         tipo = mimetypes.guess_type(destino.name)[0] or "application/octet-stream"
+        if tipo.startswith("text/") or tipo.endswith("javascript"):
+            tipo += "; charset=utf-8"
         return web.FileResponse(destino, headers={"Content-Type": tipo})
 
     async def vista(request: web.Request) -> web.StreamResponse:
@@ -142,6 +144,15 @@ def crear_app(motor: Any, puerto: int) -> web.Application:
         return servir(almacen.carpeta(eid), resto)
 
     async def pagina(request: web.Request) -> web.StreamResponse:
+        return web.FileResponse(AQUI / "web" / "index.html", headers={"Content-Type": "text/html; charset=utf-8"})
+
+    async def web_estatico(request: web.Request) -> web.StreamResponse:
+        nombre = request.match_info["archivo"]
+        if nombre not in ("estilos.css", "iconos.js", "cuadrilla.js"):
+            raise web.HTTPNotFound()
+        return servir(AQUI / "web", nombre)
+
+    async def depuracion(request: web.Request) -> web.StreamResponse:
         return web.FileResponse(AQUI / "depuracion.html", headers={"Content-Type": "text/html; charset=utf-8"})
 
     async def salud(request: web.Request) -> web.Response:
@@ -149,6 +160,8 @@ def crear_app(motor: Any, puerto: int) -> web.Application:
 
     app = web.Application(middlewares=[guardia], client_max_size=MAX_CUERPO)
     app.router.add_get("/", pagina)
+    app.router.add_get("/web/{archivo}", web_estatico)
+    app.router.add_get("/depuracion", depuracion)
     app.router.add_get("/salud", salud)
     app.router.add_post("/api/encargos", crear)
     app.router.add_get("/api/encargos", lista)

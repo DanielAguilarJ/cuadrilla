@@ -31,6 +31,7 @@ from backend.herramientas import Herramientas  # noqa: E402
 from backend.hooks import AJUSTES_BASE  # noqa: E402
 from backend.motor import Motor  # noqa: E402
 
+LENTO = 0.0
 DEMO = json.loads((RAIZ / "herramientas/pruebas/demo-tamales.json").read_text(encoding="utf-8"))
 NEG = DEMO.get("negocio", DEMO)
 
@@ -44,6 +45,7 @@ class TurnosSimulados:
 
     async def run(self, prompt, *, agent, label, work_dir, tools, model, timeout_secs):
         self.cuenta += 1
+        await asyncio.sleep(LENTO)  # --lento: para ver y capturar cada estado
         m = self.motor
         eid = prompt.split("Encargo ", 1)[1].split(".", 1)[0]
         h = m.herramienta_agente
@@ -92,7 +94,7 @@ class TurnosSimulados:
                 "piezas": ["pagina", "cartel", "posts"], "resumen": "Página, cartel y 3 posts."}
 
 
-async def principal(puerto: int, sitio: str, datos: Path) -> int:
+async def principal(puerto: int, sitio: str, datos: Path, quedarse: int = 0) -> int:
     ajustes = dict(AJUSTES_BASE, puerto=puerto, nombre_sitio_fijo=sitio, modelo="simulado")
     almacen = Almacen(datos)
     turnos = TurnosSimulados()
@@ -137,6 +139,7 @@ async def principal(puerto: int, sitio: str, datos: Path) -> int:
                     print(f"  [{time.monotonic() - t0:6.1f}s] {d['estado']}: " +
                           "; ".join(f"{t['id']}={t['estado']}" for t in d["tareas"]))
                 if d["estado"] == "necesita_tu_ayuda" and not respondido:
+                    await asyncio.sleep(LENTO * 3)
                     revisar(d["pregunta"] and "WhatsApp" in d["pregunta"]["texto"], "el jefe pregunta el WhatsApp")
                     r = await s.post(f"{base}/api/encargos/{eid}/respuesta", json={"respuesta": "55 0000 0000"})
                     revisar(r.status == 200, f"POST respuesta -> 200: {r.status}")
@@ -176,6 +179,9 @@ async def principal(puerto: int, sitio: str, datos: Path) -> int:
                 rr = await s.get(a["url"])
                 revisar(rr.status == 200, f"archivo {a['titulo']} responde 200")
             print(f"  duró {segundos} s, {turnos.cuenta} turnos simulados, {len(ra['herramientas'])} llamadas a herramientas")
+            if quedarse:
+                print(f"  servidor abierto {quedarse} s en {base}/#/e/{eid}", flush=True)
+                await asyncio.sleep(quedarse)
     finally:
         await servidor.parar()
         await motor.parar()
@@ -188,7 +194,10 @@ if __name__ == "__main__":
     ap.add_argument("--puerto", type=int, default=5493)
     ap.add_argument("--sitio", default="cuadrilla-demo-tamales")
     ap.add_argument("--datos", default="")
+    ap.add_argument("--quedarse", type=int, default=0, help="segundos que el servidor sigue abierto al final")
+    ap.add_argument("--lento", type=float, default=0, help="segundos de espera en cada turno simulado")
     a = ap.parse_args()
+    LENTO = a.lento
     datos = Path(a.datos) if a.datos else Path(tempfile.mkdtemp(prefix="cuadrilla-sim-"))
     print("datos en", datos)
-    sys.exit(asyncio.run(principal(a.puerto, a.sitio, datos)))
+    sys.exit(asyncio.run(principal(a.puerto, a.sitio, datos, a.quedarse)))

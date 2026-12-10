@@ -39,10 +39,21 @@ RONDAS_REVISION = 3
 ESPERA_VISTA = 180
 ESPERA_URL = 300
 
+# Frases de cada tarea: las del diseño v1 (diseno/v1/LEEME.md), con los números reales.
 DETALLE_INICIO = {
-    "pagina": "Estoy armando tu página",
-    "cartel": "Estoy preparando tu cartel con QR",
-    "posts": "Estoy escribiendo tus posts",
+    "pagina": "Está poniendo tus {n} productos con su precio y el botón de WhatsApp.",
+    "cartel": "Está haciendo un cartel tamaño carta para pegar en tu puesto.",
+    "posts": "Está escribiendo 3 publicaciones para Facebook e Instagram.",
+}
+DETALLE_PENDIENTE = {
+    "pagina": "Espera a que el jefe termine de repartir el trabajo.",
+    "cartel": "Espera la dirección de tu página para hacer el código QR.",
+    "posts": "Espera la dirección de tu página.",
+}
+DETALLE_LISTA = {
+    "pagina": "Ya está en internet y abre bien.",
+    "cartel": "Listo para imprimir. Su código QR lleva a tu página.",
+    "posts": "Las {n} llevan imagen, texto y el enlace a tu página.",
 }
 INSTRUCCION = {
     "pagina": "Llama a cuadrilla_armar_pagina y, cuando esté armada, a cuadrilla_publicar_pagina.",
@@ -119,8 +130,12 @@ class Motor:
             e["estado"] = "fallo"
             e["motivo_fallo"] = motivo
             e["pregunta"] = None
-            if tid:
-                poner_tarea(e, tid, "fallo", motivo)
+            # La pantalla de fallo lee el motivo del detalle de la primera tarea en fallo.
+            quien = tid or next((t["id"] for t in e["tareas"] if t["estado"] in ("trabajando", "revisando")), "jefe")
+            poner_tarea(e, quien, "fallo", motivo)
+            if e["comprobantes"]:
+                e["entrega"] = {"resumen": motivo, "enlaces": [], "archivos": [],
+                                "comprobante": e["comprobantes"][-1]["comprobante"]}
         await self.almacen.cambiar(eid, fn)
 
     # -- flujo ---------------------------------------------------------------------
@@ -141,7 +156,12 @@ class Motor:
 
     async def _planear(self, eid: str) -> None:
         e = self.almacen.obtener(eid)
-        detalle = "Estoy leyendo tu encargo y tu foto" if e["foto"] else "Estoy leyendo tu encargo"
+        if any(c.get("respuesta") for c in e["conversacion"]):
+            detalle = "Recibió tu respuesta y sigue repartiendo el trabajo."
+        elif e["foto"]:
+            detalle = "Está leyendo tu menú y repartiendo el trabajo."
+        else:
+            detalle = "Está leyendo tu encargo y repartiendo el trabajo."
 
         def inicio(e):
             e["estado"] = "planeando"
@@ -167,8 +187,9 @@ class Motor:
 
         def inicio(e):
             e["estado"] = "trabajando"
+            n = len((e["negocio"] or {}).get("productos") or [])
             for p in piezas:
-                d = f"El revisor me la devolvió: {motivos[p]}" if p in motivos else DETALLE_INICIO[p]
+                d = f"El revisor devolvió esta pieza para rehacerla: {motivos[p]}" if p in motivos else DETALLE_INICIO[p].format(n=n)
                 poner_tarea(e, p, "trabajando", d)
                 e["archivos"].pop(f"hecho_{p}", None)
         await self.almacen.cambiar(eid, inicio)
@@ -198,7 +219,8 @@ class Motor:
                 e["estado"] = "revisando"
                 e["devoluciones_pendientes"] = []
                 poner_tarea(e, "revisor", "trabajando",
-                            "Estoy revisando cada pieza" if ronda == 1 else "Vuelvo a revisar lo que se rehízo")
+                            "Está comprobando tu página, tu cartel y tus publicaciones." if ronda == 1
+                            else "Vuelve a comprobar todo, con la pieza que se rehízo.")
             await self.almacen.cambiar(eid, inicio)
 
             for intento in (1, 2):
@@ -226,7 +248,7 @@ class Motor:
                     motivos[d["tarea"]] = d["motivo"]
 
             def esperar(e):
-                poner_tarea(e, "revisor", "revisando", "Devolví una pieza; espero a que la rehagan")
+                poner_tarea(e, "revisor", "revisando", "Devolvió una pieza y espera a que la rehagan para comprobarla otra vez.")
             await self.almacen.cambiar(eid, esperar)
             if not await self._trabajar(eid, pendientes, motivos):
                 return
@@ -235,25 +257,31 @@ class Motor:
     def _entregar(self, e: dict[str, Any]) -> None:
         a = e["archivos"]
         ultimo = e["comprobantes"][-1]
+        n_posts = len(a.get("posts") or [])
         for p in e["piezas"]:
-            poner_tarea(e, p, "lista", "Pasó la revisión")
-        poner_tarea(e, "revisor", "lista", f"Todo pasó la revisión ({len(ultimo['comprobante'])} pruebas)")
+            poner_tarea(e, p, "lista", DETALLE_LISTA[p].format(n=n_posts))
+        total = len(ultimo["comprobante"])
+        poner_tarea(e, "revisor", "lista", f"Comprobó {total} de {total} pruebas.")
         archivos = []
         if a.get("pdf"):
-            archivos.append({"titulo": "Cartel con QR para imprimir (PDF)", "url": self._url_archivo(e["id"], a["pdf"]), "tipo": "pdf"})
+            archivos.append({"titulo": "Cartel con QR para imprimir", "url": self._url_archivo(e["id"], a["pdf"]), "tipo": "pdf"})
         if a.get("png_vista"):
-            archivos.append({"titulo": "Vista del cartel", "url": self._url_archivo(e["id"], a["png_vista"]), "tipo": "png"})
+            # tipo «vista»: la pantalla de entrega la usa como vista previa del cartel, no como publicación.
+            archivos.append({"titulo": "Vista del cartel", "url": self._url_archivo(e["id"], a["png_vista"]), "tipo": "vista"})
         for i, post in enumerate(a.get("posts") or [], 1):
-            archivos.append({"titulo": f"Post {i}", "url": self._url_archivo(e["id"], post["png"]), "tipo": "png"})
-        piezas = []
-        if "pagina" in e["piezas"]:
-            piezas.append("tu página está publicada")
+            archivos.append({"titulo": f"Publicación {i}", "url": self._url_archivo(e["id"], post["png"]), "tipo": "png"})
+        nombre = (e["negocio"] or {}).get("nombre", "Tu negocio")
+        partes = [f"«{nombre}» ya tiene su página en internet. Tus clientes ven lo que vendes con su precio "
+                  "y te piden por WhatsApp."]
+        extra = []
         if "cartel" in e["piezas"]:
-            piezas.append("tu cartel con QR está listo para imprimir")
+            extra.append("tu cartel para imprimir")
         if "posts" in e["piezas"]:
-            piezas.append(f"tienes {len(a.get('posts') or [])} posts para compartir")
+            extra.append(f"{n_posts} publicaciones")
+        if extra:
+            partes.append("También tienes " + " y ".join(extra) + ".")
         e["entrega"] = {
-            "resumen": "Listo: " + ", ".join(piezas) + ". El revisor comprobó cada pieza antes de entregártela.",
+            "resumen": " ".join(partes),
             "enlaces": [{"titulo": "Tu página", "url": a["url"]}] if a.get("url") else [],
             "archivos": archivos,
             "comprobante": ultimo["comprobante"],
@@ -304,8 +332,12 @@ class Motor:
         ]
         if e["whatsapp_dado"]:
             partes.append(f"Número de WhatsApp que dio la persona: {e['whatsapp_dado']}")
-        else:
-            partes.append("La persona no dio número de WhatsApp.")
+        elif not any(c.get("respuesta") for c in e["conversacion"]):
+            partes.append(
+                "La persona no dio número de WhatsApp. Si no aparece en el texto ni en la foto, pregúntalo con "
+                "cuadrilla_preguntar y este texto exacto, sin opciones: «¿A qué número de WhatsApp te mandan los "
+                "pedidos? Lo necesitamos para que el botón de tu página te mande los pedidos a ti.»"
+            )
         if e["foto"]:
             ruta = (self.almacen.carpeta(e["id"]) / e["foto"]).resolve()
             partes.append(
@@ -435,16 +467,17 @@ class Motor:
                 negocio[k] = a[k].strip()
         if not negocio["nombre"]:
             return {"ok": False, "error": "falta el nombre del negocio"}
-        nombres = {"pagina": "la página", "cartel": "el cartel con QR", "posts": "los posts"}
-
         def fn(e):
             e["negocio"] = negocio
             e["piezas"] = piezas
             e["resumen_jefe"] = a.get("resumen", "")[:300]
-            poner_tarea(e, "jefe", "lista", "Repartí el trabajo: " + ", ".join(nombres[p] for p in piezas))
+            leyo = "Leyó tu menú" if e["foto"] else "Entendió tu encargo"
+            ayudantes = "1 ayudante" if len(piezas) == 1 else f"{len(piezas)} ayudantes"
+            poner_tarea(e, "jefe", "lista", f"{leyo}: {len(productos)} productos con precio. "
+                                            f"Repartió el trabajo entre {ayudantes} y el revisor.")
             for p in piezas:
-                poner_tarea(e, p, "pendiente", "Esperando su turno")
-            poner_tarea(e, "revisor", "pendiente", "Espera a que terminen las piezas")
+                poner_tarea(e, p, "pendiente", DETALLE_PENDIENTE[p])
+            poner_tarea(e, "revisor", "pendiente", "Va a comprobar cada pieza antes de entregártela.")
         await self.almacen.cambiar(eid, fn)
         return {"ok": True, "piezas": piezas, "negocio": negocio["nombre"],
                 "_rastro": {"negocio": negocio["nombre"], "productos": len(productos), "piezas": piezas}}
@@ -460,7 +493,7 @@ class Motor:
             e["pregunta"] = {"texto": texto, "opciones": opciones}
             e["conversacion"].append({"pregunta": texto, "respuesta": None, "cuando": ahora()})
             e["estado"] = "necesita_tu_ayuda"
-            poner_tarea(e, "jefe", "trabajando", "Necesito un dato que solo tú me puedes dar")
+            poner_tarea(e, "jefe", "trabajando", "Te hizo una pregunta: necesita un dato que solo tú sabes.")
         await self.almacen.cambiar(eid, fn)
         return {"ok": True, "nota": "Pregunta enviada. Termina tu turno; la persona responderá."}
 
@@ -471,7 +504,8 @@ class Motor:
         def fn(e):
             e["estado"] = "fallo"
             e["motivo_fallo"] = motivo
-            poner_tarea(e, "jefe", "fallo", f"No puedo hacer este encargo: {motivo}")
+            # La pantalla «rechazado» muestra este detalle bajo «Por qué».
+            poner_tarea(e, "jefe", "fallo", motivo)
         await self.almacen.cambiar(eid, fn)
         return {"ok": True}
 
@@ -485,7 +519,7 @@ class Motor:
         def fn(e):
             e["archivos"]["pagina_carpeta"] = salida.get("carpeta") or str(carpeta)
             e["archivos"]["vista_url"] = vista
-            poner_tarea(e, "pagina", "trabajando", "Tu página está armada; ahora la publico")
+            poner_tarea(e, "pagina", "trabajando", "Ya armó tu página y ahora la está publicando en internet.")
         await self.almacen.cambiar(eid, fn)
         return {"ok": True, "vista_previa": vista, "archivos": salida.get("archivos", []), "segundos": seg}
 
@@ -496,7 +530,7 @@ class Motor:
             return {"ok": False, "error": "primero arma la página con cuadrilla_armar_pagina"}
         poner = self.ajustes.get("nombre_sitio_fijo") or e["archivos"].get("nombre_sitio") or \
             validar.nombre_sitio(e["negocio"]["nombre"], eid[-6:])
-        await self.almacen.cambiar(eid, lambda e: poner_tarea(e, "pagina", "trabajando", "Estoy publicando tu página"))
+        await self.almacen.cambiar(eid, lambda e: poner_tarea(e, "pagina", "trabajando", "Está publicando tu página en internet."))
         salida, seg = await self.herr.correr("publicar_pagina", {"carpeta": carpeta, "nombre_sitio": poner})
         url = salida.get("url")
         if not url:
@@ -506,7 +540,7 @@ class Motor:
             e["archivos"]["url"] = url
             e["archivos"]["nombre_sitio"] = salida.get("nombre_sitio") or poner
             e["archivos"]["hecho_pagina"] = True
-            poner_tarea(e, "pagina", "revisando", f"Ya la publiqué: {url}")
+            poner_tarea(e, "pagina", "revisando", "Ya está en internet. El revisor la está abriendo para ver que funcione.")
         await self.almacen.cambiar(eid, fn)
         return {"ok": True, "url": url, "segundos": seg}
 
@@ -529,9 +563,10 @@ class Motor:
         ruta.parent.mkdir(parents=True, exist_ok=True)
         salida, seg = await self.herr.correr("cartel_qr", {"negocio": self.almacen.obtener(eid)["negocio"],
                                                            "url": url, "ruta_pdf": str(ruta)})
-        detalle = "Tu cartel está listo"
+        detalle = "El revisor está leyendo el código QR del cartel."
         if provisional:
-            detalle += " (usé la dirección de la vista previa porque la página aún se estaba publicando)"
+            detalle = ("Hizo el cartel con la dirección de la vista previa, porque tu página aún se estaba "
+                       "publicando. El revisor está leyendo su código QR.")
 
         def fn(e):
             e["archivos"]["pdf"] = salida.get("pdf") or str(ruta)
@@ -559,7 +594,7 @@ class Motor:
         def fn(e):
             e["archivos"]["posts"] = [{"png": p["png"], "texto": str(p.get("texto", ""))} for p in posts]
             e["archivos"]["hecho_posts"] = True
-            poner_tarea(e, "posts", "revisando", f"Tus {len(posts)} posts están listos")
+            poner_tarea(e, "posts", "revisando", "El revisor está comprobando que lleven tu enlace.")
         await self.almacen.cambiar(eid, fn)
         return {"ok": True, "posts": len(posts), "segundos": seg}
 
@@ -584,10 +619,11 @@ class Motor:
         def fn(e):
             e["comprobantes"].append({"cuando": ahora(), "comprobante": filas, "todo_ok": todo_ok})
             if todo_ok:
-                poner_tarea(e, "revisor", "trabajando", f"Las {len(filas)} pruebas salieron bien")
+                poner_tarea(e, "revisor", "trabajando", f"Comprobó {len(filas)} de {len(filas)} pruebas.")
             else:
+                cosas = "1 cosa que no funciona" if len(fallas) == 1 else f"{len(fallas)} cosas que no funcionan"
                 poner_tarea(e, "revisor", "trabajando",
-                            f"Encontré {len(fallas)} problema(s): " + "; ".join(f["prueba"] for f in fallas)[:250])
+                            f"Encontró {cosas}: " + "; ".join(f["prueba"] for f in fallas)[:220])
         await self.almacen.cambiar(eid, fn)
         return {"ok": True, "todo_ok": todo_ok, "comprobante": filas, "segundos": seg,
                 "_rastro": {"todo_ok": todo_ok, "pruebas": len(filas), "fallas": [f["prueba"] for f in fallas]}}
@@ -605,7 +641,7 @@ class Motor:
             if pieza not in e["devoluciones_pendientes"]:
                 e["devoluciones_pendientes"].append(pieza)
             e["devoluciones"].append({"tarea": pieza, "motivo": motivo, "cuando": ahora()})
-            poner_tarea(e, pieza, "trabajando", f"El revisor me la devolvió: {motivo}")
+            poner_tarea(e, pieza, "trabajando", f"El revisor devolvió esta pieza para rehacerla: {motivo}")
         await self.almacen.cambiar(eid, fn)
         return {"ok": True, "nota": f"Devolviste {pieza}; su trabajador la rehará y volverás a revisar."}
 
@@ -621,7 +657,7 @@ class Motor:
                     break
             e["pregunta"] = None
             e["estado"] = "planeando"
-            poner_tarea(e, "jefe", "trabajando", "Recibí tu respuesta; sigo con el plan")
+            poner_tarea(e, "jefe", "trabajando", "Recibió tu respuesta y sigue repartiendo el trabajo.")
             return True
         ok = await self.almacen.cambiar(eid, fn)
         if ok:

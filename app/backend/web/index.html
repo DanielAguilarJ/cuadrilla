@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cuadrilla</title>
+  <link rel="stylesheet" href="/web/estilos.css">
+</head>
+<body>
+<script src="/web/iconos.js"></script>
+<!-- Pantallas del diseño v1 (diseno/v1/), conectadas a la API v1 (docs/contrato-api.md). Una sola página: #/ pide, #/e/<id> sigue un encargo. -->
+<div class="marco">
+  <header class="barra">
+    <a class="marca" href="#/" aria-label="Cuadrilla, inicio">
+      <svg viewBox="0 0 34 20" aria-hidden="true"><circle class="m-punto" cx="4.5" cy="10" r="3.6"/><circle class="m-punto" cx="14" cy="10" r="3.6"/><circle class="m-sello" cx="26" cy="10" r="7"/><path class="m-check" d="m22.8 10.2 2.2 2.2 4.2-4.4"/></svg>
+      Cuadrilla
+    </a>
+  </header>
+
+  <!-- (a) Pedir -->
+  <main class="pedir" id="s-pedir" hidden>
+    <div class="pedir-cabeza">
+      <h1 class="titulo-grande">¿Qué necesitas que hagamos por ti?</h1>
+      <p>Escríbelo con tus palabras. Una cuadrilla lo hace, lo revisa y te lo entrega terminado.</p>
+    </div>
+    <form class="pedir-form" id="form" novalidate>
+      <div class="tarjeta encargo-hoja">
+        <label class="antetitulo" for="texto">Tu encargo</label>
+        <textarea class="caja-encargo" id="texto" name="texto" rows="5" maxlength="4000" placeholder="Por ejemplo: quiero vender mis tamales en línea"></textarea>
+        <div class="encargo-pie">
+          <label class="foto-boton" id="fotoBoton">
+            <span class="icono-caja"><svg class="i"><use href="#i-camara"/></svg></span>
+            <span><b>Mandar una foto</b><span class="chico">Tu menú escrito a mano o una foto de tu producto</span></span>
+            <input type="file" id="foto" name="foto" accept="image/*" aria-label="Mandar una foto">
+          </label>
+          <div class="foto-lista" id="fotoLista" aria-live="polite">
+            <img id="fotoMini" alt="Tu foto">
+            <span><b>Tu foto está lista</b><span class="chico">La cuadrilla la va a leer.</span></span>
+            <button type="button" class="boton-texto" id="quitarFoto">Quitar</button>
+          </div>
+          <button type="submit" class="boton boton-principal" id="enviar">Hacer mi encargo</button>
+        </div>
+      </div>
+      <p class="chico suave" id="aviso" style="margin-top:12px">Solo te vamos a preguntar lo que únicamente tú sabes, como tu número de WhatsApp.</p>
+    </form>
+
+    <section class="ejemplos" aria-labelledby="t-ejemplos">
+      <h2 class="titulo" id="t-ejemplos">O toca un ejemplo para empezar</h2>
+      <button type="button" class="ejemplo" data-texto="Quiero vender mis tamales en línea">
+        <span class="icono-caja"><svg class="i"><use href="#i-pagina"/></svg></span>
+        Quiero vender mis tamales en línea
+        <svg class="i i-flecha"><use href="#i-flecha"/></svg>
+      </button>
+      <button type="button" class="ejemplo" data-texto="Te mando la foto de mi menú escrito a mano. Quiero mi página para que me pidan." data-foto="si">
+        <span class="icono-caja"><svg class="i"><use href="#i-camara"/></svg></span>
+        Te mando la foto de mi menú escrito a mano. Quiero mi página para que me pidan.
+        <svg class="i i-flecha"><use href="#i-flecha"/></svg>
+      </button>
+      <button type="button" class="ejemplo" data-texto="Tengo una estética y quiero que mis clientas me encuentren y me escriban">
+        <span class="icono-caja"><svg class="i"><use href="#i-marca"/></svg></span>
+        Tengo una estética y quiero que mis clientas me encuentren y me escriban
+        <svg class="i i-flecha"><use href="#i-flecha"/></svg>
+      </button>
+    </section>
+
+    <aside class="pedir-lado como" aria-labelledby="t-como">
+      <h2 class="titulo" id="t-como">Así trabaja tu cuadrilla</h2>
+      <ol class="pasos">
+        <li><b>El jefe entiende tu encargo</b> y lo reparte entre sus ayudantes.</li>
+        <li><b>Cada ayudante hace su parte:</b> tu página, tu cartel y tus publicaciones. Tú los ves trabajar.</li>
+        <li><b>El revisor comprueba todo</b> y te da un comprobante antes de entregártelo.</li>
+      </ol>
+      <div class="recibes">
+        <h3 class="antetitulo" style="color:var(--tinta)">Lo que te entregamos</h3>
+        <ul>
+          <li><svg class="i i-chico"><use href="#i-pagina"/></svg>Tu página en internet, con pedidos por WhatsApp</li>
+          <li><svg class="i i-chico"><use href="#i-cartel"/></svg>Un cartel con código QR para imprimir</li>
+          <li><svg class="i i-chico"><use href="#i-redes"/></svg>3 publicaciones para tus redes</li>
+        </ul>
+      </div>
+    </aside>
+  </main>
+
+  <!-- (b) La cuadrilla trabajando -->
+  <main class="trabajo" id="s-trabajo" hidden>
+    <div class="trabajo-lado">
+      <p class="antetitulo">Tu encargo</p>
+      <div class="encargo-cita" style="margin-top:6px">
+        <img class="foto-mini" alt="Tu foto" hidden>
+        <q class="cita-texto"></q>
+      </div>
+      <div class="resumen-estado">
+        <h1 class="titulo-grande" id="titular"></h1>
+        <p id="subtitulo"></p>
+        <div class="tramos" id="tramos" aria-hidden="true"></div>
+      </div>
+      <p class="nota-salir chico"><svg class="i i-chico"><use href="#i-reloj"/></svg>Puedes salir de esta pantalla. La cuadrilla sigue trabajando y aquí encuentras tu encargo.</p>
+    </div>
+    <div>
+      <ol class="tareas" id="tareas" aria-label="Lo que hace cada quien"></ol>
+      <section class="tarjeta" id="hallazgos" style="margin-top:20px" aria-labelledby="t-hallazgos" hidden>
+        <p class="antetitulo" id="t-hallazgos"><svg class="i i-chico"><use href="#i-revisor"/></svg>Lo que encontró el revisor</p>
+        <ol class="pruebas" style="margin-top:14px"></ol>
+      </section>
+    </div>
+  </main>
+
+  <!-- (c) Necesitamos algo de ti -->
+  <main class="pregunta" id="s-pregunta" hidden>
+    <p class="antetitulo">Tu encargo</p>
+    <div class="encargo-cita" style="margin-top:6px">
+      <img class="foto-mini" alt="Tu foto" hidden>
+      <q class="cita-texto"></q>
+    </div>
+    <section class="pregunta-hoja" aria-labelledby="p-texto">
+      <div class="pregunta-cinta"><svg class="i"><use href="#i-jefe"/></svg>Necesitamos algo de ti</div>
+      <form class="pregunta-cuerpo" id="formPregunta" novalidate></form>
+    </section>
+    <p class="solo-esto chico"><svg class="i i-chico"><use href="#i-check"/></svg>Solo te preguntamos lo que únicamente tú sabes. Todo lo demás lo decide el jefe.</p>
+    <section class="en-pausa" aria-labelledby="t-pausa">
+      <h2 class="antetitulo" id="t-pausa">Mientras respondes</h2>
+      <ul id="enPausa"></ul>
+    </section>
+  </main>
+
+  <!-- (d) Comprobante del revisor -->
+  <main class="comprobante" id="s-comprobante" hidden>
+    <article class="recibo" aria-labelledby="c-titulo">
+      <p class="antetitulo"><svg class="i i-chico"><use href="#i-revisor"/></svg>Comprobante del revisor</p>
+      <h1 class="titulo-grande" id="c-titulo"></h1>
+      <dl class="datos">
+        <dt>Encargo</dt><dd id="c-encargo"></dd>
+        <dt>Revisado</dt><dd id="c-fecha"></dd>
+        <dt>Resultado</dt><dd id="c-resultado"></dd>
+      </dl>
+      <hr class="corte">
+      <ol class="pruebas" id="c-pruebas"></ol>
+      <hr class="corte">
+      <div class="recibo-pie">
+        <div class="sello" role="img" id="c-sello"><div><b>REVISADO</b><span id="c-sello-texto"></span></div></div>
+        <p>El revisor hizo cada prueba con tu página, tu cartel y tus publicaciones ya terminados. Comprueba los enlaces; no manda mensajes por ti.</p>
+      </div>
+    </article>
+    <div class="botones comprobante-acciones">
+      <a class="boton boton-principal" id="c-ver">Ver lo que te entregamos</a>
+      <button type="button" class="boton boton-secundario" onclick="window.print()"><svg class="i"><use href="#i-imprimir"/></svg>Guardar comprobante</button>
+    </div>
+  </main>
+
+  <!-- (e) Entrega -->
+  <main id="s-entrega" hidden>
+    <div class="entrega-cabeza">
+      <a class="listo-marca" id="e-marca"><svg class="i i-chico"><use href="#i-check"/></svg><span></span></a>
+      <h1 class="titulo-grande">Tu encargo está listo</h1>
+      <p id="e-resumen"></p>
+    </div>
+    <div class="piezas" id="e-piezas"></div>
+    <div class="otra-vez">
+      <p class="suave">¿Algo no quedó como querías? Haz otro encargo y dinos qué cambiar.</p>
+      <a class="boton boton-texto" href="#/">Hacer otro encargo</a>
+    </div>
+  </main>
+
+  <!-- (f1) Rechazado -->
+  <main class="problema" id="s-rechazado" hidden>
+    <p class="antetitulo"><svg class="i i-chico"><use href="#i-jefe"/></svg>El jefe de cuadrilla revisó tu encargo</p>
+    <h1 class="titulo-grande">Este encargo no lo podemos hacer</h1>
+    <div class="problema-motivo motivo-alcance">
+      <p class="antetitulo">Por qué</p>
+      <p id="r-motivo"></p>
+    </div>
+    <p class="chico suave" style="margin-top:12px" id="r-texto"></p>
+    <section class="si-podemos" aria-labelledby="t-si">
+      <h2 class="titulo" id="t-si">Lo que sí podemos hacer por ti</h2>
+      <ul style="margin-top:8px">
+        <li><svg class="i"><use href="#i-pagina"/></svg>Tu página en internet, con pedidos por WhatsApp</li>
+        <li><svg class="i"><use href="#i-cartel"/></svg>Un cartel con código QR para imprimir</li>
+        <li><svg class="i"><use href="#i-redes"/></svg>3 publicaciones para tus redes</li>
+      </ul>
+    </section>
+    <div class="problema-acciones">
+      <a class="boton boton-principal" id="r-cambiar"><svg class="i"><use href="#i-lapiz"/></svg>Cambiar mi encargo</a>
+      <a class="boton boton-secundario" href="#/pedir?texto=Quiero%20mi%20p%C3%A1gina%20para%20que%20me%20pidan%20por%20WhatsApp">Pedir mi página con WhatsApp</a>
+    </div>
+    <p class="tranquila chico"><svg class="i i-chico"><use href="#i-check"/></svg>No se hizo ni se publicó nada con este encargo.</p>
+  </main>
+
+  <!-- (f2) Fallo -->
+  <main class="problema" id="s-fallo" hidden>
+    <p class="antetitulo" style="color:var(--fallo)"><svg class="i i-chico"><use href="#i-alerta"/></svg>Encargo detenido</p>
+    <h1 class="titulo-grande">No pudimos terminar tu encargo</h1>
+    <div class="problema-motivo">
+      <p class="antetitulo">Qué pasó</p>
+      <p id="f-motivo"></p>
+    </div>
+    <section class="tarjeta" style="margin-top:20px" aria-labelledby="t-rev" id="f-revisor" hidden>
+      <p class="antetitulo" id="t-rev"><svg class="i i-chico"><use href="#i-revisor"/></svg>Lo que encontró el revisor</p>
+      <ol class="pruebas" style="margin-top:14px" id="f-pruebas"></ol>
+    </section>
+    <section class="lo-que-paso" aria-labelledby="t-paso">
+      <h2 class="titulo" id="t-paso">Cómo quedó cada tarea</h2>
+      <ul style="margin-top:6px" id="f-tareas"></ul>
+    </section>
+    <div class="problema-acciones">
+      <button type="button" class="boton boton-principal" id="f-otra"><svg class="i"><use href="#i-reintentar"/></svg>Intentar otra vez</button>
+      <a class="boton boton-secundario" id="f-cambiar"><svg class="i"><use href="#i-lapiz"/></svg>Cambiar mi encargo</a>
+    </div>
+    <p class="tranquila chico"><svg class="i i-chico"><use href="#i-check"/></svg><span id="f-tranquila"></span></p>
+  </main>
+
+  <p class="oculto" aria-live="polite" id="anuncio"></p>
+</div>
+
+<template id="t-tarea">
+  <li class="tarea" data-estado="pendiente">
+    <div class="tarea-cabeza">
+      <span class="icono-caja"><svg class="i"><use href="#i-jefe"/></svg></span>
+      <span class="tarea-rol"></span>
+      <span class="estado"></span>
+    </div>
+    <h2 class="tarea-titulo"></h2>
+    <p class="tarea-detalle"></p>
+    <p class="tarea-herramientas" hidden></p>
+    <div class="avance" aria-hidden="true"></div>
+  </li>
+</template>
+<script src="/web/cuadrilla.js"></script>
+</body>
+</html>
