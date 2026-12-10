@@ -1,0 +1,298 @@
+#!/usr/bin/env node
+// Puente local de Cuadrilla.
+//
+// Corre en la Mac junto a Cuadrilla. Cada pocos segundos le pregunta al relevo
+// (cuadrilla-relevo, un Cloudflare Worker) si el panel de Deska pidió algo,
+// lo hace con la API local de Cuadrilla (contrato v1) y sube al relevo el
+// estado de los encargos. No abre ningún puerto hacia fuera: solo sale.
+//
+// También sirve una página solo en 127.0.0.1 con el código para emparejar el
+// panel. Uso:
+//
+//   node puente/puente.mjs                  # arranca el puente
+//   node puente/puente.mjs --crear-secreto  # crea el secreto del puente (una vez)
+//
+// Variables (todas opcionales):
+//   RELEVO_URL              https://cuadrilla-relevo.worldbrain.workers.dev
+//   CUADRILLA_API           http://127.0.0.1:5492   (la API local de Cuadrilla, app/backend/hooks.py)
+//   PUENTE_SECRETO_ARCHIVO  ~/.cuadrilla/puente-secreto
+//   PUENTE_PUERTO           8791                    (página local del código)
+//   PUENTE_DATOS            ~/.cuadrilla            (pedidos ya hechos)
+
+import { createServer } from 'node:http'
+import { randomBytes } from 'node:crypto'
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+
+const RELEVO = (process.env.RELEVO_URL || 'https://cuadrilla-relevo.worldbrain.workers.dev').replace(/\/$/, '')
+const API = (process.env.CUADRILLA_API || 'http://127.0.0.1:5492').replace(/\/$/, '')
+const DATOS = process.env.PUENTE_DATOS || join(homedir(), '.cuadrilla')
+const SECRETO_ARCHIVO = process.env.PUENTE_SECRETO_ARCHIVO || join(DATOS, 'puente-secreto')
+const PUERTO = Number(process.env.PUENTE_PUERTO || 8791)
+const RAPIDO_MS = 2500
+const MEDIO_MS = 5000
+const LENTO_MS = 10000
+const MAX_ENCARGOS = 15
+const FINALES = new Set(['listo', 'fallo'])
+
+if (process.argv.includes('--crear-secreto')) {
+  if (existsSync(SECRETO_ARCHIVO)) {
+    console.log(`Ya existe ${SECRETO_ARCHIVO}; no lo cambio.`)
+  } else {
+    mkdirSync(dirname(SECRETO_ARCHIVO), { recursive: true, mode: 0o700 })
+    writeFileSync(SECRETO_ARCHIVO, randomBytes(32).toString('base64url'), { mode: 0o600 })
+    console.log(`Secreto creado en ${SECRETO_ARCHIVO}. Súbelo al Worker una vez:`)
+    console.log(`  cd relevo && npx wrangler secret put PUENTE_SECRETO < "${SECRETO_ARCHIVO}"`)
+  }
+  process.exit(0)
+}
+
+let secreto
+try {
+  secreto = readFileSync(SECRETO_ARCHIVO, 'utf8').trim()
+} catch {
+  console.error(`No encuentro el secreto del puente en ${SECRETO_ARCHIVO}.`)
+  console.error('Créalo con: node puente/puente.mjs --crear-secreto')
+  process.exit(1)
+}
+
+// --- estado del puente ---------------------------------------------------------
+
+const HECHOS_ARCHIVO = join(DATOS, 'puente-hechos.json')
+let hechos = {} // n del pedido -> resultado, para no repetir un encargo si el puente se reinicia
+try { hechos = JSON.parse(readFileSync(HECHOS_ARCHIVO, 'utf8')) } catch {}
+function guardarHechos() {
+  const ultimos = Object.keys(hechos).map(Number).sort((a, b) => b - a).slice(0, 200)
+  hechos = Object.fromEntries(ultimos.map((n) => [n, hechos[n]]))
+  try {
+    mkdirSync(DATOS, { recursive: true, mode: 0o700 })
+    writeFileSync(HECHOS_ARCHIVO, JSON.stringify(hechos))
+  } catch (err) {
+    console.warn('[puente] no pude guardar los pedidos hechos:', err.message)
+  }
+}
+
+const estado = {
+  codigo: null,
+  expira: null,
+  relevo: { ok: false, mensaje: 'Sin conectar todavía', cuando: null },
+  api: { ok: false, mensaje: 'Sin conectar todavía', cuando: null },
+  ultimaSubida: null,
+  apagado: false,
+}
+let pendientes = [] // resultados por reportar al relevo
+let ultimoEspejo = '' // JSON del último espejo subido
+const detallesFinales = new Map() // id -> detalle de un encargo ya terminado
+
+// --- HTTP con tiempo límite ----------------------------------------------------
+
+async function pedir(url, { metodo = 'GET', cuerpo, token, ms = 10000 } = {}) {
+  const control = new AbortController()
+  const reloj = setTimeout(() => control.abort(), ms)
+  try {
+    const res = await fetch(url, {
+      method: metodo,
+      signal: control.signal,
+      headers: {
+        ...(cuerpo !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
+    })
+    const texto = await res.text()
+    let datos = null
+    try { datos = texto ? JSON.parse(texto) : null } catch { datos = { texto } }
+    return { status: res.status, ok: res.ok, datos }
+  } finally {
+    clearTimeout(reloj)
+  }
+}
+
+const alRelevo = (ruta, cuerpo) => pedir(RELEVO + ruta, { metodo: 'POST', cuerpo, token: secreto })
+
+// --- leer Cuadrilla ------------------------------------------------------------
+
+async function leerEspejo() {
+  const lista = await pedir(`${API}/api/encargos`)
+  if (!lista.ok || !Array.isArray(lista.datos)) throw new Error(`GET /api/encargos respondió ${lista.status}`)
+  const encargos = [...lista.datos].sort((a, b) => String(b.creado).localeCompare(String(a.creado))).slice(0, MAX_ENCARGOS)
+  const detalles = {}
+  for (const e of encargos) {
+    const guardado = detallesFinales.get(e.id)
+    if (guardado && guardado.estado === e.estado) {
+      detalles[e.id] = guardado
+      continue
+    }
+    const d = await pedir(`${API}/api/encargos/${encodeURIComponent(e.id)}`)
+    if (!d.ok || !d.datos) continue
+    detalles[e.id] = d.datos
+    if (FINALES.has(d.datos.estado)) detallesFinales.set(e.id, d.datos)
+  }
+  return { encargos, detalles }
+}
+
+// --- hacer lo que pidió el panel -----------------------------------------------
+
+async function hacer(pedido) {
+  if (hechos[pedido.n]) return hechos[pedido.n]
+  let r
+  try {
+    if (pedido.tipo === 'encargar') {
+      const cuerpo = { texto: pedido.datos.texto }
+      if (pedido.datos.whatsapp) cuerpo.whatsapp = pedido.datos.whatsapp
+      const res = await pedir(`${API}/api/encargos`, { metodo: 'POST', cuerpo, ms: 30000 })
+      r = res.status === 201 && res.datos && res.datos.id
+        ? { n: pedido.n, ok: true, id: res.datos.id }
+        : { n: pedido.n, ok: false, error: `Cuadrilla respondió ${res.status}` }
+    } else if (pedido.tipo === 'responder') {
+      const { id, respuesta } = pedido.datos
+      const res = await pedir(`${API}/api/encargos/${encodeURIComponent(id)}/respuesta`, { metodo: 'POST', cuerpo: { respuesta }, ms: 30000 })
+      r = res.ok ? { n: pedido.n, ok: true, id } : { n: pedido.n, ok: false, id, error: `Cuadrilla respondió ${res.status}` }
+    } else {
+      r = { n: pedido.n, ok: false, error: `Pedido desconocido: ${pedido.tipo}` }
+    }
+  } catch (err) {
+    // Sin respuesta de Cuadrilla: no lo marcamos como hecho, se reintenta en la próxima vuelta.
+    console.warn(`[puente] pedido ${pedido.n} sin hacer: ${err.message}`)
+    return null
+  }
+  hechos[pedido.n] = r
+  guardarHechos()
+  console.log(`[puente] pedido ${pedido.n} (${pedido.tipo}) -> ${r.ok ? 'hecho' : r.error}`)
+  return r
+}
+
+// --- la vuelta -----------------------------------------------------------------
+
+async function vuelta() {
+  let espejo = null
+  try {
+    const leido = await leerEspejo()
+    estado.api = { ok: true, mensaje: `${leido.encargos.length} encargos`, cuando: new Date().toISOString() }
+    const texto = JSON.stringify(leido)
+    if (texto !== ultimoEspejo) espejo = leido
+  } catch (err) {
+    estado.api = { ok: false, mensaje: `No responde ${API}: ${err.message}`, cuando: new Date().toISOString() }
+  }
+
+  const enviados = pendientes
+  let res
+  try {
+    res = await alRelevo('/v1/puente/sincronizar', { ...(espejo ? { espejo } : {}), resultados: enviados })
+  } catch (err) {
+    estado.relevo = { ok: false, mensaje: `Sin conexión con el relevo: ${err.message}`, cuando: new Date().toISOString() }
+    return false
+  }
+  if (!res.ok) {
+    estado.relevo = { ok: false, mensaje: `El relevo respondió ${res.status} ${res.datos && res.datos.error ? res.datos.error : ''}`, cuando: new Date().toISOString() }
+    return false
+  }
+  estado.relevo = { ok: true, mensaje: 'Conectado', cuando: new Date().toISOString() }
+  estado.apagado = Boolean(res.datos.apagado)
+  pendientes = pendientes.filter((r) => !enviados.includes(r))
+  if (espejo) {
+    ultimoEspejo = JSON.stringify(espejo)
+    estado.ultimaSubida = new Date().toISOString()
+  }
+
+  const cola = Array.isArray(res.datos.cola) ? res.datos.cola : []
+  for (const pedido of cola) {
+    const r = await hacer(pedido)
+    if (r && !pendientes.some((p) => p.n === r.n)) pendientes.push(r)
+  }
+  const subido = ultimoEspejo ? JSON.parse(ultimoEspejo) : { detalles: {} }
+  const estados = Object.values(subido.detalles).map((d) => d.estado)
+  return {
+    cambio: Boolean(espejo) || cola.length > 0,
+    trabajando: estados.some((e) => !FINALES.has(e) && e !== 'necesita_tu_ayuda'),
+    esperando: estados.includes('necesita_tu_ayuda'),
+  }
+}
+
+let quietas = 0
+async function ciclo() {
+  let r = null
+  try {
+    r = await vuelta()
+  } catch (err) {
+    console.warn('[puente] vuelta fallida:', err.message)
+  }
+  quietas = r && r.cambio ? 0 : quietas + 1
+  // Rápido mientras la cuadrilla trabaja o algo acaba de cambiar; mediano si el
+  // jefe espera una respuesta (llega por el relevo); lento si no pasa nada.
+  let espera = LENTO_MS
+  if (pendientes.length) espera = 200
+  else if ((r && r.trabajando) || quietas < 12) espera = RAPIDO_MS
+  else if (r && r.esperando) espera = MEDIO_MS
+  setTimeout(ciclo, espera)
+}
+
+async function nuevoCodigo() {
+  const res = await alRelevo('/v1/puente/codigo', {})
+  if (!res.ok) throw new Error(`El relevo respondió ${res.status}`)
+  estado.codigo = res.datos.codigo
+  estado.expira = res.datos.expira
+  console.log(`[puente] código para emparejar el panel: ${estado.codigo} (vence ${new Date(estado.expira).toLocaleTimeString('es-MX')})`)
+  return res.datos
+}
+
+// --- página local (solo 127.0.0.1) ---------------------------------------------
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+
+function pagina() {
+  const vigente = estado.codigo && new Date(estado.expira) > new Date()
+  const linea = (nombre, s) => `<li><b>${nombre}:</b> <span class="${s.ok ? 'ok' : 'mal'}">${esc(s.mensaje)}</span></li>`
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Puente de Cuadrilla</title>
+<meta http-equiv="refresh" content="5">
+<style>body{font:16px system-ui;margin:40px auto;max-width:560px;padding:0 20px;color:#222}
+.codigo{font:600 44px ui-monospace,monospace;letter-spacing:4px;background:#f3efe6;padding:18px;border-radius:12px;text-align:center}
+.ok{color:#17803d}.mal{color:#b3261e}button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #888;background:#fff}</style></head>
+<body><h1>Puente de Cuadrilla</h1>
+<p>Para conectar el panel de Deska, escribe este código en el panel:</p>
+<p class="codigo">${vigente ? esc(estado.codigo) : '—'}</p>
+<p>${vigente ? `Sirve una vez y vence a las ${esc(new Date(estado.expira).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }))}.` : 'No hay código vigente.'}</p>
+<form method="post" action="/codigo"><button>Pedir un código nuevo</button></form>
+<ul>${linea('Relevo', estado.relevo)}${linea('Cuadrilla', estado.api)}
+<li><b>Relevo encendido:</b> ${estado.apagado ? '<span class="mal">no</span>' : '<span class="ok">sí</span>'}</li></ul>
+</body></html>`
+}
+
+const HOSTS = new Set([`127.0.0.1:${PUERTO}`, `localhost:${PUERTO}`])
+const local = createServer(async (req, res) => {
+  // Solo esta Mac: el Host fijo frena que una página ajena lea el código por rebinding de DNS.
+  if (!HOSTS.has(req.headers.host || '')) {
+    res.writeHead(403).end()
+    return
+  }
+  try {
+    if (req.method === 'POST' && req.url === '/codigo') {
+      await nuevoCodigo()
+      res.writeHead(303, { location: '/' }).end()
+      return
+    }
+    if (req.method === 'GET' && req.url === '/codigo.json') {
+      // Sin CORS a propósito: lo puede leer el servidor de Cuadrilla, no una página web.
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+      res.end(JSON.stringify({ codigo: estado.codigo, expira: estado.expira, relevo: estado.relevo, api: estado.api }))
+      return
+    }
+    if (req.method === 'GET' && req.url === '/') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+      res.end(pagina())
+      return
+    }
+    res.writeHead(404).end()
+  } catch (err) {
+    res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }).end(`No pude pedir el código: ${err.message}`)
+  }
+})
+
+local.listen(PUERTO, '127.0.0.1', async () => {
+  console.log(`[puente] relevo ${RELEVO}`)
+  console.log(`[puente] Cuadrilla ${API}`)
+  console.log(`[puente] código en http://127.0.0.1:${PUERTO}/`)
+  try { await nuevoCodigo() } catch (err) { console.warn('[puente] sin código todavía:', err.message) }
+  ciclo()
+})

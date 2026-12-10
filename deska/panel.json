@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "cuadrilla",
+  "name": "Cuadrilla",
+  "version": "0.1.0",
+  "description": "Pide un trabajo en palabras simples y mira a tu cuadrilla de agentes hacerlo y comprobarlo, desde tu escritorio.",
+  "author": "Daniel Aguilar",
+  "icon": "icon.svg",
+  "color": "#d9822b",
+  "category": "productivity",
+  "permissions": ["open-url", "notify"],
+  "network": ["cuadrilla-relevo.worldbrain.workers.dev"],
+  "sdk": 1,
+  "contributes": {
+    "panel": { "entry": "index.html", "scope": "global", "size": { "width": 420, "height": 640 } }
+  }
+}

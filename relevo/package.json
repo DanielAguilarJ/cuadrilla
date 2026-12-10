@@ -1,0 +1,14 @@
+{
+  "name": "cuadrilla-relevo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Relevo HTTPS entre el panel de Deska y el puente local de Cuadrilla (Cloudflare Worker).",
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}
