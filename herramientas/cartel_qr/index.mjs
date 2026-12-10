@@ -3,7 +3,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import QRCode from 'qrcode';
-import { correr, exigir, texto, validarNegocio, esc, ESTILO, abrirChrome } from '../lib/comun.mjs';
+import { correr, exigir, texto, validarNegocio, esc, ESTILO, abrirChrome, palabras } from '../lib/comun.mjs';
 
 // 52 55 1234 5678 para leerlo fácil en papel.
 function numeroLegible(n) {
@@ -33,11 +33,11 @@ h1{font-family:${ESTILO.serif};font-size:52pt;line-height:1.02;font-weight:700;m
 </style></head><body>
 <div class="picado"></div>
 <div class="cuerpo">
-<p class="marca">Pedidos por WhatsApp</p>
+<p class="marca">${palabras(n).marca}</p>
 <h1 style="font-size:${n.nombre.length > 40 ? 34 : n.nombre.length > 24 ? 42 : 52}pt">${esc(n.nombre)}</h1>
 ${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
 <div class="tarjeta"><div class="qr">${svgQr}</div>
-<p class="llamado">Escanea y haz tu pedido</p>
+<p class="llamado">${palabras(n).llamadoCartel}</p>
 <p class="url">${esc(corta)}</p></div>
 <div class="pie">
 <div><b>WhatsApp</b>${esc(numeroLegible(n.whatsapp))}</div>

@@ -9,9 +9,11 @@ import { join, extname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PNG } from 'pngjs';
 import jsQR from 'jsqr';
-import { RAIZ, nombreSitio, numeroWhatsapp, tamanoPng } from '../lib/comun.mjs';
+import { RAIZ, nombreSitio, numeroWhatsapp, tamanoPng, validarNegocio } from '../lib/comun.mjs';
 
 const DEMO = JSON.parse(readFileSync(join(RAIZ, 'pruebas', 'demo-tamales.json'), 'utf8'));
+const ESTETICA = JSON.parse(readFileSync(join(RAIZ, 'pruebas', 'demo-estetica.json'), 'utf8'));
+const REFERENCIA = join(RAIZ, 'pruebas', 'referencia', 'tamales'); // salida de Tamales hecha con el código de antes del campo tipo
 const NUMERO = '525500000000'; // ficticio
 let tmp;
 let servidor;
@@ -43,14 +45,14 @@ before(async () => {
   const foto = new PNG({ width: 800, height: 600 });
   for (let i = 0; i < foto.data.length; i += 4) foto.data.set([214, 160, 60, 255], i);
   writeFileSync(join(tmp, 'foto.png'), PNG.sync.write(foto));
-  // Servidor local para que comprobar haga GET sin publicar nada.
+  // Servidor local para que comprobar haga GET sin publicar nada: /sitio/ es Tamales y /sitio-estetica/ la estética.
   servidor = createServer((req, res) => {
-    const ruta = join(tmp, 'sitio', decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
-    if (!ruta.startsWith(join(tmp, 'sitio')) || !existsSync(ruta)) { res.writeHead(404).end('no'); return; }
+    const ruta = join(tmp, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
+    if (!ruta.startsWith(tmp + '/') || !/^(sitio|sitio-estetica)\//.test(ruta.slice(tmp.length + 1)) || !existsSync(ruta)) { res.writeHead(404).end('no'); return; }
     res.writeHead(200, { 'content-type': TIPOS[extname(ruta)] || 'application/octet-stream' }).end(readFileSync(ruta));
   });
   await new Promise((s) => servidor.listen(0, '127.0.0.1', s));
-  urlLocal = `http://127.0.0.1:${servidor.address().port}/`;
+  urlLocal = `http://127.0.0.1:${servidor.address().port}/sitio/`;
 });
 
 after(() => {
@@ -153,6 +155,94 @@ test('comprobar: detecta número equivocado, QR a otra URL, post mal medido y p�
   const caida = await herramienta('comprobar', { negocio: DEMO, url: urlLocal + 'no-existe/', pdf: join(tmp, 'nada.pdf'), posts: [] });
   assert.equal(caida.json.todo_ok, false);
   assert.equal(caida.json.comprobante[0].resultado, 'fallo');
+});
+
+test('comprobar: si el PDF no se puede leer, la evidencia dice que el QR salió de la vista PNG', async () => {
+  const url = 'https://cuadrilla-demo.pages.dev/';
+  const c = await herramienta('cartel_qr', { negocio: DEMO, url, ruta_pdf: join(tmp, 'roto-bueno', 'cartel.pdf') });
+  assert.equal(c.codigo, 0, JSON.stringify(c.json));
+  // Un PDF dañado que sips no puede dibujar, con la vista PNG buena al lado.
+  mkdirSync(join(tmp, 'roto'), { recursive: true });
+  writeFileSync(join(tmp, 'roto', 'cartel.pdf'), '%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n%%EOF\n');
+  writeFileSync(join(tmp, 'roto', 'cartel.png'), readFileSync(c.json.png_vista));
+  const { json } = await herramienta('comprobar', { negocio: DEMO, url, pdf: join(tmp, 'roto', 'cartel.pdf'), posts: [] });
+  const qr = json.comprobante.find((x) => x.prueba === 'QR del cartel');
+  assert.equal(qr.resultado, 'ok', qr.evidencia);
+  assert.match(qr.evidencia, /QR leído de la vista PNG/);
+  assert.match(qr.evidencia, /el PDF no se pudo leer/);
+  assert.doesNotMatch(qr.evidencia, /PDF mismo/, 'nunca dice que leyó el PDF si no lo hizo');
+  // Sin vista PNG tampoco finge: dice que no pudo.
+  rmSync(join(tmp, 'roto', 'cartel.png'));
+  const sin = await herramienta('comprobar', { negocio: DEMO, url, pdf: join(tmp, 'roto', 'cartel.pdf'), posts: [] });
+  const qr2 = sin.json.comprobante.find((x) => x.prueba === 'QR del cartel');
+  assert.equal(qr2.resultado, 'fallo');
+  assert.match(qr2.evidencia, /el PDF no se pudo leer y no hay vista PNG/);
+});
+
+test('lib: tipo comida por omisión o servicio, y duracion opcional', () => {
+  assert.equal(validarNegocio(DEMO).tipo, 'comida');
+  assert.equal(validarNegocio({ ...DEMO, tipo: '' }).tipo, 'comida');
+  assert.equal(validarNegocio({ ...DEMO, tipo: ' Servicio ' }).tipo, 'servicio');
+  assert.throws(() => validarNegocio({ ...DEMO, tipo: 'tienda' }), /comida.*servicio/);
+  const n = validarNegocio(ESTETICA);
+  assert.equal(n.tipo, 'servicio');
+  assert.equal(n.productos[0].duracion, '45 min');
+  const sinDuracion = validarNegocio({ ...ESTETICA, productos: [{ nombre: 'Corte', precio: 100 }, { nombre: 'Uñas', precio: 150, duracion: 40 }] });
+  assert.equal(sinDuracion.productos[0].duracion, '');
+  assert.equal(sinDuracion.productos[1].duracion, '40 min');
+  assert.throws(() => validarNegocio({ ...ESTETICA, productos: [{ nombre: 'Corte', precio: 100, duracion: 'x'.repeat(31) }] }), /duración/);
+  assert.throws(() => validarNegocio({ ...ESTETICA, productos: [{ nombre: 'Corte' }] }), /precio/, 'el precio sigue siendo obligatorio');
+});
+
+test('comida: Tamales sale idéntico a antes del campo tipo (página y textos de los posts)', async () => {
+  const url = 'https://cuadrilla-oficios-tamales.pages.dev/';
+  for (const [nombre, negocio] of [['sin-tipo', DEMO], ['tipo-comida', { ...DEMO, tipo: 'comida' }]]) {
+    const a = await herramienta('armar_pagina', { negocio, carpeta_salida: join(tmp, 'igual', nombre, 'sitio') });
+    assert.equal(a.codigo, 0, JSON.stringify(a.json));
+    assert.equal(readFileSync(join(a.json.carpeta, 'index.html'), 'utf8'), readFileSync(join(REFERENCIA, 'index.html'), 'utf8'), `${nombre}: index.html cambió`);
+    const p = await herramienta('posts', { negocio, url, carpeta_salida: join(tmp, 'igual', nombre, 'posts'), cantidad: 5 });
+    assert.equal(p.codigo, 0, JSON.stringify(p.json));
+    p.json.posts.forEach((post, i) => assert.equal(post.texto + '\n', readFileSync(join(REFERENCIA, `post-${i + 1}.txt`), 'utf8'), `${nombre}: texto del post ${i + 1} cambió`));
+  }
+});
+
+test('servicio: la página de la estética agenda citas, con duración y precio', async () => {
+  const { codigo, json } = await herramienta('armar_pagina', { negocio: ESTETICA, carpeta_salida: join(tmp, 'sitio-estetica') });
+  assert.equal(codigo, 0, JSON.stringify(json));
+  const html = readFileSync(join(json.carpeta, 'index.html'), 'utf8');
+  const enlaces = [...html.matchAll(/href="https:\/\/wa\.me\/525500000001\?text=([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
+  assert.equal(enlaces.length, ESTETICA.productos.length + 2);
+  assert.ok(enlaces.every((t) => t.includes('agendar una cita')), 'cada mensaje pide una cita');
+  assert.ok(enlaces.some((t) => t.includes('Corte de dama ($180)')));
+  assert.equal((html.match(/<span>Agenda por WhatsApp<\/span>/g) || []).length, ESTETICA.productos.length + 2);
+  for (const t of ['Citas por WhatsApp', '>Servicios<', 'Ver los servicios', 'Servicios y precios', '45 min', '2 h']) assert.ok(html.includes(t), t);
+  for (const t of ['Pedir por WhatsApp', 'Menú', 'menú', 'pedido']) assert.ok(!html.includes(t), `no debe decir «${t}»`);
+  assert.doesNotMatch(html, /<form/i);
+});
+
+test('servicio: cartel, posts y comprobar en verde con la estética', async () => {
+  const url = urlLocal.replace('/sitio/', '/sitio-estetica/');
+  const c = await herramienta('cartel_qr', { negocio: ESTETICA, url, ruta_pdf: join(tmp, 'estetica', 'cartel.pdf') });
+  assert.equal(c.codigo, 0, JSON.stringify(c.json));
+  assert.equal(leerQr(c.json.png_vista), url);
+  const p = await herramienta('posts', { negocio: ESTETICA, url, carpeta_salida: join(tmp, 'estetica', 'posts'), cantidad: 4 });
+  assert.equal(p.codigo, 0, JSON.stringify(p.json));
+  assert.equal(p.json.posts.length, 4);
+  assert.equal(leerQr(p.json.posts[2].png), url);
+  assert.match(p.json.posts[0].texto, /Agenda tu cita por WhatsApp/);
+  assert.match(p.json.posts[1].texto, /^Nuestros servicios/);
+  assert.match(p.json.posts[1].texto, /Corte de dama \(45 min\): \$180/);
+  assert.match(p.json.posts[2].texto, /«Agenda por WhatsApp»/);
+  assert.match(p.json.posts[3].texto, /dura 45 min/);
+  for (const post of p.json.posts) assert.doesNotMatch(post.texto, /\bpedido|\bpide\b|menú/i);
+  const { codigo, json } = await herramienta('comprobar', { negocio: ESTETICA, url, pdf: c.json.pdf, posts: p.json.posts });
+  assert.equal(codigo, 0, JSON.stringify(json));
+  assert.deepEqual(json.comprobante.filter((x) => x.resultado !== 'ok'), []);
+  assert.equal(json.todo_ok, true);
+  const wa = json.comprobante.find((x) => x.prueba === 'Botones de WhatsApp').evidencia;
+  assert.match(wa, /cada uno de los 5 servicios tiene su botón/);
+  assert.match(wa, /text=<cita>/);
+  assert.match(json.comprobante.find((x) => x.prueba === 'QR del cartel').evidencia, /el PDF mismo/);
 });
 
 test('publicar_pagina y borrar_pagina: validan la entrada antes de tocar Cloudflare', async () => {
