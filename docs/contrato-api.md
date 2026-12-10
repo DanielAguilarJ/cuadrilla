@@ -11,6 +11,11 @@ Este contrato está congelado. Cualquier cambio se pide al chat coordinador, por
 
 El jefe le pregunta a la persona solo lo que únicamente ella puede dar (su número de WhatsApp, una foto); todo lo demás lo decide él.
 
+### Campos agregados después (no cambian ninguno de arriba)
+
+- 10-dic, 17:05: `GET /api/encargos/{id}` trae también `"rechazado": bool`. Es `true` solo cuando el jefe rechazó el encargo (ilegal, de odio, sexual, suplanta a alguien, o algo que la cuadrilla no hace); el motivo es el `detalle` de la tarea `jefe`. Un `"estado": "fallo"` con `"rechazado": false` es un fallo de nuestro lado (por ejemplo, el jefe no pudo trabajar), aunque solo exista la tarea del jefe: se muestra como fallo, no como rechazo.
+- 10-dic, 16:22: en `entrega.archivos[]`, `url` es el enlace https de la pieza, subida junto a la página (`<página>/piezas/...`), y `url_local` es el enlace de esta Mac, de respaldo. Si la subida falla, `url` es el local. `rol` de cada tarea es `jefe`, `pagina`, `cartel`, `redes` o `revisor`.
+
 ## Contrato v1 de herramientas
 
 Las construye otro chat en la rama `herramientas`, carpeta `herramientas/`. El núcleo las conecta como agentTools; mientras llegan, usa stubs con la misma forma. Cada herramienta es `node herramientas/<nombre>/index.mjs`, lee JSON por stdin y escribe JSON por stdout (exit 0; si falla, exit 1 con `{"error"}`):

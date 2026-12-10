@@ -38,6 +38,10 @@ QUIEN = {
     **{h: ("trabajador", p) for p, hs in HERR_PIEZA.items() for h in hs},
     **{h: ("revisor", "revisor") for h in HERR_REVISOR},
 }
+# El motor en marcha, para la ruta de las agentTools. Vive aquí y no en hooks.py porque
+# Kiro Crew ejecuta el archivo de cada gancho por separado (on_startup y routes reciben
+# copias distintas de hooks.py); este módulo se importa una sola vez y ambas lo comparten.
+EN_MARCHA: dict[str, Any] = {}
 RONDAS_REVISION = 3
 ESPERA_VISTA = 180
 ESPERA_URL = 300
@@ -594,6 +598,8 @@ class Motor:
         def fn(e):
             e["estado"] = "fallo"
             e["motivo_fallo"] = motivo
+            # Solo aquí: distingue «no lo podemos hacer» de un fallo nuestro (sesión, motor).
+            e["rechazado"] = True
             # La pantalla «rechazado» muestra este detalle bajo «Por qué».
             poner_tarea(e, "jefe", "fallo", motivo)
         await self.almacen.cambiar(eid, fn)

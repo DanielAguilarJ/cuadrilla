@@ -22,6 +22,7 @@ from aiohttp import web
 from .api import Servidor
 from .estado import Almacen
 from .herramientas import Herramientas
+from .motor import EN_MARCHA as _vivo
 from .motor import Motor
 
 log = logging.getLogger("cuadrilla")
@@ -34,7 +35,6 @@ AJUSTES_BASE = {
     "cartel_espera_url": False,
     "tiempo_turno": 600,
 }
-_vivo: dict[str, Any] = {}
 
 
 @dataclass(frozen=True)

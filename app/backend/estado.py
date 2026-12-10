@@ -172,6 +172,7 @@ def vista_publica(e: dict[str, Any]) -> dict[str, Any]:
         ],
         "pregunta": e["pregunta"],
         "entrega": e["entrega"],
+        "rechazado": bool(e.get("rechazado")),
         "creado": e["creado"],
         "actualizado": e["actualizado"],
     }

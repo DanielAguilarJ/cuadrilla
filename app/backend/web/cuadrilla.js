@@ -404,7 +404,7 @@
     }
     if (e.estado === 'necesita_tu_ayuda') pantallaPregunta(e);
     else if (e.estado === 'listo') (m[2] ? pantallaEntrega : pantallaComprobante)(e);
-    else if (e.estado === 'fallo') (e.tareas.length === 1 && e.tareas[0].rol === 'jefe' ? pantallaRechazado : pantallaFallo)(e);
+    else if (e.estado === 'fallo') (e.rechazado === true ? pantallaRechazado : pantallaFallo)(e);
     else pantallaTrabajo(e, rastro);
     if (!['listo', 'fallo'].includes(e.estado)) reloj = setTimeout(refrescar, 2000);
   }
