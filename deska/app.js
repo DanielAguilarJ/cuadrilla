@@ -32,14 +32,13 @@ const CHIPS = {
   listo: 'Listo', necesita_tu_ayuda: 'Necesitamos algo de ti', fallo: 'Detenido',
 }
 const PASTILLAS = { pendiente: 'En espera', trabajando: 'Trabajando', revisando: 'En revisión', lista: 'Lista', fallo: 'Falló' }
-const ROLES = { jefe: 'Jefe', marca: 'Marca', pagina: 'Página', cartel: 'Cartel', redes: 'Redes', revisor: 'Revisor' }
-// El núcleo marca las piezas con rol «trabajador» y el id de la pieza.
-const ROL_POR_ID = { marca: 'Marca', pagina: 'Página', cartel: 'Cartel', posts: 'Redes', redes: 'Redes' }
+// Los roles que manda el núcleo (app/backend/estado.py, TAREAS_FIJAS).
+const ROLES = { jefe: 'Jefe', pagina: 'Página', cartel: 'Cartel', redes: 'Redes', revisor: 'Revisor' }
 const MESES3 = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC']
 
 const $ = (id) => document.getElementById(id)
 const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
-const nombreRol = (t) => ROLES[t.rol] || ROL_POR_ID[t.id] || capital(t.rol || '')
+const nombreRol = (t) => ROLES[t.rol] || capital(t.rol || '')
 const esHttps = (url) => typeof url === 'string' && url.startsWith('https://')
 const esRechazo = (d) => d.estado === 'fallo' && (d.tareas || []).length === 1 && d.tareas[0].rol === 'jefe'
 
@@ -505,7 +504,8 @@ function pintarEntrega(d) {
   const ok = pruebas.filter((p) => p.resultado === 'ok').length
   $('x-revisado').textContent = pruebas.length ? `Revisado: ${ok} de ${pruebas.length} pruebas bien` : ''
   $('x-resumen').textContent = e.resumen || ''
-  const archivos = e.archivos || []
+  // tipo «vista» es la imagen del cartel que la App usa de vista previa; no es una pieza aparte.
+  const archivos = (e.archivos || []).filter((a) => a.tipo !== 'vista')
   const carteles = archivos.filter((a) => a.tipo === 'pdf')
   const imagenes = archivos.filter((a) => a.tipo === 'png' || a.tipo === 'jpg' || a.tipo === 'jpeg')
   const otros = archivos.filter((a) => !carteles.includes(a) && !imagenes.includes(a))

@@ -8,7 +8,8 @@
 //   node puente/servidor-falso.mjs            # http://127.0.0.1:8790
 //   FALSO_PUERTO=8790 FALSO_PASO_MS=2500 node puente/servidor-falso.mjs
 //
-// Un texto con «falla» termina en fallo; uno con «tarjeta» o «cobrar», en rechazo.
+// Un texto con «falla» termina en fallo; uno con «tarjeta» o «cobrar», en rechazo;
+// uno con «sin subir» entrega el cartel y las publicaciones solo en la Mac.
 
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
@@ -20,12 +21,13 @@ const encargos = new Map()
 
 const ahora = () => new Date().toISOString()
 
+// Como TAREAS_FIJAS de app/backend/estado.py (nucleo 7dc0a50).
 const FIJAS = {
-  jefe: ['jefe', 'Entender tu encargo y repartir el trabajo'],
-  pagina: ['trabajador', 'Armar y publicar tu página'],
-  cartel: ['trabajador', 'Hacer tu cartel con QR para imprimir'],
-  posts: ['trabajador', 'Escribir tus posts para redes'],
-  revisor: ['revisor', 'Revisar cada pieza antes de entregártela'],
+  jefe: ['jefe', 'Entender tu encargo'],
+  pagina: ['pagina', 'Tu página'],
+  cartel: ['cartel', 'Cartel con QR'],
+  posts: ['redes', '3 publicaciones'],
+  revisor: ['revisor', 'Tu comprobante'],
 }
 
 function poner(e, id, estado, detalle) {
@@ -47,6 +49,7 @@ function nuevoEncargo({ texto, whatsapp }) {
     paso: 0,
     falla: /falla/i.test(texto),
     rechazo: /tarjeta|cobrar/i.test(texto),
+    sinSubir: /sin subir/i.test(texto),
   }
   poner(e, 'jefe', 'pendiente', 'Esperando su turno')
   encargos.set(id, e)
@@ -100,15 +103,21 @@ const PASOS = [
     poner(e, 'revisor', 'lista', 'Comprobó 6 de 6 pruebas.')
     e.estado = 'listo'
     const base = `http://127.0.0.1:${PUERTO}/archivos/${e.id}`
+    // Como _entregar de app/backend/motor.py (nucleo 7dc0a50): cada pieza se sube junto a la
+    // página (url, https) y guarda la copia de la Mac (url_local). Un texto con «sin subir»
+    // deja las piezas solo en la Mac, como cuando la subida falla.
+    const pieza = (titulo, archivo, tipo) => ({
+      titulo, tipo, url: e.sinSubir ? `${base}/${archivo}` : `${SITIO}piezas/${archivo}`, url_local: `${base}/${archivo}`,
+    })
     e.entrega = {
-      resumen: '«Tamales Doña Chayo» ya tiene su página en internet. Tus clientes ven tus tamales con su precio y te piden por WhatsApp. También tienes tu cartel para imprimir y 3 publicaciones.',
+      resumen: '«Tamales Doña Chayo» ya tiene su página en internet. Tus clientes ven lo que vendes con su precio y te piden por WhatsApp. También tienes tu cartel para imprimir y 3 publicaciones.',
       enlaces: [{ titulo: 'Tu página', url: SITIO }],
-      // Como el núcleo (app/backend/motor.py): los archivos se sirven en la Mac y la página en https.
       archivos: [
-        { titulo: 'Cartel con QR para imprimir (PDF)', url: `${base}/cartel.pdf`, tipo: 'pdf' },
-        { titulo: 'Post 1', url: `${base}/post-1.png`, tipo: 'png' },
-        { titulo: 'Post 2', url: `${base}/post-2.png`, tipo: 'png' },
-        { titulo: 'Post 3', url: `${base}/post-3.png`, tipo: 'png' },
+        pieza('Cartel con QR para imprimir', 'cartel.pdf', 'pdf'),
+        pieza('Vista del cartel', 'cartel.png', 'vista'),
+        pieza('Publicación 1', 'post-1.png', 'png'),
+        pieza('Publicación 2', 'post-2.png', 'png'),
+        pieza('Publicación 3', 'post-3.png', 'png'),
       ],
       comprobante: [
         { prueba: 'Tu página abre', resultado: 'ok', evidencia: `La abrimos desde internet y respondió bien (código 200): ${SITIO}` },
