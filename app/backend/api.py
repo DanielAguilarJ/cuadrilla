@@ -112,7 +112,20 @@ def crear_app(motor: Any, puerto: int) -> web.Application:
         e = almacen.obtener(eid)
         return web.json_response({"id": eid, "estado": e["estado"]})
 
+    def partes(resto: str) -> list[str]:
+        """Los segmentos de una ruta ya decodificada; 404 si alguno sube o es raro.
+
+        aiohttp decodifica %2E%2E%2F antes de llegar aquí, así que «..» se busca después.
+        """
+        segs = resto.split("/") if resto else []
+        if segs and segs[-1] == "":
+            segs = segs[:-1]  # «pagina/» = la carpeta
+        if any(s in ("", ".", "..") or "\\" in s or "\x00" in s for s in segs):
+            raise web.HTTPNotFound()
+        return segs
+
     def servir(base: Path, rel: str) -> web.StreamResponse:
+        # El resultado debe quedar dentro de *base*, que siempre es la carpeta permitida.
         base = base.resolve()
         destino = (base / rel).resolve()
         if destino.is_dir():
@@ -132,16 +145,20 @@ def crear_app(motor: Any, puerto: int) -> web.Application:
         eid = request.match_info["id"]
         if almacen.obtener(eid) is None:
             raise web.HTTPNotFound()
-        return servir(almacen.carpeta(eid) / "pagina", request.match_info.get("resto", ""))
+        return servir(almacen.carpeta(eid) / "pagina", "/".join(partes(request.match_info.get("resto", ""))))
 
     async def archivos(request: web.Request) -> web.StreamResponse:
         eid = request.match_info["id"]
         e = almacen.obtener(eid)
-        resto = request.match_info.get("resto", "")
-        primera = resto.split("/", 1)[0]
-        if e is None or (primera not in CARPETAS_PUBLICAS and resto != e.get("foto")):
+        if e is None:
             raise web.HTTPNotFound()
-        return servir(almacen.carpeta(eid), resto)
+        segs = partes(request.match_info.get("resto", ""))
+        if len(segs) == 1 and segs[0] == e.get("foto"):
+            return servir(almacen.carpeta(eid), segs[0])
+        if len(segs) < 2 or segs[0] not in CARPETAS_PUBLICAS:
+            raise web.HTTPNotFound()
+        # Se resuelve contra la subcarpeta pública, no contra la del encargo (estado.json).
+        return servir(almacen.carpeta(eid) / segs[0], "/".join(segs[1:]))
 
     async def pagina(request: web.Request) -> web.StreamResponse:
         return web.FileResponse(AQUI / "web" / "index.html", headers={"Content-Type": "text/html; charset=utf-8"})
