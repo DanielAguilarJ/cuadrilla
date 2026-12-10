@@ -21,15 +21,22 @@ export async function leerEntrada() {
   }
 }
 
+// Escribe el JSON y deja que el proceso termine solo con su código. No llama a process.exit() al vaciar stdout:
+// en Node 24.7 eso a veces termina en SIGSEGV con el JSON ya escrito (medido: 9 de 60 veces; sin la llamada, 0 de 60),
+// y quien llama ve un fallo que no hubo. Si algo queda abierto (un socket keep-alive), el respaldo cierra a los 5 s.
+function terminar(json, codigo) {
+  process.exitCode = codigo;
+  process.stdout.write(json + '\n', () => setTimeout(() => process.exit(), 5000).unref());
+}
+
 // Corre una herramienta: lee, ejecuta y escribe el resultado con el formato del contrato.
 export async function correr(fn) {
   try {
     const entrada = await leerEntrada();
     const salida = await fn(entrada);
-    // Esperar a que stdout se vacíe antes de salir: con una tubería, process.exit puede cortar el JSON.
-    process.stdout.write(JSON.stringify(salida, null, 2) + '\n', () => process.exit(0));
+    terminar(JSON.stringify(salida, null, 2), 0);
   } catch (e) {
-    process.stdout.write(JSON.stringify({ error: e?.message || String(e) }) + '\n', () => process.exit(1));
+    terminar(JSON.stringify({ error: e?.message || String(e) }), 1);
   }
 }
 
@@ -63,6 +70,7 @@ export const PALABRAS = {
     pasos: ['Escanea el código o entra a la página', 'Elige lo que se te antoje', 'Toca «Pedir por WhatsApp»'],
     cosas: 'productos',
     mensaje: 'pedido',
+    pedidos: 'los pedidos',
   },
   servicio: {
     marca: 'Citas por WhatsApp',
@@ -81,6 +89,7 @@ export const PALABRAS = {
     pasos: ['Escanea el código o entra a la página', 'Elige tu servicio', 'Toca «Agenda por WhatsApp»'],
     cosas: 'servicios',
     mensaje: 'cita',
+    pedidos: 'las citas',
   },
 };
 

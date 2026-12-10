@@ -162,7 +162,7 @@ function pruebaWhatsapp(neg, html, c) {
   }
   c.push({ prueba: 'Botones de WhatsApp', resultado: ok ? 'ok' : 'fallo', evidencia });
   const formularios = (html.match(/<form\b/gi) || []).length;
-  c.push({ prueba: 'Sin formularios', resultado: formularios ? 'fallo' : 'ok', evidencia: formularios ? `La página tiene ${formularios} <form>; los pedidos deben ir en enlaces <a>.` : 'La página no tiene ningún <form>: los pedidos salen de enlaces normales.' });
+  c.push({ prueba: 'Sin formularios', resultado: formularios ? 'fallo' : 'ok', evidencia: formularios ? `La página tiene ${formularios} <form>; ${w.pedidos} deben ir en enlaces <a>.` : `La página no tiene ningún <form>: ${w.pedidos} salen de enlaces normales.` });
 }
 
 // Todo lo que el HTML pide cargar: atributos de etiquetas, cada candidato de srcset, url() e @import del CSS
