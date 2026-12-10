@@ -1,0 +1,164 @@
+{
+  "name": "cuadrilla",
+  "version": "0.2.0",
+  "displayName": "Cuadrilla",
+  "description": "Pides algo en tus palabras (o mandas una foto) y una cuadrilla de agentes te lo entrega terminado y revisado.",
+  "author": "DanielAguilarJ",
+  "tags": ["deskathon", "agentes"],
+  "agents": ["agents/jefe.json", "agents/trabajador.json", "agents/revisor.json"],
+  "permissions": {
+    "storage": true,
+    "agentTurns": true,
+    "network": true
+  },
+  "agentTools": {
+    "route": "herramientas-agente",
+    "tools": [
+      {
+        "name": "cuadrilla_guardar_plan",
+        "title": "Guardar el plan del encargo",
+        "description": "Solo el jefe. Guarda los datos del negocio y las piezas que hay que hacer. Llámala una vez, cuando ya tengas todo lo que solo la persona puede dar (su WhatsApp y los precios que no pudiste leer). Si falta algo, usa cuadrilla_preguntar. productos es un texto JSON: una lista de objetos {\"nombre\", \"precio\", \"descripcion\"}. piezas es una lista con algunas de: pagina, cartel, posts.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "encargo_id": {"type": "string", "maxLength": 64},
+            "nombre": {"type": "string", "maxLength": 80},
+            "eslogan": {"type": "string", "maxLength": 140},
+            "descripcion": {"type": "string", "maxLength": 600},
+            "productos": {"type": "string", "maxLength": 6000},
+            "whatsapp": {"type": "string", "maxLength": 32},
+            "direccion": {"type": "string", "maxLength": 200},
+            "horario": {"type": "string", "maxLength": 200},
+            "piezas": {"type": "array", "items": {"type": "string", "maxLength": 16}, "maxItems": 3},
+            "resumen": {"type": "string", "maxLength": 300}
+          },
+          "required": ["encargo_id", "nombre", "eslogan", "descripcion", "productos", "whatsapp", "piezas", "resumen"],
+          "additionalProperties": false
+        },
+        "maxResultChars": 4000
+      },
+      {
+        "name": "cuadrilla_preguntar",
+        "title": "Preguntarle algo a la persona",
+        "description": "Solo el jefe. Pregunta a la persona un dato que solo ella puede dar (su número de WhatsApp, un precio que no se lee en la foto). Nunca inventes ese dato. Después de llamarla, termina tu turno.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "encargo_id": {"type": "string", "maxLength": 64},
+            "pregunta": {"type": "string", "maxLength": 300},
+            "opciones": {"type": "array", "items": {"type": "string", "maxLength": 80}, "maxItems": 4}
+          },
+          "required": ["encargo_id", "pregunta"],
+          "additionalProperties": false
+        },
+        "maxResultChars": 2000
+      },
+      {
+        "name": "cuadrilla_rechazar",
+        "title": "Rechazar el encargo",
+        "description": "Solo el jefe. Rechaza un encargo ilegal, de odio, sexual o que suplante a otra persona o marca, porque lo que se publica es público. motivo es una frase simple para la persona.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "encargo_id": {"type": "string", "maxLength": 64},
+            "motivo": {"type": "string", "maxLength": 300}
+          },
+          "required": ["encargo_id", "motivo"],
+          "additionalProperties": false
+        },
+        "maxResultChars": 2000
+      },
+      {
+        "name": "cuadrilla_armar_pagina",
+        "title": "Armar la página",
+        "description": "Trabajador de la página. Arma la página del negocio con los datos del plan y deja una vista previa.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {"encargo_id": {"type": "string", "maxLength": 64}},
+          "required": ["encargo_id"],
+          "additionalProperties": false
+        },
+        "timeoutSeconds": 300,
+        "maxResultChars": 4000
+      },
+      {
+        "name": "cuadrilla_publicar_pagina",
+        "title": "Publicar la página",
+        "description": "Trabajador de la página. Publica en internet la página ya armada y devuelve su dirección pública.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {"encargo_id": {"type": "string", "maxLength": 64}},
+          "required": ["encargo_id"],
+          "additionalProperties": false
+        },
+        "timeoutSeconds": 300,
+        "maxResultChars": 4000
+      },
+      {
+        "name": "cuadrilla_cartel_qr",
+        "title": "Hacer el cartel con QR",
+        "description": "Trabajador del cartel. Hace el cartel en PDF con un QR que lleva a la página. Usa la dirección pública si ya existe; si no, la de la vista previa.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {"encargo_id": {"type": "string", "maxLength": 64}},
+          "required": ["encargo_id"],
+          "additionalProperties": false
+        },
+        "timeoutSeconds": 300,
+        "maxResultChars": 4000
+      },
+      {
+        "name": "cuadrilla_posts",
+        "title": "Hacer los posts",
+        "description": "Trabajador de los posts. Hace las imágenes y los textos de los posts para redes, con la dirección pública de la página.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "encargo_id": {"type": "string", "maxLength": 64},
+            "cantidad": {"type": "integer", "minimum": 1, "maximum": 5}
+          },
+          "required": ["encargo_id"],
+          "additionalProperties": false
+        },
+        "timeoutSeconds": 420,
+        "maxResultChars": 6000
+      },
+      {
+        "name": "cuadrilla_comprobar",
+        "title": "Comprobar todas las piezas",
+        "description": "Revisor. Corre las pruebas sobre la página publicada, el cartel y los posts, y devuelve el comprobante con la evidencia de cada prueba.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {"encargo_id": {"type": "string", "maxLength": 64}},
+          "required": ["encargo_id"],
+          "additionalProperties": false
+        },
+        "timeoutSeconds": 300,
+        "maxResultChars": 8000
+      },
+      {
+        "name": "cuadrilla_devolver",
+        "title": "Devolver una pieza para rehacerla",
+        "description": "Revisor. Devuelve una pieza que no pasó una prueba, para que su trabajador la rehaga. tarea es pagina, cartel o posts. motivo es una frase simple con lo que falló.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "encargo_id": {"type": "string", "maxLength": 64},
+            "tarea": {"type": "string", "enum": ["pagina", "cartel", "posts"]},
+            "motivo": {"type": "string", "maxLength": 300}
+          },
+          "required": ["encargo_id", "tarea", "motivo"],
+          "additionalProperties": false
+        },
+        "maxResultChars": 2000
+      }
+    ]
+  },
+  "backend": {
+    "hooks": {
+      "routes": "backend.hooks:register_routes",
+      "on_startup": "backend.hooks:on_startup",
+      "on_shutdown": "backend.hooks:on_shutdown"
+    }
+  }
+}

@@ -1,0 +1,180 @@
+"""Estado de los encargos: un JSON por encargo en la carpeta de datos de la App.
+
+Cada cambio se escribe completo con archivo temporal + os.replace, para que un lector
+nunca vea un archivo a medias. Un solo proceso (el gateway) escribe, así que basta un
+asyncio.Lock para ordenar los cambios.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import secrets
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+ESTADOS = ("recibido", "planeando", "trabajando", "revisando", "listo", "necesita_tu_ayuda", "fallo")
+ESTADOS_TAREA = ("pendiente", "trabajando", "revisando", "lista", "fallo")
+TERMINALES = ("listo", "fallo")
+
+TAREAS_FIJAS = {
+    "jefe": ("jefe", "Entender tu encargo y repartir el trabajo"),
+    "pagina": ("trabajador", "Armar y publicar tu página"),
+    "cartel": ("trabajador", "Hacer tu cartel con QR para imprimir"),
+    "posts": ("trabajador", "Escribir tus posts para redes"),
+    "revisor": ("revisor", "Revisar cada pieza antes de entregártela"),
+}
+
+
+def ahora() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def nueva_tarea(tid: str, detalle: str = "Esperando su turno") -> dict[str, Any]:
+    rol, titulo = TAREAS_FIJAS[tid]
+    return {
+        "id": tid,
+        "rol": rol,
+        "titulo": titulo,
+        "estado": "pendiente",
+        "detalle": detalle,
+        "actualizado": ahora(),
+    }
+
+
+class Almacen:
+    def __init__(self, raiz: Path) -> None:
+        self.raiz = Path(raiz)
+        self.dir = self.raiz / "encargos"
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self._lock = asyncio.Lock()
+        self._cache: dict[str, dict[str, Any]] = {}
+        self._oyentes: list[Callable[[dict[str, Any]], None]] = []
+        for p in sorted(self.dir.glob("*/estado.json")):
+            try:
+                e = json.loads(p.read_text(encoding="utf-8"))
+                self._cache[e["id"]] = e
+            except (OSError, ValueError, KeyError):
+                continue
+
+    # -- lectura -------------------------------------------------------------
+    def carpeta(self, eid: str) -> Path:
+        return self.dir / eid
+
+    def obtener(self, eid: str) -> dict[str, Any] | None:
+        e = self._cache.get(eid)
+        return json.loads(json.dumps(e)) if e is not None else None
+
+    def todos(self) -> list[dict[str, Any]]:
+        return sorted(
+            (json.loads(json.dumps(e)) for e in self._cache.values()),
+            key=lambda e: e["creado"],
+            reverse=True,
+        )
+
+    # -- escritura -----------------------------------------------------------
+    def _guardar(self, e: dict[str, Any]) -> None:
+        e["actualizado"] = ahora()
+        carpeta = self.carpeta(e["id"])
+        carpeta.mkdir(parents=True, exist_ok=True)
+        tmp = carpeta / f".estado.{os.getpid()}.{secrets.token_hex(4)}.tmp"
+        tmp.write_text(json.dumps(e, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, carpeta / "estado.json")
+        self._cache[e["id"]] = e
+
+    async def crear(self, texto: str, whatsapp: str | None, foto: tuple[bytes, str] | None) -> dict[str, Any]:
+        async with self._lock:
+            eid = time.strftime("%Y%m%d") + "-" + secrets.token_hex(3)
+            carpeta = self.carpeta(eid)
+            carpeta.mkdir(parents=True, exist_ok=False)
+            ruta_foto = None
+            if foto is not None:
+                datos, ext = foto
+                ruta_foto = f"foto.{ext}"
+                (carpeta / ruta_foto).write_bytes(datos)
+            e = {
+                "id": eid,
+                "texto": texto,
+                "whatsapp_dado": whatsapp or None,
+                "foto": ruta_foto,
+                "estado": "recibido",
+                "tareas": [nueva_tarea("jefe", "Recibí tu encargo")],
+                "pregunta": None,
+                "entrega": None,
+                "creado": ahora(),
+                "actualizado": ahora(),
+                "conversacion": [],
+                "negocio": None,
+                "piezas": [],
+                "resumen_jefe": "",
+                "archivos": {},
+                "comprobantes": [],
+                "devoluciones": [],
+                "devoluciones_pendientes": [],
+                "rastro": [],
+                "turnos": [],
+                "motivo_fallo": "",
+                "historial": [{"estado": "recibido", "cuando": ahora()}],
+            }
+            self._guardar(e)
+            return json.loads(json.dumps(e))
+
+    async def cambiar(self, eid: str, fn: Callable[[dict[str, Any]], Any]) -> Any:
+        """Aplica fn sobre el encargo y lo guarda. Devuelve lo que fn devuelva."""
+        async with self._lock:
+            e = self._cache.get(eid)
+            if e is None:
+                raise KeyError(eid)
+            antes = e["estado"]
+            r = fn(e)
+            if e["estado"] != antes:
+                e.setdefault("historial", []).append({"estado": e["estado"], "cuando": ahora()})
+            self._guardar(e)
+            return r
+
+
+# -- ayudas para fn de cambiar ---------------------------------------------------
+
+
+def tarea(e: dict[str, Any], tid: str) -> dict[str, Any] | None:
+    for t in e["tareas"]:
+        if t["id"] == tid:
+            return t
+    return None
+
+
+def poner_tarea(e: dict[str, Any], tid: str, estado: str | None = None, detalle: str | None = None) -> None:
+    t = tarea(e, tid)
+    if t is None:
+        t = nueva_tarea(tid)
+        e["tareas"].append(t)
+    if estado is not None:
+        assert estado in ESTADOS_TAREA, estado
+        t["estado"] = estado
+    if detalle is not None:
+        t["detalle"] = detalle
+    t["actualizado"] = ahora()
+
+
+def vista_publica(e: dict[str, Any]) -> dict[str, Any]:
+    """Lo que el contrato v1 expone de un encargo."""
+    return {
+        "id": e["id"],
+        "texto": e["texto"],
+        "estado": e["estado"],
+        "tareas": [
+            {k: t[k] for k in ("id", "rol", "titulo", "estado", "detalle", "actualizado")}
+            for t in e["tareas"]
+        ],
+        "pregunta": e["pregunta"],
+        "entrega": e["entrega"],
+        "creado": e["creado"],
+        "actualizado": e["actualizado"],
+    }
+
+
+def vista_lista(e: dict[str, Any]) -> dict[str, Any]:
+    return {"id": e["id"], "texto": e["texto"], "estado": e["estado"], "creado": e["creado"]}

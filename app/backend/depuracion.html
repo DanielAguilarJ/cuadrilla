@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cuadrilla · depuración</title>
+<style>
+  :root { color-scheme: light dark; --borde: #8884; --ok: #1a7f37; --fallo: #cf222e; --suave: #8882; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; display: grid; grid-template-columns: 320px 1fr; height: 100vh; }
+  aside { border-right: 1px solid var(--borde); padding: 16px; overflow: auto; }
+  main { padding: 16px 24px; overflow: auto; }
+  h1 { font-size: 18px; margin: 0 0 12px; } h2 { font-size: 16px; margin: 20px 0 8px; }
+  textarea, input { width: 100%; font: inherit; padding: 6px; border: 1px solid var(--borde); border-radius: 6px; background: transparent; color: inherit; }
+  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--borde); cursor: pointer; }
+  label { display: block; margin: 8px 0 2px; font-size: 13px; opacity: .8; }
+  .enc { padding: 8px; border-radius: 6px; cursor: pointer; margin: 4px 0; border: 1px solid transparent; }
+  .enc:hover, .enc.sel { border-color: var(--borde); background: var(--suave); }
+  .chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--suave); }
+  .listo, .lista, .ok { color: var(--ok); } .fallo, .error { color: var(--fallo); }
+  .tareas { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .tarea { border: 1px solid var(--borde); border-radius: 8px; padding: 10px; }
+  .tarea b { display: block; } .tarea small { opacity: .7; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td, th { border-bottom: 1px solid var(--borde); text-align: left; padding: 4px 6px; vertical-align: top; }
+  .pregunta { border: 2px solid #d4a72c; border-radius: 8px; padding: 12px; }
+  .grande { font-size: 22px; font-weight: 600; }
+  code { font-size: 12px; word-break: break-all; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Cuadrilla · depuración</h1>
+  <form id="nuevo">
+    <label for="texto">¿Qué necesitas?</label>
+    <textarea id="texto" rows="3" required>quiero vender mis tamales en línea</textarea>
+    <label for="whatsapp">WhatsApp (opcional)</label>
+    <input id="whatsapp" placeholder="55 0000 0000">
+    <label for="foto">Foto (opcional)</label>
+    <input id="foto" type="file" accept="image/jpeg,image/png,image/webp">
+    <p><button type="submit">Enviar encargo</button> <span id="aviso"></span></p>
+  </form>
+  <h2>Encargos</h2>
+  <div id="lista"></div>
+</aside>
+<main id="detalle"><p>Elige o crea un encargo.</p></main>
+<script>
+const $ = (s) => document.querySelector(s);
+let actual = null;
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hora = (iso) => iso ? new Date(iso).toLocaleTimeString('es-MX', {timeZone: 'America/Mexico_City'}) : '';
+async function api(ruta, cuerpo) {
+  const r = await fetch(ruta, cuerpo ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(cuerpo)} : {});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.status);
+  return d;
+}
+$('#nuevo').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const cuerpo = {texto: $('#texto').value};
+  if ($('#whatsapp').value.trim()) cuerpo.whatsapp = $('#whatsapp').value.trim();
+  const f = $('#foto').files[0];
+  if (f) cuerpo.foto = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(f); });
+  try { const d = await api('/api/encargos', cuerpo); actual = d.id; $('#aviso').textContent = 'Enviado: ' + d.id; refrescar(); }
+  catch (e) { $('#aviso').textContent = 'Error: ' + e.message; }
+};
+async function responder(op) {
+  const r = op ?? $('#resp').value;
+  if (!r.trim()) return;
+  try { await api(`/api/encargos/${actual}/respuesta`, {respuesta: r}); refrescar(); } catch (e) { alert(e.message); }
+}
+function pintarLista(l) {
+  $('#lista').innerHTML = l.map((e) => `<div class="enc ${e.id === actual ? 'sel' : ''}" data-id="${esc(e.id)}">
+    <span class="chip ${esc(e.estado)}">${esc(e.estado)}</span> <small>${esc(e.id)}</small><br>${esc(e.texto.slice(0, 70))}</div>`).join('') || '<p>Ninguno todavía.</p>';
+  document.querySelectorAll('.enc').forEach((d) => d.onclick = () => { actual = d.dataset.id; refrescar(); });
+}
+function pintarDetalle(e, r) {
+  const t = e.tareas.map((x) => `<div class="tarea"><small>${esc(x.rol)} · ${esc(x.id)} · ${hora(x.actualizado)}</small>
+    <b>${esc(x.titulo)}</b><span class="chip ${esc(x.estado)}">${esc(x.estado)}</span><p>${esc(x.detalle)}</p></div>`).join('');
+  let h = `<p><small>Folio ${esc(e.id)} · creado ${hora(e.creado)} · actualizado ${hora(e.actualizado)}</small></p>
+    <p class="grande ${esc(e.estado)}">${esc(e.estado)}</p><p>«${esc(e.texto)}»</p>`;
+  h += `<p><small>${(r.historial || []).map((x) => `${esc(x.estado)} ${hora(x.cuando)}`).join(' → ')}</small></p>`;
+  if (r.motivo_fallo) h += `<p class="fallo">${esc(r.motivo_fallo)}</p>`;
+  if (e.pregunta) h += `<div class="pregunta"><b>${esc(e.pregunta.texto)}</b><p>${(e.pregunta.opciones || []).map((o) =>
+    `<button onclick='responder(${JSON.stringify(o)})'>${esc(o)}</button>`).join(' ')}</p>
+    <input id="resp" placeholder="Tu respuesta"><p><button onclick="responder()">Responder</button></p></div>`;
+  h += `<h2>Equipo</h2><div class="tareas">${t}</div>`;
+  if (e.entrega) {
+    const en = e.entrega;
+    h += `<h2>Entrega</h2><p>${esc(en.resumen)}</p><ul>${en.enlaces.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.titulo)}: ${esc(l.url)}</a></li>`).join('')}
+      ${en.archivos.map((a) => `<li><a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.titulo)}</a> <small>${esc(a.tipo)}</small></li>`).join('')}</ul>`;
+  }
+  (r.comprobantes || []).forEach((c, i) => {
+    h += `<h2>Comprobante ${i + 1} · ${hora(c.cuando)} · <span class="${c.todo_ok ? 'ok' : 'fallo'}">${c.todo_ok ? 'todo ok' : 'con fallas'}</span></h2>
+      <table><tr><th>Prueba</th><th>Resultado</th><th>Evidencia</th></tr>${c.comprobante.map((f) =>
+      `<tr><td>${esc(f.prueba)}</td><td class="${esc(f.resultado)}">${esc(f.resultado)}</td><td>${esc(f.evidencia)}</td></tr>`).join('')}</table>`;
+  });
+  h += `<h2>Rastro de herramientas</h2><table><tr><th>#</th><th>Hora</th><th>Quién</th><th>Herramienta</th><th>s</th><th>Resultado</th><th>Entrada</th><th>Produjo</th></tr>
+    ${(r.herramientas || []).map((x) => `<tr><td>${x.n}</td><td>${hora(x.inicio)}</td><td>${esc(x.rol)} · ${esc(x.tarea)}</td><td><code>${esc(x.herramienta)}</code></td>
+    <td>${x.segundos}</td><td class="${esc(x.resultado)}">${esc(x.resultado)}</td><td><code>${esc(x.entrada)}</code></td><td><code>${esc(x.salida)}</code></td></tr>`).join('')}</table>`;
+  h += `<h2>Turnos de agentes</h2><table><tr><th>Inicio</th><th>Quién</th><th>Modelo</th><th>s</th><th>Llamadas</th><th>Créditos</th><th>Respuesta o error</th></tr>
+    ${(r.turnos || []).map((x) => `<tr><td>${hora(x.inicio)}</td><td>${esc(x.rol)} · ${esc(x.tarea)}</td><td>${esc(x.modelo)}</td><td>${x.segundos}</td>
+    <td>${x.llamadas ?? ''}</td><td>${x.creditos ?? ''}</td><td>${esc(x.error || x.respuesta)}</td></tr>`).join('')}</table>`;
+  const enfocado = document.activeElement && document.activeElement.id === 'resp';
+  if (!enfocado) $('#detalle').innerHTML = h;
+}
+async function refrescar() {
+  try {
+    pintarLista(await api('/api/encargos'));
+    if (actual) pintarDetalle(await api(`/api/encargos/${actual}`), await api(`/api/encargos/${actual}/rastro`));
+  } catch (e) { console.warn(e); }
+}
+refrescar(); setInterval(refrescar, 1500);
+</script>
+</body>
+</html>
