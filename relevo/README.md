@@ -28,6 +28,7 @@ Todas responden JSON con `Access-Control-Allow-Origin: *` (el panel llama con `O
 - Navegadores: solo `Origin: null` (el marco de un panel de Deska) y `http://localhost` o `http://127.0.0.1` (la vista previa). Cualquier otro origen recibe 403 antes de tocar nada, también en el preflight. A esos dos se les contesta `Access-Control-Allow-Origin: *`, porque Deska lo pide así para un origen opaco ([panel-sandbox](https://deska.dev/docs/panel-sandbox)). Límite: una página puede fabricar `Origin: null` con un iframe sandbox; ahí frenan el tope por panel y los 5 intentos por código.
 - Cuerpos de hasta 16 KB del panel y 512 KB del puente.
 - Código de emparejamiento: 8 letras, un uso, 15 minutos, 5 intentos.
+- Caducidad (una alarma del Durable Object, cada hora): los pedidos se borran 24 h después de creados, y el espejo de los encargos 24 h después de la última visita del puente. Al quedar hecho un pedido, se borran su WhatsApp y su respuesta; queda solo el texto del encargo o el id.
 - Hasta 10 paneles emparejados; el más viejo sale al entrar el 11.
 
 ## Apagarlo

@@ -114,10 +114,29 @@ const alRelevo = (ruta, cuerpo) => pedir(RELEVO + ruta, { metodo: 'POST', cuerpo
 
 // --- leer Cuadrilla ------------------------------------------------------------
 
+// Al relevo sube solo lo que el panel muestra (deska/app.js). Lo demás que dé la API
+// (url_local, la vista del cartel, campos nuevos del núcleo) no sale de la Mac.
+const soloCampos = (o, campos) => Object.fromEntries(campos.filter((k) => o && o[k] !== undefined).map((k) => [k, o[k]]))
+function paraElPanel(d) {
+  const e = d.entrega
+  return {
+    ...soloCampos(d, ['id', 'texto', 'estado', 'rechazado', 'creado', 'actualizado']),
+    tareas: (d.tareas || []).map((t) => soloCampos(t, ['id', 'rol', 'titulo', 'estado', 'detalle', 'actualizado'])),
+    pregunta: d.pregunta ? { texto: d.pregunta.texto, opciones: d.pregunta.opciones || [] } : null,
+    entrega: e ? {
+      resumen: e.resumen,
+      enlaces: (e.enlaces || []).map((x) => soloCampos(x, ['titulo', 'url'])),
+      archivos: (e.archivos || []).filter((a) => a.tipo !== 'vista').map((a) => soloCampos(a, ['titulo', 'url', 'tipo'])),
+      comprobante: (e.comprobante || []).map((c) => soloCampos(c, ['prueba', 'resultado', 'evidencia'])),
+    } : null,
+  }
+}
+
 async function leerEspejo() {
   const lista = await pedir(`${API}/api/encargos`)
   if (!lista.ok || !Array.isArray(lista.datos)) throw new Error(`GET /api/encargos respondió ${lista.status}`)
   const encargos = [...lista.datos].sort((a, b) => String(b.creado).localeCompare(String(a.creado))).slice(0, MAX_ENCARGOS)
+    .map((e) => soloCampos(e, ['id', 'texto', 'estado', 'creado']))
   const detalles = {}
   for (const e of encargos) {
     const guardado = detallesFinales.get(e.id)
@@ -127,8 +146,8 @@ async function leerEspejo() {
     }
     const d = await pedir(`${API}/api/encargos/${encodeURIComponent(e.id)}`)
     if (!d.ok || !d.datos) continue
-    detalles[e.id] = d.datos
-    if (FINALES.has(d.datos.estado)) detallesFinales.set(e.id, d.datos)
+    detalles[e.id] = paraElPanel(d.datos)
+    if (FINALES.has(d.datos.estado)) detallesFinales.set(e.id, detalles[e.id])
   }
   return { encargos, detalles }
 }

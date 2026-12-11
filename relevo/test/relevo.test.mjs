@@ -82,3 +82,38 @@ test('el tope de encargos por hora es por panel, no global', async () => {
   assert.match((await tercero.json()).mensaje, /desde este panel/)
   assert.equal((await pedir(b)).status, 202, 'el otro panel sigue pudiendo pedir')
 })
+
+test('un pedido hecho ya no guarda el WhatsApp, y un pedido nuevo programa la limpieza', async () => {
+  const { almacen, llamar, emparejar } = montar()
+  const token = await emparejar()
+  assert.equal(await almacen.getAlarm(), null)
+  await llamar('/v1/encargos', { metodo: 'POST', cuerpo: { texto: 'Quiero vender tamales', whatsapp: '55 0000 0000' }, token, origen: 'null' })
+  assert.ok((await almacen.getAlarm()) > Date.now(), 'hay alarma de limpieza')
+  const sync = await llamar('/v1/puente/sincronizar', { metodo: 'POST', cuerpo: { resultados: [{ n: 1, ok: true, id: 'enc_1' }] }, token: SECRETO })
+  assert.equal(sync.status, 200)
+  const [p] = await almacen.get('pedidos')
+  assert.equal(p.estado, 'hecho')
+  assert.deepEqual(p.datos, { texto: 'Quiero vender tamales' })
+})
+
+test('la limpieza borra pedidos de más de 24 h y el espejo si el puente no vino en 24 h', async () => {
+  const { almacen, relevo } = montar()
+  const hace = (h) => Date.now() - h * 3600 * 1000
+  await almacen.put('pedidos', [
+    { n: 1, tipo: 'encargar', datos: { texto: 'viejo' }, estado: 'hecho', creado: new Date(hace(25)).toISOString() },
+    { n: 2, tipo: 'encargar', datos: { texto: 'nuevo' }, estado: 'hecho', creado: new Date(hace(1)).toISOString() },
+  ])
+  await almacen.put('espejo', { encargos: [{ id: 'enc_1' }], detalles: {}, actualizado: new Date(hace(30)).toISOString() })
+  await almacen.put('puenteVisto', hace(2))
+  await relevo.alarm()
+  assert.deepEqual((await almacen.get('pedidos')).map((p) => p.n), [2])
+  assert.ok(await almacen.get('espejo'), 'con el puente visto hace 2 h, el espejo sigue')
+  assert.ok((await almacen.getAlarm()) > Date.now(), 'queda otra limpieza programada')
+
+  await almacen.put('puenteVisto', hace(25))
+  await almacen.put('pedidos', [])
+  almacen.alarma = null
+  await relevo.alarm()
+  assert.equal(await almacen.get('espejo'), undefined, 'con el puente sin venir 25 h, el espejo se borra')
+  assert.equal(await almacen.getAlarm(), null, 'sin nada guardado no queda alarma')
+})

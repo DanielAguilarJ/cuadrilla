@@ -31,6 +31,10 @@ const CODIGO_INTENTOS = 5
 const MAX_TOKENS = 10
 const MAX_PEDIDOS = 50
 const PUENTE_CONECTADO_MS = 45 * 1000
+// Caducidad: los pedidos se borran 24 h después de creados, y el espejo de los encargos
+// 24 h después de la última visita del puente (mientras el puente corre, sigue vivo).
+const CADUCIDAD_MS = 24 * 3600 * 1000
+const LIMPIEZA_CADA_MS = 3600 * 1000
 const ALFABETO = 'ABCDEFGHJKMNPQRSTVWXYZ23456789' // sin 0/O, 1/I/L ni U
 const ID_ENCARGO = /^[A-Za-z0-9_-]{1,64}$/
 
@@ -231,7 +235,30 @@ export class Relevo {
     const pedidos = await this.get('pedidos', [])
     pedidos.push({ n, tipo, datos: datosPedido, estado: 'en_cola', creado: new Date().toISOString() })
     await this.ctx.storage.put({ siguiente: n + 1, pedidos: pedidos.slice(-MAX_PEDIDOS) })
+    await this.programarLimpieza()
     return n
+  }
+
+  // --- caducidad -----------------------------------------------------------
+
+  async programarLimpieza() {
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + LIMPIEZA_CADA_MS)
+  }
+
+  async alarm() {
+    const limite = Date.now() - CADUCIDAD_MS
+    const pedidos = (await this.get('pedidos', [])).filter((p) => Date.parse(p.creado) > limite)
+    await this.ctx.storage.put('pedidos', pedidos)
+    const visto = await this.get('puenteVisto', 0)
+    const hayEspejo = (await this.get('espejo', null)) !== null
+    if (hayEspejo && visto < limite) await this.ctx.storage.delete('espejo')
+    await this.ctx.storage.delete('horas') // el tope global de antes de B2
+    const hace1h = Date.now() - 3600 * 1000
+    const porToken = Object.entries(await this.get('horasPorToken', {})).filter(([, ts]) => ts.some((t) => t > hace1h))
+    await this.ctx.storage.put('horasPorToken', Object.fromEntries(porToken))
+    if (pedidos.length || (hayEspejo && visto >= limite) || porToken.length) {
+      await this.ctx.storage.setAlarm(Date.now() + LIMPIEZA_CADA_MS)
+    }
   }
 
   async encargar(request, token) {
@@ -311,6 +338,7 @@ export class Relevo {
       const { encargos, detalles } = datos.espejo
       if (Array.isArray(encargos) && detalles && typeof detalles === 'object') {
         await this.ctx.storage.put('espejo', { encargos, detalles, actualizado: new Date(ahora).toISOString() })
+        await this.programarLimpieza()
       }
     }
 
@@ -322,6 +350,8 @@ export class Relevo {
         if (!r || p.estado !== 'en_cola') return p
         return {
           ...p,
+          // Hecho el pedido, el WhatsApp y la respuesta ya no hacen falta aquí: quedan el texto o el id.
+          datos: p.tipo === 'encargar' ? { texto: p.datos.texto } : { id: p.datos.id },
           estado: r.ok ? 'hecho' : 'fallo',
           ...(r.id ? { id: String(r.id).slice(0, 64) } : {}),
           ...(r.error ? { error: String(r.error).slice(0, 300) } : {}),

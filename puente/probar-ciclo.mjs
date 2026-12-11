@@ -81,13 +81,15 @@ afirmar(resp.status === 202, 'la respuesta entra a la cola')
 
 const entrega = await esperar(token, (d) => d.detalles[id] && d.detalles[id].estado === 'listo' && d.detalles[id].entrega, 'llega la entrega', 90000)
 afirmar(entrega.enlaces.length > 0 && entrega.enlaces.every((e) => e.url.startsWith('https://')), 'la entrega trae enlaces https')
-afirmar(entrega.archivos.length > 0 && entrega.archivos.every((a) => a.url.startsWith('https://') && a.url_local),
-  `las ${entrega.archivos.length} piezas llegan con url https y url_local`)
+afirmar(entrega.archivos.length > 0 && entrega.archivos.every((a) => a.url.startsWith('https://') && !('url_local' in a) && a.tipo !== 'vista'),
+  `las ${entrega.archivos.length} piezas llegan con url https, sin url_local ni la vista (no salen de la Mac)`)
 afirmar(entrega.comprobante.every((c) => c.resultado === 'ok'), `comprobante: ${entrega.comprobante.length} pruebas ok`)
 
 const detalle = await pedir(`/v1/encargos/${id}`, { token })
 afirmar(detalle.status === 200 && detalle.datos.id === id, 'GET /v1/encargos/{id} da el detalle')
 afirmar(detalle.datos.rechazado === false, 'un encargo listo llega con rechazado: false')
+const campos = Object.keys(detalle.datos).sort().join(',')
+afirmar(campos === 'actualizado,creado,entrega,estado,id,pregunta,rechazado,tareas,texto', `el relevo guarda solo los campos del panel (${campos})`)
 
 // Rechazo del jefe y fallo del jefe: los dos dejan una sola tarea; solo el campo rechazado los distingue.
 async function terminaEnFallo(texto) {
