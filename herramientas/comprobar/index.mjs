@@ -11,7 +11,7 @@ import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import {
   correr, exigir, texto, validarNegocio, palabras, precioTexto, abrirChrome, exigirUrl, traerPublica, rutaLocal,
-  leerArchivo, leerPrecio, mensajePedido, productosDelPost,
+  leerArchivo, leerPrecio, mensajePedido, productosDelPost, numeroLegible,
 } from '../lib/comun.mjs';
 
 const PIEZAS = ['pagina', 'cartel', 'posts'];
@@ -63,7 +63,7 @@ async function traerPagina(url) {
     const { respuesta, url: final } = await traerPublica(url, { signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'Cuadrilla-revisor/1.0' } }, 'La página');
     return { estado: respuesta.status, tipo: respuesta.headers.get('content-type') || '', html: await respuesta.text(), base: final };
   } catch (e) {
-    return { error: e.cause?.code || e.message };
+    return { error: e.cause?.code || e.message, codigo: e.cause?.code || (e.name === 'TimeoutError' ? 'TIMEOUT' : '') };
   }
 }
 
@@ -107,17 +107,27 @@ async function leerDom(html, base) {
   }
 }
 
+// Los textos de cada evidencia son los de entregas/ui-r1-textos.md (R1 a R10), en palabras de la persona. Los nombres
+// de «prueba» no cambian: la pantalla de la App los usa como clave para traducirlos y plegar las técnicas.
+const sinHttps = (u) => u.replace(/^https?:\/\//, '').replace(/\/$/, '');
+
 function pruebaAbre(neg, url, pagina, dom, c) {
   if (pagina.error) {
-    c.push({ prueba: 'La página abre', resultado: 'fallo', evidencia: `No pude abrir ${url}: ${String(pagina.error).replace(/\.$/, '')}.` });
+    // Un código de red (ENOTFOUND, ECONNREFUSED…) es «internet todavía no la conoce»; un motivo nuestro va dicho tal cual.
+    const evidencia = pagina.codigo || /^[A-Z0-9_]+$/.test(pagina.error)
+      ? `No pudimos abrir tu página (${sinHttps(url)}). Puede que internet todavía no la conozca.`
+      : `No pudimos abrir tu página: ${String(pagina.error).replace(/\.$/, '')}.`;
+    c.push({ prueba: 'La página abre', resultado: 'fallo', evidencia });
     return;
   }
   const tieneNombre = !!dom && normalizar(dom.texto).includes(neg.nombre);
   const esHtml = /^text\/html\b/i.test(pagina.tipo);
-  let evidencia = `Abrí ${url} y respondió ${pagina.estado}`;
-  if (!esHtml) evidencia += `, pero lo que llegó no es una página web (${pagina.tipo || 'sin tipo'})`;
-  else evidencia += tieneNombre ? ` con el nombre «${neg.nombre}» a la vista` : `, pero no encontré el nombre «${neg.nombre}» en el texto`;
-  c.push({ prueba: 'La página abre', resultado: pagina.estado === 200 && esHtml && tieneNombre ? 'ok' : 'fallo', evidencia: evidencia + '.' });
+  let evidencia;
+  if (pagina.estado !== 200) evidencia = 'Intentamos abrir tu página y no abrió.';
+  else if (!esHtml) evidencia = 'La dirección abre, pero no muestra una página.';
+  else if (!tieneNombre) evidencia = `Tu página abre, pero no muestra el nombre «${neg.nombre}».`;
+  else evidencia = `Abrimos tu página desde internet (${sinHttps(url)}) y se ve el nombre «${neg.nombre}».`;
+  c.push({ prueba: 'La página abre', resultado: pagina.estado === 200 && esHtml && tieneNombre ? 'ok' : 'fallo', evidencia });
 }
 
 // Compara lo que la página MUESTRA con los datos del negocio: cada producto con su nombre y su precio, y en servicio
@@ -130,23 +140,25 @@ function pruebaProductos(neg, dom, c) {
   const usadas = new Set();
   for (const p of neg.productos) {
     const i = visibles.findIndex((t, j) => !usadas.has(j) && t.nombre === p.nombre);
-    if (i < 0) { problemas.push(`no encontré «${p.nombre}» a la vista`); continue; }
+    if (i < 0) { problemas.push(`no encontramos «${p.nombre}» en tu página`); continue; }
     usadas.add(i);
     const t = visibles[i];
     const visto = leerPrecio(t.precio); // M-2: las mismas reglas que el motor; «$1,250» es 1250
     if (visto.resultado === 'ambiguo') problemas.push(`«${p.nombre}» dice ${t.precio}, que no es un solo precio claro`);
-    else if (visto.precio === null || Math.abs(visto.precio - p.precio) > 0.005) problemas.push(`«${p.nombre}» dice ${t.precio || 'sin precio'} y el negocio dice ${precioTexto(p.precio)}`);
-    if (neg.tipo === 'servicio' && p.duracion && t.duracion !== p.duracion) problemas.push(`«${p.nombre}» no muestra su duración (${p.duracion})`);
+    else if (visto.precio === null || Math.abs(visto.precio - p.precio) > 0.005) problemas.push(`«${p.nombre}» dice ${t.precio || 'sin precio'} en tu página y debe decir ${precioTexto(p.precio)}`);
+    if (neg.tipo === 'servicio' && p.duracion && t.duracion !== p.duracion) problemas.push(`«${p.nombre}» no dice cuánto dura (${p.duracion})`);
   }
   const sobran = visibles.filter((_, j) => !usadas.has(j)).map((t) => t.nombre || '(sin nombre)');
-  if (sobran.length) problemas.push(`la página muestra ${sobran.length} que el negocio no tiene: ${sobran.slice(0, 3).join(', ')}`);
+  if (sobran.length) problemas.push(`tu página muestra ${sobran.length} que no ${sobran.length === 1 ? 'es tuyo' : 'son tuyos'}: ${sobran.slice(0, 3).join(', ')}`);
   const ej = neg.productos[0];
+  const n = neg.productos.length;
+  const tus = n === 1 ? `está tu ${w.cosa}` : `están tus ${n} ${w.cosas}`;
   c.push({
     prueba,
     resultado: problemas.length ? 'fallo' : 'ok',
     evidencia: problemas.length
-      ? `De ${neg.productos.length} ${w.cosas}: ${problemas.slice(0, 4).join('; ')}${problemas.length > 4 ? ` y ${problemas.length - 4} más` : ''}.`
-      : `Leí en la página las ${visibles.length} tarjetas de ${w.cosas} y cada una muestra el nombre y el precio del negocio${neg.tipo === 'servicio' ? ', con su duración' : ''} (por ejemplo «${ej.nombre}» a ${precioTexto(ej.precio)}${neg.tipo === 'servicio' && ej.duracion ? `, ${ej.duracion}` : ''}).`,
+      ? `De tus ${n} ${w.cosas}: ${problemas.slice(0, 4).join('; ')}${problemas.length > 4 ? ` y ${problemas.length - 4} más` : ''}.`
+      : `En tu página ${tus} con su nombre y su precio${neg.tipo === 'servicio' ? ' y cuánto dura' : ''} (por ejemplo ${ej.nombre} a ${precioTexto(ej.precio)}${neg.tipo === 'servicio' && ej.duracion ? `, ${ej.duracion}` : ''}).`,
   });
 }
 
@@ -183,22 +195,24 @@ function pruebaWhatsapp(neg, html, enlaces, c) {
   }
   const ok = enlaces.length > 0 && !malos.length && !otrosNumeros.size && !sinBoton.length && !malMensaje.length && !ajenos.length;
   const w = palabras(neg);
-  let evidencia = `Encontré ${enlaces.length} botones de WhatsApp`;
-  if (ok) evidencia += `, todos con el formato https://wa.me/<número>?text=<${w.mensaje}> y al número ${neg.whatsapp}; cada uno de los ${neg.productos.length} ${w.cosas} tiene su botón, y su mensaje lleva su nombre y su precio (por ejemplo «${corto(mensajePedido(neg, neg.productos[0]), 140)}»).`;
+  let evidencia;
+  // R4: los botones de cada producto dicen «Pedir» (o «Agendar») y el general «Pedir por WhatsApp», así que la frase
+  // habla de «los botones de WhatsApp» y no repite una etiqueta que no todos llevan.
+  if (ok) evidencia = `Los ${enlaces.length} botones de WhatsApp de tu página llevan a tu número (${numeroLegible(neg.whatsapp)}) y el de cada ${w.cosa} manda su nombre y su precio (por ejemplo «${corto(mensajePedido(neg, neg.productos[0]), 140)}»).`;
   else {
     const partes = [];
-    if (!enlaces.length) partes.push('ninguno en la página');
-    if (malos.length) partes.push(`${malos.length} con formato equivocado (por ejemplo ${malos[0].slice(0, 80)})`);
-    if (otrosNumeros.size) partes.push(`van a otro número (${[...otrosNumeros].join(', ')}) en vez de ${neg.whatsapp}`);
-    if (sinBoton.length) partes.push(`sin botón propio: ${sinBoton.join(', ')}`);
+    if (!enlaces.length) partes.push('tu página no tiene ningún botón de WhatsApp');
+    if (malos.length) partes.push(`${malos.length === 1 ? 'un botón no abre' : `${malos.length} botones no abren`} WhatsApp bien (por ejemplo ${malos[0].slice(0, 80)})`);
+    if (otrosNumeros.size) partes.push(`hay botones que llevan a otro número (${[...otrosNumeros].map(numeroLegible).join(', ')}) y no al tuyo (${numeroLegible(neg.whatsapp)})`);
+    if (sinBoton.length) partes.push(`${sinBoton.join(', ')} no ${sinBoton.length === 1 ? 'tiene' : 'tienen'} su botón`);
     partes.push(...malMensaje.slice(0, 2));
     if (malMensaje.length > 2) partes.push(`y ${malMensaje.length - 2} botones más con el mensaje equivocado`);
-    if (ajenos.length) partes.push(`${ajenos.length} con un mensaje que no es el general ni el de ningún ${w.cosas.replace(/s$/, '')} (por ejemplo «${corto(ajenos[0])}»)`);
-    evidencia += ': ' + partes.join('; ') + '.';
+    if (ajenos.length) partes.push(`${ajenos.length === 1 ? 'un botón manda' : `${ajenos.length} botones mandan`} un mensaje que no es el de tu página ni el de ningún ${w.cosa} (por ejemplo «${corto(ajenos[0])}»)`);
+    evidencia = `Revisamos ${enlaces.length === 1 ? 'el botón' : `los ${enlaces.length} botones`} de WhatsApp de tu página: ${partes.join('; ')}.`;
   }
   c.push({ prueba: 'Botones de WhatsApp', resultado: ok ? 'ok' : 'fallo', evidencia });
   const formularios = (html.match(/<form\b/gi) || []).length;
-  c.push({ prueba: 'Sin formularios', resultado: formularios ? 'fallo' : 'ok', evidencia: formularios ? `La página tiene ${formularios} <form>; ${w.pedidos} deben ir en enlaces <a>.` : `La página no tiene ningún <form>: ${w.pedidos} salen de enlaces normales.` });
+  c.push({ prueba: 'Sin formularios', resultado: formularios ? 'fallo' : 'ok', evidencia: formularios ? `Tu página tiene un formulario; ${w.pedidos} deben ir solo por WhatsApp.` : `Tu página no pide datos: ${w.pedidos} se mandan por WhatsApp.` });
 }
 
 // Todo lo que el HTML pide cargar: atributos de etiquetas, cada candidato de srcset, url() e @import del CSS
@@ -230,7 +244,7 @@ function pruebaTerceros(html, base, externosVistos, c) {
   c.push({
     prueba: 'Sin recursos de terceros',
     resultado: recursos.length ? 'fallo' : 'ok',
-    evidencia: recursos.length ? `La página carga ${recursos.length} archivo${recursos.length === 1 ? '' : 's'} de otros sitios, por ejemplo ${recursos[0].slice(0, 120)}.` : 'Todo lo que carga la página (estilos, imágenes, íconos, también lo que pide el CSS) viene del mismo sitio.',
+    evidencia: recursos.length ? `Tu página carga ${recursos.length === 1 ? '1 cosa' : `${recursos.length} cosas`} de otros sitios, por ejemplo ${recursos[0].slice(0, 120)}.` : 'Todo lo que se ve en tu página sale de tu propia página, sin depender de otros sitios.',
   });
 }
 
@@ -238,20 +252,18 @@ function pruebaTerceros(html, base, externosVistos, c) {
 // que no existe, así que no basta el 200 (r5-plan-ux, punto 18). Se revisan el tipo y los primeros bytes.
 async function pruebaOg(html, base, c) {
   const m = html.match(/<meta\b[^>]*property="og:image"[^>]*content="([^"]+)"/i);
-  if (!m) { c.push({ prueba: 'Vista previa al compartir', resultado: 'fallo', evidencia: 'La página no declara og:image.' }); return; }
+  const sinImagen = (porque) => c.push({ prueba: 'Vista previa al compartir', resultado: 'fallo', evidencia: `Al compartir tu enlace no se vería ninguna imagen: ${porque}.` });
+  if (!m) { sinImagen('tu página no dice cuál es'); return; }
   const img = new URL(desescapar(m[1]), base).href;
   try {
     const { respuesta: r } = await traerPublica(img, { signal: AbortSignal.timeout(20000) }, 'La imagen para compartir');
     const tipo = r.headers.get('content-type') || '';
     const clase = r.status === 200 ? tipoImagen(Buffer.from(await r.arrayBuffer())) : '';
-    const ok = r.status === 200 && tipo.startsWith('image/') && !!clase;
-    c.push({
-      prueba: 'Vista previa al compartir',
-      resultado: ok ? 'ok' : 'fallo',
-      evidencia: `La imagen para compartir ${img} respondió ${r.status} (${tipo || 'sin tipo'})${r.status !== 200 ? '' : clase ? ` y es un ${clase} de verdad` : ', pero lo que llegó no es una imagen'}.`,
-    });
+    if (r.status !== 200) sinImagen(`la imagen (${sinHttps(img)}) no abre`);
+    else if (!tipo.startsWith('image/') || !clase) sinImagen(`lo que llega en ${sinHttps(img)} no es una imagen`);
+    else c.push({ prueba: 'Vista previa al compartir', resultado: 'ok', evidencia: 'Al compartir tu enlace en WhatsApp o Facebook se ve la imagen de tu negocio.' });
   } catch (e) {
-    c.push({ prueba: 'Vista previa al compartir', resultado: 'fallo', evidencia: `No pude abrir la imagen para compartir ${img}: ${e.cause?.code || e.message}.` });
+    sinImagen(`no pudimos abrir la imagen (${e.cause?.code || e.message})`);
   }
 }
 
@@ -259,8 +271,8 @@ async function pruebaOg(html, base, c) {
 // abrir con un lector real y su QR se lee en el PDF mismo. La vista PNG de al lado no se mira: no aprueba nada.
 function pruebaPdf(pdf, url, c) {
   if (!pdf || !existsSync(pdf)) {
-    c.push({ prueba: 'Cartel en PDF', resultado: 'fallo', evidencia: `No encuentro el PDF ${pdf || '(sin ruta)'}.` });
-    c.push({ prueba: 'QR del cartel', resultado: 'fallo', evidencia: 'Sin PDF no hay QR que leer.' });
+    c.push({ prueba: 'Cartel en PDF', resultado: 'fallo', evidencia: 'No encontramos el PDF de tu cartel.' });
+    c.push({ prueba: 'QR del cartel', resultado: 'fallo', evidencia: 'Sin el PDF del cartel no hay código QR que leer.' });
     return;
   }
   const b = leerArchivo(pdf, 'El PDF');
@@ -268,6 +280,7 @@ function pruebaPdf(pdf, url, c) {
   const paginas = (latin.match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length;
   const carta = /\/MediaBox\s*\[\s*0\s+0\s+612(\.0+)?\s+792(\.0+)?\s*\]/.test(latin);
   const esPdf = latin.startsWith('%PDF-') && paginas >= 1;
+  const corta = sinHttps(url);
 
   const tmp = mkdtempSync(join(tmpdir(), 'cuadrilla-qr-'));
   try {
@@ -276,16 +289,19 @@ function pruebaPdf(pdf, url, c) {
     writeFileSync(copia, b);
     const dibujo = esPdf ? pdfAPng(copia, tmp) : null;
     let evidencia;
-    if (!esPdf) evidencia = 'El archivo no es un PDF con páginas.';
-    else if (!dibujo) evidencia = `El archivo dice ser un PDF (${Math.round(b.length / 1024)} KB), pero no se pudo abrir para dibujarlo con sips, el lector de PDF de macOS: así no se puede imprimir.`;
-    else evidencia = `El PDF pesa ${Math.round(b.length / 1024)} KB, se abre bien y tiene ${paginas} página${paginas === 1 ? '' : 's'}${carta ? ' tamaño carta' : ', pero no es tamaño carta (8.5 x 11 pulgadas), que es el que se imprime aquí'}.`;
-    c.push({ prueba: 'Cartel en PDF', resultado: esPdf && carta && dibujo ? 'ok' : 'fallo', evidencia });
+    if (!esPdf) evidencia = 'El archivo de tu cartel no es un PDF.';
+    else if (!dibujo) evidencia = 'El archivo de tu cartel dice ser un PDF, pero no se pudo abrir para imprimirlo.';
+    else if (!carta) evidencia = 'Tu cartel no es tamaño carta (8.5 x 11 pulgadas), que es el papel que se usa aquí.';
+    else if (paginas !== 1) evidencia = `Tu cartel tiene ${paginas} hojas y debe ser de 1.`;
+    else evidencia = 'Tu cartel es un PDF de 1 hoja tamaño carta y se abre bien para imprimirlo.';
+    c.push({ prueba: 'Cartel en PDF', resultado: esPdf && carta && dibujo && paginas === 1 ? 'ok' : 'fallo', evidencia });
 
+    // sips lo abrió (o no) con el lector real; el QR se lee en ese dibujo del PDF, nunca en la imagen de muestra.
     const leido = dibujo ? leerQr(dibujo) : null;
     let qr;
-    if (!dibujo) qr = 'No pude leer el QR porque el PDF no se pudo abrir. La vista PNG no cuenta: lo que se imprime es el PDF.';
-    else if (leido === null) qr = 'Abrí el PDF y no encontré ningún QR que se pueda leer.';
-    else qr = leido === url ? `Leí el QR en el PDF mismo y lleva a ${leido}, la misma dirección de la página.` : `El QR del PDF lleva a ${leido}, no a ${url}.`;
+    if (!dibujo) qr = 'No pudimos leer el código QR porque el PDF de tu cartel no se pudo abrir. La imagen de muestra no cuenta: lo que se imprime es el PDF.';
+    else if (leido === null) qr = 'Abrimos el PDF de tu cartel y no encontramos un código QR que se pueda leer.';
+    else qr = leido === url ? `Leímos el código QR del cartel y lleva a tu página (${corta}).` : `El código QR del cartel lleva a ${sinHttps(leido) === corta ? leido : sinHttps(leido)}, no a tu página (${corta}).`;
     c.push({ prueba: 'QR del cartel', resultado: leido === url ? 'ok' : 'fallo', evidencia: qr });
   } finally {
     rmSync(tmp, { recursive: true, force: true });
@@ -318,47 +334,45 @@ function revisarTextoPost(neg, t, lleva, i) {
     const linea = new RegExp(`(?:^|[\\n•] ?)${escRe(p.nombre)}(?: \\([^)\\n]*\\))?(?::| a) ${escRe(precioTexto(p.precio))}(?![\\d]|[.,]\\d)`);
     if (linea.test(t)) continue;
     const dice = t.match(new RegExp(`${escRe(p.nombre)}[^\\n$]*(\\$\\s?[\\d.,]*\\d)`));
-    problemas.push(dice ? `el texto del post ${i + 1} dice «${p.nombre}» a ${dice[1]} y el negocio dice ${precioTexto(p.precio)}` : `el texto del post ${i + 1} no trae «${p.nombre}» con su precio (${precioTexto(p.precio)})`);
+    problemas.push(dice ? `el texto de la publicación ${i + 1} dice «${p.nombre}» a ${dice[1]} y debe decir ${precioTexto(p.precio)}` : `el texto de la publicación ${i + 1} no trae «${p.nombre}» con su precio (${precioTexto(p.precio)})`);
   }
   let sinDatos = t;
   for (const propio of [neg.eslogan, neg.descripcion]) if (propio) sinDatos = sinDatos.split(propio).join('');
   const precios = (sinDatos.match(PRECIO_EN_TEXTO) || []).length;
-  if (!problemas.length && precios > lleva.length) problemas.push(`el texto del post ${i + 1} trae ${precios - lleva.length} precio${precios - lleva.length === 1 ? '' : 's'} de más que no ${precios - lleva.length === 1 ? 'es' : 'son'} del negocio`);
+  if (!problemas.length && precios > lleva.length) problemas.push(`el texto de la publicación ${i + 1} trae ${precios - lleva.length} precio${precios - lleva.length === 1 ? '' : 's'} que no ${precios - lleva.length === 1 ? 'es' : 'son'} de tu ${palabras(neg).cosas === 'servicios' ? 'lista' : 'menú'}`);
   return problemas;
 }
 
 function pruebaPosts(neg, posts, url, c) {
   const lista = (Array.isArray(posts) ? posts : []).map((p) => (typeof p === 'string' ? { png: p, texto: '' } : p || {}));
-  if (!lista.length) { c.push({ prueba: 'Posts para redes', resultado: 'fallo', evidencia: 'No llegó ningún post.' }); return; }
+  if (!lista.length) { c.push({ prueba: 'Posts para redes', resultado: 'fallo', evidencia: 'No llegó ninguna publicación.' }); return; }
   const problemas = [];
   if (lista.length < POSTS_MINIMOS) problemas.push(`llegaron ${lista.length} y se entregan al menos ${POSTS_MINIMOS}`);
-  let conPrecio = 0;
   lista.forEach((p, i) => {
     const ruta = texto(p.png);
-    if (!ruta || !existsSync(rutaLocal(ruta, `La imagen del post ${i + 1}`))) { problemas.push(`el post ${i + 1} no tiene imagen`); return; }
+    if (!ruta || !existsSync(rutaLocal(ruta, `La imagen del post ${i + 1}`))) { problemas.push(`la publicación ${i + 1} no tiene imagen`); return; }
     const b = leerArchivo(ruta, `La imagen del post ${i + 1}`);
-    if (tipoImagen(b) !== 'PNG') problemas.push(`el post ${i + 1} no es un PNG${tipoImagen(b) ? ` (es ${tipoImagen(b)})` : ''}`);
+    if (tipoImagen(b) !== 'PNG') problemas.push(`la imagen de la publicación ${i + 1} no es PNG${tipoImagen(b) ? ` (es ${tipoImagen(b)})` : ''}`);
     else {
       try {
         const png = PNG.sync.read(b);
-        if (png.width !== 1080 || png.height !== 1080) problemas.push(`el post ${i + 1} mide ${png.width}x${png.height}`);
+        if (png.width !== 1080 || png.height !== 1080) problemas.push(`la imagen de la publicación ${i + 1} mide ${png.width}x${png.height} y debe medir 1080x1080`);
         const { parte, colores } = contenidoVisual(png);
-        if (parte < CONTENIDO_MINIMO || colores < COLORES_MINIMOS) problemas.push(`el post ${i + 1} está casi en blanco (${(parte * 100).toFixed(1)} % de contenido, ${colores} colores)`);
-      } catch { problemas.push(`el post ${i + 1} es un PNG dañado`); }
+        if (parte < CONTENIDO_MINIMO || colores < COLORES_MINIMOS) problemas.push(`la publicación ${i + 1} está casi en blanco (${(parte * 100).toFixed(1)} % de contenido, ${colores} colores)`);
+      } catch { problemas.push(`la imagen de la publicación ${i + 1} está dañada`); }
     }
-    if (typeof p.texto === 'string' && p.texto && !p.texto.includes(url)) problemas.push(`el texto del post ${i + 1} no trae la dirección de la página`);
-    if (typeof p.texto === 'string' && !p.texto.trim()) problemas.push(`el post ${i + 1} no trae texto`);
+    if (typeof p.texto === 'string' && p.texto && !p.texto.includes(url)) problemas.push(`el texto de la publicación ${i + 1} no trae la dirección de tu página`);
+    if (typeof p.texto === 'string' && !p.texto.trim()) problemas.push(`la publicación ${i + 1} no trae texto`);
     else if (typeof p.texto === 'string') {
       const lleva = productosDelPost(neg, i);
-      conPrecio += lleva.length ? 1 : 0;
       problemas.push(...revisarTextoPost(neg, p.texto, lleva, i));
     }
   });
   c.push({
     prueba: 'Posts para redes',
     resultado: problemas.length ? 'fallo' : 'ok',
-    evidencia: problemas.length ? `De ${lista.length} posts: ${problemas.slice(0, 4).join('; ')}${problemas.length > 4 ? ` y ${problemas.length - 4} más` : ''}.`
-      : `Los ${lista.length} posts son PNG de 1080x1080 con diseño (no en blanco), cada texto trae la dirección de la página y los ${conPrecio} que nombran ${palabras(neg).cosas} llevan los mismos nombres y precios del negocio.`,
+    evidencia: problemas.length ? `De tus ${lista.length} publicaciones: ${problemas.slice(0, 4).join('; ')}${problemas.length > 4 ? ` y ${problemas.length - 4} más` : ''}.`
+      : `Tus ${lista.length} publicaciones tienen imagen, cada texto lleva la dirección de tu página y los precios son los de tu ${neg.tipo === 'servicio' ? 'lista de servicios' : 'menú'}.`,
   });
 }
 
@@ -383,7 +397,7 @@ correr(async (entrada) => {
       pruebaTerceros(pagina.html, pagina.base, dom.externos, comprobante);
       await pruebaOg(pagina.html, pagina.base, comprobante);
     } else {
-      const porque = 'No lo revisé porque la página no abrió.';
+      const porque = 'No lo pudimos revisar porque tu página no abrió.';
       comprobante.push({ prueba: negocio.tipo === 'servicio' ? 'Servicios y precios' : 'Productos y precios', resultado: 'fallo', evidencia: porque });
       comprobante.push({ prueba: 'Botones de WhatsApp', resultado: 'fallo', evidencia: porque });
     }
