@@ -40,7 +40,7 @@ const REV = {
 const URL_PAG = 'https://cuadrilla-tamales-dona-chayo-0f3a9c21.pages.dev/';
 const PRODUCTOS = [['Tamal verde de pollo', 25], ['Tamal rojo de puerco', 25], ['Tamal de rajas con queso', 25], ['Tamal de dulce', 22], ['Atole de arroz', 20], ['Champurrado', 25]];
 const COMPROBANTE = [
-  ...PRODUCTOS.map(([n, p]) => ({ prueba: `Precio: ${n}`, resultado: 'ok', evidencia: `El revisor leyó $${p} en tu foto, igual que el plan.` })),
+  ...PRODUCTOS.map(([n, p]) => ({ prueba: `Precio: ${n}`, resultado: 'ok', evidencia: `El revisor leyó $${p} en tu foto: es el mismo precio de tu página.` })),
   { prueba: 'La página abre', resultado: 'ok', evidencia: `Abrí ${URL_PAG} y respondió 200 con el nombre «Tamales Doña Chayo» a la vista.` },
   { prueba: 'Productos y precios', resultado: 'ok', evidencia: 'En la página están los 6 productos con el mismo nombre y el mismo precio del plan.' },
   { prueba: 'Botones de WhatsApp', resultado: 'ok', evidencia: 'Encontré 8 botones de WhatsApp, todos con el formato https://wa.me/<número>?text=<pedido> y al número 525500000000; cada uno de los 6 productos tiene su botón con su nombre en el mensaje.' },
@@ -83,7 +83,7 @@ export function encargos() {
   pon('revisando', encargo('revisando', 'revisando', [JEFE_LISTO, PAG.lista, CAR.lista, POS.lista, REV.trabajando]),
     { herramientas: [herr('revisor', 'cuadrilla_guardar_lectura', 215), herr('revisor', 'cuadrilla_comprobar', 222)] });
   pon('devuelto', encargo('devuelto', 'trabajando', [JEFE_LISTO, PAG.lista, CAR.devuelto, POS.lista,
-    tarea('revisor', 'revisor', 'Tu comprobante', 'pendiente', 'Encontró 1 cosa que no funciona: QR del cartel. Espera el cartel nuevo para volver a comprobar.', 250)]),
+    tarea('revisor', 'revisor', 'Tu comprobante', 'pendiente', 'Encontró 1 cosa que no funciona y se la regresa a quien la hizo para que la rehaga.', 250)]),
   { comprobantes: [{ cuando: t(245), todo_ok: false, comprobante: COMPROBANTE.map((f) => (f.prueba === 'QR del cartel' ? QR_MAL : f)) }],
     devoluciones: [{ tarea: 'cartel', motivo: 'QR del cartel: ' + QR_MAL.evidencia, origen: 'revisor' }] });
   pon('pregunta-precio', encargo('pregunta-precio', 'necesita_tu_ayuda', [JEFE_LISTO, PAG.lista, CAR.lista, POS.lista,

@@ -167,19 +167,20 @@ def cotejar(leidos: list[dict], plan: list[dict], confirmados: dict[str, Any] | 
         if i not in pares:
             dudas.append({"clave": clave, "nombre": p["nombre"], "tipo": "sobra", "leido": None, "plan": _n(pp)})
             filas.append({"prueba": prueba, "resultado": "fallo",
-                          "evidencia": f"El plan tiene «{p['nombre']}» con {pesos(pp)}, y el revisor no lo encontró en {fuente}."})
+                          "evidencia": f"Tu página iba a llevar {p['nombre']} a {pesos(pp)}, pero el revisor no lo "
+                                       f"encontró en {fuente}."})
             continue
         q = leidos[pares[i]]
         lp = precio(q.get("precio"))
         if lp is not None and lp == pp:
             bien += 1
             filas.append({"prueba": prueba, "resultado": "ok",
-                          "evidencia": f"El revisor leyó {pesos(lp)} en {fuente}, igual que el plan."})
+                          "evidencia": f"El revisor leyó {pesos(lp)} en {fuente}: es el mismo precio de tu página."})
         else:
             dudas.append({"clave": clave, "nombre": p["nombre"], "tipo": "precio", "leido": _n(lp), "plan": _n(pp)})
             leyo = f"leyó {pesos(lp)}" if lp is not None else "no pudo leer el precio"
             filas.append({"prueba": prueba, "resultado": "fallo",
-                          "evidencia": f"El revisor {leyo} en {fuente}, y el plan dice {pesos(pp)}."})
+                          "evidencia": f"El revisor {leyo} en {fuente}, y tu página iba a decir {pesos(pp)}."})
     en_pagina = {normalizar(p["nombre"]) for p in plan}
     for j, q in enumerate(leidos):
         clave = normalizar(q["nombre"])
@@ -189,7 +190,8 @@ def cotejar(leidos: list[dict], plan: list[dict], confirmados: dict[str, Any] | 
         lp = precio(q.get("precio"))
         dudas.append({"clave": clave, "nombre": q["nombre"], "tipo": "falta", "leido": _n(lp), "plan": None})
         filas.append({"prueba": f"Producto: {q['nombre']}", "resultado": "fallo",
-                      "evidencia": f"El revisor leyó «{q['nombre']}» con {pesos(lp)} en {fuente}, y el plan no lo tiene."})
+                      "evidencia": f"El revisor leyó {q['nombre']}{f' a {pesos(lp)}' if lp is not None else ', sin precio,'} "
+                                   f"en {fuente}, pero no está en tu página."})
     return {"filas": filas, "bien": bien, "confirmados": conf, "total": len(plan), "dudas": dudas}
 
 

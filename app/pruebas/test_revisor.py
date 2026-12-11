@@ -128,7 +128,7 @@ class PruebasRelectura(unittest.TestCase):
         self.assertEqual(e["estado"], "trabajando")
         self.assertEqual([p["precio"] for p in e["negocio"]["productos"]], [25, 22])
         self.assertEqual(sorted(e["motivos_rehacer"]), ["cartel", "pagina", "posts"])
-        self.assertIn("«Tamal de dulce» a $22", e["motivos_rehacer"]["pagina"])
+        self.assertIn("Tamal de dulce a $22", e["motivos_rehacer"]["pagina"])
         self.assertEqual(motor.cola.qsize(), 1)
 
     def test_otro_precio_pide_el_precio_y_luego_rehace(self):

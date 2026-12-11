@@ -84,6 +84,17 @@ DETALLE_LISTA = {
     "cartel": "Listo para imprimir. Su código QR lleva a tu página.",
     "posts": "Las {n} llevan imagen, texto y el enlace a tu página.",
 }
+# La tarjeta de una pieza que devolvió el revisor; su motivo técnico va solo al rastro y al prompt.
+REGRESADA = "El revisor te la regresó para rehacerla. La está haciendo otra vez."
+
+
+def encontro(n: int) -> str:
+    """El detalle del revisor cuando fallan *n* pruebas; la pantalla ya dice cuáles, en palabras."""
+    if n == 1:
+        return "Encontró 1 cosa que no funciona y se la regresa a quien la hizo para que la rehaga."
+    return f"Encontró {n} cosas que no funcionan y se las regresa a quien las hizo para que las rehaga."
+
+
 INSTRUCCION = {
     "pagina": "Llama a cuadrilla_armar_pagina y, cuando esté armada, a cuadrilla_publicar_pagina.",
     "cartel": "Llama a cuadrilla_cartel_qr.",
@@ -168,11 +179,12 @@ class Motor:
                 raise
             except Exception as exc:  # un error del motor no debe tumbar el bucle
                 log.exception("encargo %s falló en el motor", eid)
-                await self._fallar(eid, f"Se rompió algo de nuestro lado: {type(exc).__name__}")
+                await self._fallar(eid, "Algo se rompió de nuestro lado, no por tu encargo. "
+                                        "Inténtalo otra vez en unos minutos.", rastro=type(exc).__name__)
             finally:
                 self._en_curso = None
 
-    async def _fallar(self, eid: str, motivo: str, tid: str | None = None) -> None:
+    async def _fallar(self, eid: str, motivo: str, tid: str | None = None, rastro: str = "") -> None:
         def fn(e):
             e["estado"] = "fallo"
             e["motivo_fallo"] = motivo
@@ -180,6 +192,11 @@ class Motor:
             # La pantalla de fallo lee el motivo del detalle de la primera tarea en fallo.
             quien = tid or next((t["id"] for t in e["tareas"] if t["estado"] in ("trabajando", "revisando")), "jefe")
             poner_tarea(e, quien, "fallo", motivo)
+            if rastro:  # lo técnico (el nombre de la excepción) va solo al rastro, nunca a la pantalla
+                momento = ahora()
+                e["rastro"].append({"n": len(e["rastro"]) + 1, "rol": "motor", "tarea": quien, "herramienta": "motor",
+                                    "inicio": momento, "fin": momento, "segundos": 0, "resultado": "error",
+                                    "entrada": "", "salida": rastro})
             if e["comprobantes"]:
                 e["entrega"] = {"resumen": motivo, "enlaces": [], "archivos": [],
                                 "comprobante": e["comprobantes"][-1]["comprobante"]}
@@ -197,7 +214,7 @@ class Motor:
                 return
         if e["estado"] == "trabajando":
             # motivos_rehacer: lo que la persona le confirmó al revisor, si de ahí viene el rehacer.
-            ok = await self._trabajar(eid, e["piezas"], e.get("motivos_rehacer") or None)
+            ok = await self._trabajar(eid, e["piezas"], e.get("motivos_rehacer") or None, persona=True)
             await self.almacen.cambiar(eid, lambda e: e.pop("motivos_rehacer", None))
             if not ok:
                 return
@@ -231,7 +248,10 @@ class Motor:
                 return
         await self._fallar(eid, "El jefe no logró armar un plan con tu encargo.", "jefe")
 
-    async def _trabajar(self, eid: str, piezas: list[str], motivos: dict[str, str] | None = None) -> bool:
+    async def _trabajar(self, eid: str, piezas: list[str], motivos: dict[str, str] | None = None,
+                        persona: bool = False) -> bool:
+        """*motivos*: por qué se rehace cada pieza; con *persona*, lo que confirmó la persona
+        («Champurrado a $28»), y si no, lo que devolvió el revisor (técnico: solo va al prompt)."""
         motivos = motivos or {}
 
         # Mejora 9 del jurado (revision/r4-jurado-1.md): si hay que hacer la página, va sola primero.
@@ -244,8 +264,12 @@ class Motor:
                 e["estado"] = "trabajando"
                 n = len((e["negocio"] or {}).get("productos") or [])
                 for p in grupo:
-                    d = f"El revisor devolvió esta pieza para rehacerla: {motivos[p]}" if p in motivos else \
-                        DETALLE_INICIO[p].format(n=n, cosas=self._cosas(e))
+                    if p not in motivos:
+                        d = DETALLE_INICIO[p].format(n=n, cosas=self._cosas(e))
+                    elif persona:
+                        d = f"La rehace con lo que confirmaste: {motivos[p]}."
+                    else:
+                        d = REGRESADA
                     poner_tarea(e, p, "trabajando", d)
                     e["archivos"].pop(f"hecho_{p}", None)
                 for p in esperan:
@@ -255,7 +279,9 @@ class Motor:
 
         async def una(p: str) -> bool:
             for intento in (1, 2):
-                prompt = self._prompt_trabajador(eid, p, motivos.get(p), intento)
+                motivo = motivos.get(p)
+                prompt = self._prompt_trabajador(eid, p, f"tú confirmaste {motivo}" if motivo and persona else motivo,
+                                                 intento)
                 await self._turno(eid, p, "trabajador", "cuadrilla-trabajador", prompt,
                                   [CORE + h for h in HERR_PIEZA[p]])
                 if self.almacen.obtener(eid)["archivos"].get(f"hecho_{p}"):
@@ -268,7 +294,7 @@ class Motor:
             resultados = await asyncio.gather(*(una(p) for p in grupo))
             fallidas = [p for p, ok in zip(grupo, resultados) if not ok]
             if fallidas:
-                await self._fallar(eid, "Un trabajador no pudo terminar su pieza.", fallidas[0])
+                await self._fallar(eid, "Un ayudante no pudo terminar su parte.", fallidas[0])
                 return False
         return True
 
@@ -384,7 +410,7 @@ class Motor:
                 return
             pendientes = [p for p in e["devoluciones_pendientes"] if p in e["piezas"]]
             if not pendientes:
-                await self._fallar(eid, "La revisión encontró fallas y nadie pudo rehacerlas.", "revisor")
+                await self._fallar(eid, "El revisor encontró algo que no funciona y no se pudo rehacer.", "revisor")
                 return
             motivos = {}
             for d in e["devoluciones"]:
@@ -396,7 +422,7 @@ class Motor:
             await self.almacen.cambiar(eid, esperar)
             if not await self._trabajar(eid, pendientes, motivos):
                 return
-        await self._fallar(eid, "Después de tres revisiones todavía había fallas.", "revisor")
+        await self._fallar(eid, "El revisor revisó tres veces y algo seguía sin funcionar.", "revisor")
 
     def _entregar(self, e: dict[str, Any]) -> None:
         a = e["archivos"]
@@ -974,9 +1000,7 @@ class Motor:
             if todo_ok:
                 poner_tarea(e, "revisor", "trabajando", f"Comprobó {len(filas)} de {len(filas)} pruebas.")
             else:
-                cosas = "1 cosa que no funciona" if len(fallas) == 1 else f"{len(fallas)} cosas que no funcionan"
-                poner_tarea(e, "revisor", "trabajando",
-                            f"Encontró {cosas}: " + "; ".join(f["prueba"] for f in fallas)[:220])
+                poner_tarea(e, "revisor", "trabajando", encontro(len(fallas)))
         await self.almacen.cambiar(eid, fn)
         return {"ok": True, "todo_ok": todo_ok, "comprobante": filas, "segundos": seg,
                 "_rastro": {"todo_ok": todo_ok, "pruebas": len(filas), "fallas": [f["prueba"] for f in fallas]}}
@@ -996,7 +1020,7 @@ class Motor:
             if pieza not in e["devoluciones_pendientes"]:
                 e["devoluciones_pendientes"].append(pieza)
             e["devoluciones"].append({"tarea": pieza, "motivo": motivo, "cuando": ahora()})
-            poner_tarea(e, pieza, "trabajando", f"El revisor devolvió esta pieza para rehacerla: {motivo}")
+            poner_tarea(e, pieza, "trabajando", REGRESADA)
         await self.almacen.cambiar(eid, fn)
         return {"ok": True, "nota": f"Devolviste {pieza}; su trabajador la rehará y volverás a revisar."}
 
@@ -1067,10 +1091,12 @@ class Motor:
             poner_tarea(e, "revisor", "trabajando", "Recibió tu respuesta y sigue comprobando.")
             return True
         e["estado"] = "trabajando"
-        motivo = "tú confirmaste " + ", ".join(cambios)
-        e["motivos_rehacer"] = {p: motivo for p in e["piezas"]}
+        confirmo = ", ".join(cambios)
+        # La tarjeta dice «La rehace con lo que confirmaste: …» y el prompt «tú confirmaste …» (_trabajar).
+        e["motivos_rehacer"] = {p: confirmo for p in e["piezas"]}
         for p in e["piezas"]:
-            e["devoluciones"].append({"tarea": p, "motivo": motivo, "cuando": ahora(), "origen": "persona"})
+            e["devoluciones"].append({"tarea": p, "motivo": "tú confirmaste " + confirmo, "cuando": ahora(),
+                                      "origen": "persona"})
         poner_tarea(e, "revisor", "pendiente", "Recibió tu respuesta. Va a comprobar otra vez cuando se rehagan las piezas.")
         return True
 
@@ -1084,16 +1110,16 @@ class Motor:
             vistos.add(clave)
             c = confirmados.get(clave)
             if c and c.get("no_vende"):
-                cambios.append(f"que no vendes «{p['nombre']}»")
+                cambios.append(f"que no vendes {p['nombre']}")
                 continue
             if c and "precio" in c:
                 if c["precio"] != p.get("precio"):
-                    cambios.append(f"«{p['nombre']}» a {comparar.pesos(comparar.precio(c['precio']))}")
+                    cambios.append(f"{p['nombre']} a {comparar.pesos(comparar.precio(c['precio']))}")
                 p = {**p, "precio": c["precio"]}
             productos.append(p)
         for clave, c in confirmados.items():
             if clave not in vistos and "precio" in c:
                 productos.append({"nombre": c["nombre"], "precio": c["precio"], "descripcion": ""})
-                cambios.append(f"que también vendes «{c['nombre']}» a {comparar.pesos(comparar.precio(c['precio']))}")
+                cambios.append(f"que también vendes {c['nombre']} a {comparar.pesos(comparar.precio(c['precio']))}")
         e["negocio"] = {**e["negocio"], "productos": productos}
         return cambios
