@@ -37,7 +37,17 @@ async function esperar(token, prueba, msg, ms = 60000) {
   afirmar(false, msg)
 }
 
-await fetch(`${PUENTE}/codigo`, { method: 'POST', redirect: 'manual' }) // un código nuevo, como el botón de la página
+// La página del puente no se deja enmarcar y solo ella pide códigos nuevos.
+const portada = await fetch(`${PUENTE}/`)
+afirmar(portada.headers.get('x-frame-options') === 'DENY' && /frame-ancestors 'none'/.test(portada.headers.get('content-security-policy') || ''),
+  'la página del puente no se deja enmarcar')
+const { codigo: codigoAntes } = await (await fetch(`${PUENTE}/codigo.json`)).json()
+const ajena = await fetch(`${PUENTE}/codigo`, { method: 'POST', headers: { origin: 'https://evil.example', 'content-type': 'application/x-www-form-urlencoded', 'x-cuadrilla-local': '1' }, body: 'a=1' })
+const sinEncabezado = await fetch(`${PUENTE}/codigo`, { method: 'POST', headers: { origin: PUENTE } })
+const { codigo: codigoDespues } = await (await fetch(`${PUENTE}/codigo.json`)).json()
+afirmar(ajena.status === 403 && sinEncabezado.status === 403 && codigoAntes === codigoDespues, 'otra web no puede pedir un código nuevo (403, el código no cambia)')
+const propio = await fetch(`${PUENTE}/codigo`, { method: 'POST', headers: { origin: PUENTE, 'x-cuadrilla-local': '1' } })
+afirmar(propio.status === 204, 'la página del puente sí pide un código nuevo (204)') // como el botón de la página
 const { codigo } = await (await fetch(`${PUENTE}/codigo.json`)).json()
 afirmar(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(codigo || ''), 'el puente muestra un código')
 

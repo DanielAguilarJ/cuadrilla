@@ -19,7 +19,7 @@ node puente/puente.mjs
 
 Abre `http://127.0.0.1:8791`: ahí está el código de 8 letras para emparejar el panel. Sirve una vez, vence en 15 minutos y se anula tras 5 intentos fallidos. El botón **Pedir un código nuevo** da otro.
 
-La página solo responde en `127.0.0.1` y revisa el encabezado `Host`, para que una página web cualquiera no pueda leer el código. El servidor de Cuadrilla puede leerlo en `GET http://127.0.0.1:8791/codigo.json` para mostrarlo en su propia página.
+La página solo responde en `127.0.0.1` y revisa el encabezado `Host`, para que una página web cualquiera no pueda leer el código. El servidor de Cuadrilla puede leerlo en `GET http://127.0.0.1:8791/codigo.json` para mostrarlo en su propia página. Un código nuevo solo se pide desde esa misma página (`POST /codigo` con `Origin` del puerto del puente y el encabezado `X-Cuadrilla-Local: 1`), y ninguna otra página puede mostrarla dentro de un marco (`frame-ancestors 'none'`, `X-Frame-Options: DENY`).
 
 | Variable | Por omisión |
 |---|---|

@@ -262,14 +262,33 @@ function pagina() {
 <p>Para conectar el panel de Deska, escribe este código en el panel:</p>
 <p class="codigo">${vigente ? esc(estado.codigo) : '—'}</p>
 <p>${vigente ? `Sirve una vez y vence a las ${esc(new Date(estado.expira).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }))}.` : 'No hay código vigente.'}</p>
-<form method="post" action="/codigo"><button>Pedir un código nuevo</button></form>
+<p><button id="nuevo" type="button">Pedir un código nuevo</button></p>
+<script>document.getElementById('nuevo').onclick = async () => {
+  const r = await fetch('/codigo', { method: 'POST', headers: { 'x-cuadrilla-local': '1' } })
+  if (!r.ok) alert('No pude pedir el código (' + r.status + ').')
+  location.reload()
+}</script>
 <ul>${linea('Relevo', estado.relevo)}${linea('Cuadrilla', estado.api)}
 <li><b>Relevo encendido:</b> ${estado.apagado ? '<span class="mal">no</span>' : '<span class="ok">sí</span>'}</li></ul>
 </body></html>`
 }
 
 const HOSTS = new Set([`127.0.0.1:${PUERTO}`, `localhost:${PUERTO}`])
+const ORIGENES = new Set([`http://127.0.0.1:${PUERTO}`, `http://localhost:${PUERTO}`])
+
+// Pedir un código nuevo invalida el que se muestra, así que solo vale desde esta
+// misma página: un Origin propio (o Sec-Fetch-Site same-origin si no viene) y un
+// encabezado propio, que un formulario de otra web no puede mandar sin preflight.
+function deEstaPagina(req) {
+  const origen = req.headers.origin
+  const mismo = origen ? ORIGENES.has(origen) : req.headers['sec-fetch-site'] === 'same-origin'
+  return mismo && req.headers['x-cuadrilla-local'] === '1'
+}
+
 const local = createServer(async (req, res) => {
+  // Ninguna otra página puede mostrar esta dentro de un marco, tampoco en las respuestas de error.
+  res.setHeader('content-security-policy', "frame-ancestors 'none'")
+  res.setHeader('x-frame-options', 'DENY')
   // Solo esta Mac: el Host fijo frena que una página ajena lea el código por rebinding de DNS.
   if (!HOSTS.has(req.headers.host || '')) {
     res.writeHead(403).end()
@@ -277,8 +296,12 @@ const local = createServer(async (req, res) => {
   }
   try {
     if (req.method === 'POST' && req.url === '/codigo') {
+      if (!deEstaPagina(req)) {
+        res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end('Pide el código desde la página del puente.')
+        return
+      }
       await nuevoCodigo()
-      res.writeHead(303, { location: '/' }).end()
+      res.writeHead(204).end()
       return
     }
     if (req.method === 'GET' && req.url === '/codigo.json') {
