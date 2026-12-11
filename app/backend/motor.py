@@ -63,6 +63,21 @@ _SIN_RUTAS = str.maketrans({"/": "\u2215", "\\": "\u2216"})
 # Núcleo r6, parte 2: el texto dice que trae foto (ya sin acentos y en minúsculas).
 _MENCIONA_FOTO = re.compile(r"\b(fotos?|imagen(es)?|adjunt\w*|captura)\b")
 
+# Núcleo r8 (revision/r6-trampas.md, fallas 2 y 3): Kiro corta el turno por límite de uso o de cuota
+# («You've reached your monthly usage limit … Retrying will not help until the limit resets»). Repetir
+# no sirve, así que ningún paso lanza su segundo intento, y la persona no debe leer que pidió algo mal.
+# shortcut: se reconoce por el texto del error; si Kiro Crew da un código propio, mirar ese código.
+_ERROR_CUOTA = re.compile(r"usage limit|quota|cuota|l[ií]mite de uso", re.IGNORECASE)
+SIN_CUOTA = "Cuadrilla se quedó sin turnos de Kiro por ahora. Tu encargo está bien: vuelve a intentarlo en un rato."
+
+
+class SinCuota(Exception):
+    """Un turno que Kiro cortó por cuota. *error* (con su request_id) va solo al rastro."""
+
+    def __init__(self, tarea: str, error: str) -> None:
+        super().__init__(error)
+        self.tarea, self.error = tarea, error
+
 
 def _unir(partes: list[str], foto: str = "") -> str:
     """Las partes de un prompt, con las rutas enmascaradas salvo en la línea de la foto (*foto*)."""
@@ -184,10 +199,12 @@ class Motor:
             finally:
                 self._en_curso = None
 
-    async def _fallar(self, eid: str, motivo: str, tid: str | None = None, rastro: str = "") -> None:
+    async def _fallar(self, eid: str, motivo: str, tid: str | None = None, rastro: str = "",
+                      sin_cuota: bool = False) -> None:
         def fn(e):
             e["estado"] = "fallo"
             e["motivo_fallo"] = motivo
+            e["sin_cuota"] = sin_cuota
             e["pregunta"] = None
             # La pantalla de fallo lee el motivo del detalle de la primera tarea en fallo.
             quien = tid or next((t["id"] for t in e["tareas"] if t["estado"] in ("trabajando", "revisando")), "jefe")
@@ -204,6 +221,14 @@ class Motor:
 
     # -- flujo ---------------------------------------------------------------------
     async def procesar(self, eid: str) -> None:
+        try:
+            await self._procesar(eid)
+        except SinCuota as exc:
+            # Núcleo r8: el mismo motivo para la App, el panel y el conector (es el detalle de la tarea);
+            # el error de Kiro y su request_id, solo al rastro.
+            await self._fallar(eid, SIN_CUOTA, exc.tarea, rastro=exc.error, sin_cuota=True)
+
+    async def _procesar(self, eid: str) -> None:
         e = self.almacen.obtener(eid)
         if e is None or e["estado"] in ("listo", "fallo", "necesita_tu_ayuda"):
             return
@@ -290,8 +315,12 @@ class Motor:
 
         for i, grupo in enumerate(grupos):
             await self.almacen.cambiar(eid, arrancar(grupo, [p for g in grupos[i + 1:] for p in g]))
-            # Dentro de un grupo, el pool limita cuántos corren a la vez (max_concurrent).
-            resultados = await asyncio.gather(*(una(p) for p in grupo))
+            # Dentro de un grupo, el pool limita cuántos corren a la vez (max_concurrent). Se espera a todos
+            # antes de seguir: si uno se corta por cuota, el otro no debe quedar trabajando después del fallo.
+            resultados = await asyncio.gather(*(una(p) for p in grupo), return_exceptions=True)
+            errores = [r for r in resultados if isinstance(r, BaseException)]
+            if errores:
+                raise next((r for r in errores if isinstance(r, SinCuota)), errores[0])
             fallidas = [p for p, ok in zip(grupo, resultados) if not ok]
             if fallidas:
                 await self._fallar(eid, "Un ayudante no pudo terminar su parte.", fallidas[0])
@@ -571,9 +600,14 @@ class Motor:
         except Exception as exc:
             registro["error"] = _resumen(f"{type(exc).__name__}: {exc}", 400)
             log.warning("turno %s de %s falló: %s", tid, eid, registro["error"])
+            sin_cuota = bool(_ERROR_CUOTA.search(str(exc)))
+        else:
+            sin_cuota = False
         registro["fin"] = ahora()
         registro["segundos"] = round(time.monotonic() - t0, 1)
         await self.almacen.cambiar(eid, lambda e: e["turnos"].append(registro))
+        if sin_cuota:
+            raise SinCuota(tid, registro["error"])  # lo atrapa procesar: sin segundo intento
 
     def _prompt_jefe(self, e: dict[str, Any], recordatorio: bool) -> str:
         partes = [

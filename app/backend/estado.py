@@ -192,6 +192,8 @@ def vista_publica(e: dict[str, Any]) -> dict[str, Any]:
         "pregunta": e["pregunta"],
         "entrega": e["entrega"],
         "rechazado": bool(e.get("rechazado")),
+        # Núcleo r8: el fallo fue porque Kiro se quedó sin cuota, no por el encargo; el motivo es el detalle.
+        "sin_cuota": bool(e.get("sin_cuota")),
         # «comida» o «servicio» desde que el jefe guarda el plan (un plan viejo sin tipo es comida); antes, null.
         "tipo": ((e.get("negocio") or {}).get("tipo") or "comida") if e.get("negocio") else None,
         "negocio": negocio_publico(e.get("negocio")),
