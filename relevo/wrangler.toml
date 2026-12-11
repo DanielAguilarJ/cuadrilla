@@ -1,0 +1,21 @@
+name = "cuadrilla-relevo"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Interruptor general: "si" atiende; cualquier otro valor responde 503 a todo.
+# Para apagarlo sin tocar este archivo: npx wrangler deploy --var ENCENDIDO:no
+[vars]
+ENCENDIDO = "si"
+TOPE_ENCARGOS_HORA = "12"
+
+# PUENTE_SECRETO es un secreto del Worker (npx wrangler secret put PUENTE_SECRETO),
+# nunca va en este archivo ni en el repo.
+
+[[durable_objects.bindings]]
+name = "RELEVO"
+class_name = "Relevo"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Relevo"]
