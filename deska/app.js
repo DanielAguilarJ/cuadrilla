@@ -58,6 +58,41 @@ const opcionesVisibles = (opciones) => (opciones || []).filter((o) => !/^otro pr
 // sin_cuota (núcleo 590be26): a Kiro se le acabaron los turnos. El encargo no estaba mal: es una pausa, no un fallo.
 const esPausa = (d) => !!d && d.estado === 'fallo' && d.sin_cuota === true
 
+// --- pruebas en palabras -------------------------------------------------------
+// Nombres del revisor (herramientas/comprobar/index.mjs) dichos como la App (app/backend/web/cuadrilla.js:416-423).
+// Las de arriba son las que la persona entiende; las técnicas que salieron bien van plegadas.
+const PRUEBA_SIMPLE = {
+  'La página abre': 'Tu página abre', 'Productos y precios': 'Tus productos están con su precio', 'Servicios y precios': 'Tus servicios están con su precio',
+  'Botones de WhatsApp': 'El botón de WhatsApp lleva a tu número', 'QR del cartel': 'El código QR del cartel lleva a tu página',
+  'Cartel en PDF': 'El cartel se imprime en una hoja carta', 'Posts para redes': 'Tus publicaciones están listas y llevan tu enlace',
+}
+const PRUEBA_TECNICA = {
+  'Sin formularios': 'Tu página no pide datos en formularios', 'Sin recursos de terceros': 'Todo se carga desde tu propia página',
+  'Vista previa al compartir': 'Al compartir tu enlace se ve una imagen',
+}
+// El núcleo agrega una fila por producto (app/backend/comparar.py): «Precio: X» o «Producto: X». Van dentro de la de productos.
+const esPrecio = (f) => /^(Precio|Producto): /.test(f.prueba)
+const nombrePrueba = (f) => PRUEBA_SIMPLE[f.prueba] || PRUEBA_TECNICA[f.prueba] || f.prueba
+// { arriba: filas que se ven, tecnicas: las plegadas }. Cada fila trae su nombre en palabras y sus precios.
+// Un nombre que no conocemos no se pliega: queda arriba tal cual.
+function repartirPruebas(comp) {
+  const precios = comp.filter(esPrecio)
+  const arriba = []
+  const tecnicas = []
+  let puso = false
+  for (const f of comp.filter((x) => !esPrecio(x))) {
+    const productos = f.prueba === 'Productos y precios' || f.prueba === 'Servicios y precios'
+    const fila = { ...f, nombre: nombrePrueba(f), precios: productos ? precios : [] }
+    if (PRUEBA_TECNICA[f.prueba] && f.resultado === 'ok') tecnicas.push(fila)
+    else { arriba.push(fila); if (productos) puso = true }
+  }
+  if (precios.length && !puso) {
+    arriba.unshift({ prueba: 'Productos y precios', nombre: PRUEBA_SIMPLE['Productos y precios'], resultado: precios.every((f) => f.resultado === 'ok') ? 'ok' : 'fallo', evidencia: '', precios })
+  }
+  return { arriba, tecnicas }
+}
+// --- fin de las pruebas en palabras ---------------------------------------------
+
 function h(tag, props = {}, ...hijos) {
   const el = document.createElement(tag)
   for (const [k, v] of Object.entries(props)) {
@@ -536,15 +571,12 @@ function pintarComprobante(d) {
   $('c-encargo').textContent = d.texto
   $('c-fecha').textContent = `${dia(d.actualizado)}, ${hora(d.actualizado)}`
   $('c-resultado').textContent = `${ok} de ${pruebas.length} pruebas bien`
-  // Una fila por prueba, como el recibo de la App: círculo con palomita o equis, nombre, resultado y evidencia.
-  $('c-pruebas').replaceChildren(...pruebas.map((p) => {
-    const bien = p.resultado === 'ok'
-    return h('li', { 'data-resultado': bien ? 'ok' : 'fallo' },
-      h('span', { class: 'marca-prueba', 'aria-hidden': 'true' }, icono(bien ? 'check' : 'x')),
-      h('p', { class: 'prueba-nombre' }, p.prueba),
-      h('p', { class: 'prueba-resultado' }, bien ? 'Bien' : 'No funciona'),
-      h('p', { class: 'prueba-evidencia' }, conDirecciones(p.evidencia)))
-  }))
+  // Una fila por prueba, como el recibo de la App: círculo con palomita o equis, nombre en palabras, resultado y evidencia.
+  const { arriba, tecnicas } = repartirPruebas(pruebas)
+  $('c-pruebas').replaceChildren(...arriba.map(filaPrueba))
+  $('c-tecnicas').hidden = !tecnicas.length
+  $('c-tecnicas-titulo').textContent = `Pruebas técnicas (${tecnicas.length}) · todas bien`
+  $('c-tecnicas-lista').replaceChildren(...tecnicas.map(filaPrueba))
   const sello = $('c-sello')
   sello.hidden = malas > 0
   if (!malas) {
@@ -553,6 +585,29 @@ function pintarComprobante(d) {
     $('c-sello-texto').replaceChildren(`${ok} de ${pruebas.length}`, h('br'),
       `${String(f.getDate()).padStart(2, '0')} ${MESES3[f.getMonth()]} ${f.getFullYear()}`)
   }
+}
+
+function filaPrueba(f) {
+  const bien = f.resultado === 'ok'
+  return h('li', { 'data-resultado': bien ? 'ok' : 'fallo' },
+    h('span', { class: 'marca-prueba', 'aria-hidden': 'true' }, icono(bien ? 'check' : 'x')),
+    h('p', { class: 'prueba-nombre' }, f.nombre),
+    h('p', { class: 'prueba-resultado' }, bien ? 'Bien' : 'No funciona'),
+    f.evidencia ? h('p', { class: 'prueba-evidencia' }, conDirecciones(f.evidencia)) : null,
+    f.precios.length ? h('div', { class: 'precios' },
+      h('p', { class: 'terciario' }, 'El revisor volvió a leer cada precio en tu mensaje y tu foto:'),
+      h('ul', {}, f.precios.map(filaPrecio))) : null)
+}
+
+// Un producto dentro de «Tus productos están con su precio»: nombre y precio, o lo que no cuadró.
+function filaPrecio(f) {
+  const bien = f.resultado === 'ok'
+  const precio = (String(f.evidencia || '').match(/\$\s?\d[\d.,]*/) || [''])[0]
+  return h('li', { 'data-resultado': bien ? 'ok' : 'fallo' },
+    icono(bien ? 'check' : 'x'),
+    h('span', { class: 'precio-nombre' }, f.prueba.replace(/^(Precio|Producto): /, ''), bien ? null : h('span', { class: 'precio-mal' }, f.evidencia)),
+    bien && precio ? h('span', { class: 'precio-valor' }, precio) : null,
+    h('span', { class: 'sr' }, bien ? 'bien' : 'no funciona'))
 }
 
 function pintarEntrega(d) {

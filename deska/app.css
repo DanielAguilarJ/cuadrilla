@@ -204,6 +204,24 @@ button.fila-encargo:hover { border-color: var(--anil); }
 [data-resultado="ok"] .prueba-resultado { color: var(--ok); }
 [data-resultado="fallo"] .prueba-resultado { color: var(--fallo); }
 .prueba-evidencia { grid-column: 2 / -1; color: var(--deska-text-secondary); font-size: var(--t-chico); margin: 2px 0 0; }
+/* Los precios de cada producto, dentro de «Tus productos están con su precio» (como la App, estilos.css:479-487). */
+.pruebas .precios { grid-column: 2 / -1; margin-top: 8px; }
+.precios ul { list-style: none; padding: 0; margin: 6px 0 0; }
+.precios li { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-top: 1px dotted var(--deska-border); font-size: var(--t-chico); }
+.precios li svg.i { width: 16px; height: 16px; margin-top: 2px; flex: none; }
+.precios li[data-resultado="ok"] svg.i { color: var(--ok); }
+.precios li[data-resultado="fallo"] svg.i { color: var(--fallo); }
+.precio-nombre { flex: 1; min-width: 0; }
+.precio-mal { display: block; color: var(--fallo); }
+.precio-valor { font-weight: 650; font-variant-numeric: tabular-nums; }
+/* Las pruebas técnicas, plegadas (como la App, estilos.css:489-495). */
+.tecnicas { margin-top: 14px; border-top: 1px solid var(--deska-border); }
+.tecnicas summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding-top: 10px; cursor: pointer; font-weight: 650; list-style: none; }
+.tecnicas summary::-webkit-details-marker { display: none; }
+.tecnicas summary svg.i { width: 18px; height: 18px; transform: rotate(90deg); transition: transform .2s; }
+.tecnicas[open] summary svg.i { transform: rotate(-90deg); }
+.tecnicas > .terciario { margin: 4px 0 14px; }
+@media (prefers-reduced-motion: reduce) { .tecnicas summary svg.i { transition: none; } }
 .prueba-evidencia code { color: var(--deska-text); }
 .recibo-pie { display: flex; align-items: center; gap: 14px; }
 .recibo-pie p { color: var(--deska-text-secondary); font-size: var(--t-chico); }
