@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tamales Doña Chayo · Recién salidos de la vaporera</title>
 <meta name="description" content="Tamales hechos a mano cada mañana con masa de maíz nixtamalizado. Negocio de demostración: el número de WhatsApp es ficticio.">
-<meta name="theme-color" content="#B3261E">
+<meta name="theme-color" content="#F3E3BF">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="es_MX">
 <meta property="og:title" content="Tamales Doña Chayo">
@@ -16,154 +16,142 @@
 <meta property="og:image:alt" content="Tamales Doña Chayo">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="og.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%23B3261E%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2244%22%20font-family%3D%22Georgia%2Cserif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20text-anchor%3D%22middle%22%20fill%3D%22%23F6E7C1%22%3ET%3C%2Ftext%3E%3C%2Fsvg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%232F5D3A%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2245%22%20font-family%3D%22Georgia%2Cserif%22%20font-size%3D%2240%22%20font-weight%3D%22700%22%20text-anchor%3D%22middle%22%20fill%3D%22%23FFFFFF%22%3ET%3C%2Ftext%3E%3C%2Fsvg%3E">
 <style>
-:root{--masa:#F6E7C1;--papel:#FFF9EC;--chile:#B3261E;--hoja:#2F5D3A;--tinta:#2A1A12;--suave:#6B5444;--serif:"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;--sans:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif}
+:root{--fondo:#FBF4E6;--hoja:#F3E3BF;--tinta:#2B1B12;--suave:#5E4636;--precio:#A8321E;--accion:#2F5D3A;--accion-honda:#244A2E;--sobre-accion:#FFFFFF;--linea:#E2CFA6;--titulo:"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;--producto:"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;--letra:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif}
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
-body{font-family:var(--sans);color:var(--tinta);background:var(--papel);line-height:1.5;font-size:17px;padding-bottom:88px}
+body{font-family:var(--letra);color:var(--tinta);background:var(--fondo);line-height:1.5;font-size:17px;padding-bottom:96px}
 a{color:inherit}
-.envoltura{width:100%;max-width:1080px;margin:0 auto;padding:0 20px}
-.papel-picado{height:22px;background:radial-gradient(circle at 12px 0,transparent 11px,var(--chile) 12px) 0 0/24px 22px repeat-x;opacity:.92}
-header.portada{background:var(--masa);padding:36px 0 40px;position:relative}
-.marca{font-family:var(--sans);font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--hoja);font-weight:700;margin-bottom:14px}
-h1{font-family:var(--serif);font-size:clamp(40px,11vw,76px);line-height:1.02;font-weight:700;letter-spacing:-.01em;color:var(--tinta);text-wrap:balance}
-.eslogan{font-family:var(--serif);font-style:italic;font-size:clamp(20px,5.2vw,28px);color:var(--chile);margin-top:10px;line-height:1.25;text-wrap:balance}
-.descripcion{margin-top:18px;max-width:34em;color:var(--suave);font-size:17px}
-.acciones{margin-top:26px;display:flex;flex-wrap:wrap;gap:12px}
-.boton{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:12px 22px;border-radius:999px;font-weight:700;font-size:16px;text-decoration:none;transition:transform .15s ease,background-color .15s ease}
-.boton:active{transform:scale(.98)}
-.boton:focus-visible,.enlace-mapa:focus-visible{outline:3px solid var(--chile);outline-offset:3px}
-.boton-wa{background:var(--hoja);color:#fff}
-.boton-wa:hover{background:#244a2e}
-.boton-claro{background:transparent;color:var(--tinta);box-shadow:inset 0 0 0 2px var(--tinta)}
-section{padding:44px 0 8px}
-h2{font-family:var(--serif);font-size:clamp(30px,7.5vw,44px);line-height:1.1;margin-bottom:6px}
-.sub{color:var(--suave);margin-bottom:22px}
-.menu{list-style:none;display:grid;gap:16px;grid-template-columns:1fr}
-.producto{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px rgba(42,26,18,.08);display:flex;flex-direction:column}
-.foto{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--masa)}
-.producto-cuerpo{padding:18px 18px 20px;display:flex;flex-direction:column;gap:10px;flex:1}
-.producto-cabeza{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
-h3{font-family:var(--serif);font-size:23px;line-height:1.2}
-.precio{font-family:var(--serif);font-weight:700;font-size:24px;color:var(--chile);white-space:nowrap}
-.producto-desc{color:var(--suave);font-size:16px}
-.producto .boton{margin-top:auto;width:100%}
-.datos{display:grid;gap:14px;grid-template-columns:1fr}
-.dato{display:flex;gap:14px;align-items:flex-start;background:var(--masa);border-radius:18px;padding:18px}
-.dato svg{flex:none;margin-top:3px;color:var(--chile)}
-.dato-titulo{font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--hoja);margin-bottom:2px}
-.enlace-mapa{display:inline-block;margin-top:8px;font-weight:700;color:var(--chile);text-underline-offset:3px;min-height:24px}
-footer{padding:40px 0 24px;color:var(--suave);font-size:14px;text-align:center}
-.barra{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:rgba(255,249,236,.96);box-shadow:0 -1px 0 rgba(42,26,18,.1);z-index:5}
-.barra .boton{width:100%;max-width:520px;margin:0 auto;display:flex}
-@media (min-width:720px){
-  .menu{grid-template-columns:repeat(2,1fr)}
-  .datos{grid-template-columns:repeat(2,1fr)}
-  header.portada{padding:64px 0 72px}
-}
-.portada-rejilla{display:block}
-.destacados{display:none}
-@media (max-width:519px){.acciones .boton{width:100%}}
-@media (min-width:1024px){
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.envoltura{width:100%;max-width:1040px;margin:0 auto;padding:0 22px}
+.picado{height:34px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2272%22%20height%3D%2246%22%20viewBox%3D%220%200%2072%2046%22%3E%3Cpath%20d%3D%22M0%204H72%22%20stroke%3D%22%232B1B12%22%20stroke-width%3D%221.4%22%2F%3E%3Cpath%20fill%3D%22%23A8321E%22%20d%3D%22M4%204H32V33L28.5%2038L25%2033L21.5%2038L18%2033L14.5%2038L11%2033L7.5%2038L4%2033Z%22%2F%3E%3Cg%20fill%3D%22%23F3E3BF%22%3E%3Cpath%20d%3D%22M18%2012l5%207-5%207-5-7z%22%2F%3E%3Ccircle%20cx%3D%2211%22%20cy%3D%2226%22%20r%3D%222.2%22%2F%3E%3Ccircle%20cx%3D%2225%22%20cy%3D%2226%22%20r%3D%222.2%22%2F%3E%3Ccircle%20cx%3D%2218%22%20cy%3D%2231%22%20r%3D%221.6%22%2F%3E%3C%2Fg%3E%3Cpath%20fill%3D%22%232F5D3A%22%20d%3D%22M40%204H68V33L64.5%2038L61%2033L57.5%2038L54%2033L50.5%2038L47%2033L43.5%2038L40%2033Z%22%2F%3E%3Cg%20fill%3D%22%23F3E3BF%22%3E%3Cpath%20d%3D%22M54%2012l5%207-5%207-5-7z%22%2F%3E%3Ccircle%20cx%3D%2247%22%20cy%3D%2226%22%20r%3D%222.2%22%2F%3E%3Ccircle%20cx%3D%2261%22%20cy%3D%2226%22%20r%3D%222.2%22%2F%3E%3Ccircle%20cx%3D%2254%22%20cy%3D%2231%22%20r%3D%221.6%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 0 0/53px 34px repeat-x;background-color:var(--hoja)}
+header.portada{background:var(--hoja);padding:26px 0 34px;border-bottom:1px solid var(--linea)}
+.nombre{font-family:var(--titulo);font-weight:700;font-size:clamp(46px,13vw,92px);line-height:.98;letter-spacing:-.012em;text-wrap:balance;max-width:12em}
+.filete{display:block;width:88px;height:8px;margin-top:20px;border-top:2px solid var(--precio);border-bottom:2px solid var(--precio)}
+.eslogan{font-family:var(--titulo);font-style:italic;font-size:clamp(20px,5.6vw,28px);line-height:1.25;margin-top:14px;text-wrap:balance}
+.descripcion{margin-top:12px;max-width:34em;color:var(--suave)}
+.hechos{list-style:none;margin-top:20px;display:grid;gap:8px;color:var(--tinta);font-size:16px}
+.hechos li{display:flex;gap:10px;align-items:flex-start}
+.hechos svg{flex:none;margin-top:3px;color:var(--precio)}
+.enlace-mapa{font-weight:700;color:var(--precio);text-underline-offset:3px;white-space:nowrap}
+.boton{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:54px;padding:14px 26px;border-radius:12px;font-weight:700;font-size:17px;text-decoration:none;background:var(--accion);color:var(--sobre-accion)}
+.boton:hover{background:var(--accion-honda)}
+a:focus-visible{outline:3px solid var(--precio);outline-offset:3px;border-radius:6px}
+.portada .boton{display:none;margin-top:26px}
+section.lista{padding:30px 0 12px}
+h2{font-family:var(--titulo);font-weight:700;font-size:clamp(28px,7vw,40px);line-height:1.1}
+.indicacion{color:var(--suave);font-size:15px;margin-top:6px}
+.menu{list-style:none;margin-top:16px;border-top:2px solid var(--tinta)}
+.producto{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:15px 0 16px;border-bottom:1px solid var(--linea)}
+.producto.con-foto{grid-template-columns:64px minmax(0,1fr) auto}
+.foto{display:block;width:64px;height:64px;object-fit:cover;border-radius:10px;background:var(--hoja)}
+.producto h3{font-family:var(--producto);font-weight:700;font-size:20px;line-height:1.25;text-wrap:pretty}
+.cuanto{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-top:3px}
+.precio{font-size:20px;font-weight:750;line-height:1.25;color:var(--precio);font-variant-numeric:tabular-nums;white-space:nowrap}
+.duracion{display:inline-flex;align-items:center;gap:5px;color:var(--suave);font-size:15px;font-weight:600}
+.duracion svg{width:15px;height:15px;align-self:center}
+.producto-desc{color:var(--suave);font-size:15px;line-height:1.4;margin-top:4px}
+.pedir{display:inline-flex;align-items:center;gap:6px;min-height:44px;min-width:44px;padding:8px 14px;border:1.5px solid var(--accion);border-radius:10px;color:var(--accion);font-weight:700;font-size:15px;text-decoration:none;white-space:nowrap}
+.pedir svg{width:17px;height:17px}
+.pedir:hover{background:var(--accion);color:var(--sobre-accion)}
+footer{margin-top:28px;padding:26px 0 30px;border-top:1px solid var(--linea);color:var(--suave);font-size:15px}
+footer b{color:var(--tinta)}
+footer p+p{margin-top:4px}
+.barra{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--fondo);border-top:1px solid var(--linea);z-index:5}
+.barra .boton{display:flex;width:100%;max-width:520px;margin:0 auto}
+@media (min-width:900px){
   body{padding-bottom:0}
-  .portada-rejilla{display:grid;grid-template-columns:1.4fr 1fr;gap:56px;align-items:center}
-  .destacados{display:block;background:var(--papel);border-radius:22px;padding:22px 28px;box-shadow:0 0 0 1px rgba(42,26,18,.08)}
-  .destacados p{font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--hoja);margin-bottom:6px}
-  .destacados ul{list-style:none}
-  .destacados li{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:2px dashed rgba(42,26,18,.14);font-size:18px}
-  .destacados li:last-child{border:0}
-  .destacados b{font-family:var(--serif);color:var(--chile);font-size:20px}
-  .menu{grid-template-columns:repeat(3,1fr)}
   .barra{display:none}
+  header.portada{padding:40px 0 56px}
+  .portada-rejilla{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:56px;align-items:end}
+  .portada .boton{display:inline-flex}
+  .hechos{margin-top:0}
+  section.lista{padding-top:52px}
+  .menu{display:grid;grid-template-columns:1fr 1fr;column-gap:56px}
 }
-@media (prefers-reduced-motion:reduce){.boton{transition:none}}
+@media (prefers-reduced-motion:no-preference){.boton,.pedir{transition:background-color .15s ease,color .15s ease}}
+@media print{
+  body{background:#fff;padding:0;font-size:12pt}
+  .barra,.portada .boton,.pedir,.picado{display:none}
+  header.portada{background:none;border:0;padding:0 0 12pt}
+  .producto{break-inside:avoid}
+  .enlace-mapa{display:none}
+}
 </style>
 </head>
 <body>
-<div class="papel-picado" aria-hidden="true"></div>
+<div class="picado" aria-hidden="true"></div>
 <header class="portada">
   <div class="envoltura portada-rejilla">
-   <div>
-    <p class="marca">Pedidos por WhatsApp</p>
-    <h1>Tamales Doña Chayo</h1>
-    <p class="eslogan">Recién salidos de la vaporera</p>
-    <p class="descripcion">Tamales hechos a mano cada mañana con masa de maíz nixtamalizado. Negocio de demostración: el número de WhatsApp es ficticio.</p>
-    <div class="acciones">
-      <a class="boton boton-wa" href="https://wa.me/525500000000?text=Hola%2C%20Tamales%20Do%C3%B1a%20Chayo.%20Quiero%20hacer%20un%20pedido." target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.6c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A7.9 7.9 0 1 1 12 19.8Zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 5 5 0 0 0 1 2.6 11.3 11.3 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.3Z"/></svg><span>Pedir por WhatsApp</span></a>
-      <a class="boton boton-claro" href="#menu">Ver el menú</a>
+    <div>
+      <h1 class="nombre">Tamales Doña Chayo</h1>
+      <span class="filete" aria-hidden="true"></span>
+      <p class="eslogan">Recién salidos de la vaporera</p>
+      <p class="descripcion">Tamales hechos a mano cada mañana con masa de maíz nixtamalizado. Negocio de demostración: el número de WhatsApp es ficticio.</p>
     </div>
-   </div>
-   <aside class="destacados" aria-label="Lo más pedido"><p>Lo más pedido</p><ul><li><span>Tamal verde de pollo</span><b>$25</b></li><li><span>Tamal rojo de cerdo</span><b>$25</b></li><li><span>Tamal de rajas con queso</span><b>$25</b></li><li><span>Tamal de dulce</span><b>$22</b></li></ul></aside>
+    <div>
+      <ul class="hechos"><li><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.2V12l3.2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span><span class="sr">Horario: </span>Lunes a sábado, de 7:00 a 11:00&nbsp;a.&nbsp;m.</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 21s-6.5-6.6-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 14.4 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span><span class="sr">Dirección: </span>Calle de los Tamales 123, Col. Centro, Ciudad de México · <a class="enlace-mapa" href="https://www.google.com/maps/search/?api=1&amp;query=Calle%20de%20los%20Tamales%20123%2C%20Col.%20Centro%2C%20Ciudad%20de%20M%C3%A9xico" target="_blank" rel="noopener">Ver en el mapa</a></span></li></ul>
+      <a class="boton boton-wa" href="https://wa.me/525500000000?text=Hola%2C%20Tamales%20Do%C3%B1a%20Chayo.%20Quiero%20hacer%20un%20pedido." target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.6c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A7.9 7.9 0 1 1 12 19.8Zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 5 5 0 0 0 1 2.6 11.3 11.3 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.3Z"/></svg><span>Pedir por WhatsApp</span></a>
+    </div>
   </div>
 </header>
 <main>
-  <section id="menu">
+  <section class="lista" id="menu" aria-labelledby="titulo-lista">
     <div class="envoltura">
-      <h2>Menú</h2>
-      <p class="sub">Elige lo que se te antoje y mándanos tu pedido por WhatsApp.</p>
+      <h2 id="titulo-lista">Menú</h2>
+      <p class="indicacion">Toca «Pedir» y se abre WhatsApp con tu pedido ya escrito.</p>
       <ul class="menu">
       <li class="producto">
         
-        <div class="producto-cuerpo">
-          <div class="producto-cabeza">
-            <h3>Tamal verde de pollo</h3>
-            <p class="precio">$25</p>
-          </div>
+        <div class="producto-texto">
+          <h3>Tamal verde de pollo</h3>
+          <p class="cuanto"><span class="precio">$25</span></p>
           <p class="producto-desc">Salsa de tomate verde con pollo deshebrado.</p>
-          <a class="boton boton-wa" data-producto="Tamal verde de pollo" href="https://wa.me/525500000000?text=Hola%2C%20Tamales%20Do%C3%B1a%20Chayo.%20Quiero%20pedir%3A%20Tamal%20verde%20de%20pollo%20(%2425).%20%C2%BFCu%C3%A1ntos%20tienen%20disponibles%3F" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.6c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A7.9 7.9 0 1 1 12 19.8Zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 5 5 0 0 0 1 2.6 11.3 11.3 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.3Z"/></svg><span>Pedir por WhatsApp</span></a>
         </div>
+        <a class="boton-wa pedir" data-producto="Tamal verde de pollo" href="https://wa.me/525500000000?text=Hola%2C%20Tamales%20Do%C3%B1a%20Chayo.%20Quiero%20pedir%3A%20Tamal%20verde%20de%20pollo%20(%2425).%20%C2%BFCu%C3%A1ntos%20tienen%20disponibles%3F" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.6c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A7.9 7.9 0 1 1 12 19.8Zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 5 5 0 0 0 1 2.6 11.3 11.3 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.3Z"/></svg><span>Pedir<span class="sr"> Tamal verde de pollo por WhatsApp</span></span></a>
       </li>
       <li class="producto">
         
-        <div class="producto-cuerpo">
-          <div class="producto-cabeza">
-            <h3>Tamal rojo de cerdo</h3>
-            <p class="precio">$25</p>
-          </div>
+        <div class="producto-texto">
+          <h3>Tamal rojo de cerdo</h3>
+          <p class="cuanto"><span class="precio">$25</span></p>
           <p class="producto-desc">Chile guajillo y carne de cerdo.</p>
-          <a class="boton boton-wa" data-producto="Tamal rojo de cerdo" href="https://wa.me/525500000000?text=Hola%2C%20Tamales%20Do%C3%B1a%20Chayo.%20Quiero%20pedir%3A%20Tamal%20rojo%20de%20cerdo%20(%2425).%20%C2%BFCu%C3%A1ntos%20tienen%20disponibles%3F" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.6c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A7.9 7.9 0 1 1 12 19.8Zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 5 5 0 0 0 1 2.6 11.3 11.3 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.3Z"/></svg><span>Pedir por WhatsApp</span></a>
         </div>
+        <a class="boton-wa pedir" data-producto="Tamal rojo de cerdo" href="https://wa.me/525500000000?text=Hola%2C%20Tamales%20Do%C3%B1a%20Chayo.%20Quiero%20pedir%3A%20Tamal%20rojo%20de%20cerdo%20(%2425).%20%C2%BFCu%C3%A1ntos%20tienen%20disponibles%3F" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.6c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A7.9 7.9 0 1 1 12 19.8Zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 5 5 0 0 0 1 2.6 11.3 11.3 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.3Z"/></svg><span>Pedir<span class="sr"> Tamal rojo de cerdo por WhatsApp</span></span></a>
       </li>
       <li class="producto">
         
-        <div class="producto-cuerpo">
-          <div class="producto-cabeza">
-            <h3>Tamal de rajas con queso</h3>
-            <p class="precio">$25</p>
-          </div>
+        <div class="producto-texto">
+          <h3>Tamal de rajas con queso</h3>
+          <p class="cuanto"><span class="precio">$25</span></p>
           <p class="producto-desc">Chile poblano y queso fresco.</p>
-          <a class="boton boton-wa" data-producto="Tamal de rajas con queso" href="https://wa.me/525500000000?text=Hola%2C%20Tamales%20Do%C3%B1a%20Chayo.%20Quiero%20pedir%3A%20Tamal%20de%20rajas%20con%20queso%20(%2425).%20%C2%BFCu%C3%A1ntos%20tienen%20disponibles%3F" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.6c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A7.9 7.9 0 1 1 12 19.8Zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 5 5 0 0 0 1 2.6 11.3 11.3 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.3Z"/></svg><span>Pedir por WhatsApp</span></a>
         </div>
+        <a class="boton-wa pedir" data-producto="Tamal de rajas con queso" href="https://wa.me/525500000000?text=Hola%2C%20Tamales%20Do%C3%B1a%20Chayo.%20Quiero%20pedir%3A%20Tamal%20de%20rajas%20con%20queso%20(%2425).%20%C2%BFCu%C3%A1ntos%20tienen%20disponibles%3F" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.6c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A7.9 7.9 0 1 1 12 19.8Zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 5 5 0 0 0 1 2.6 11.3 11.3 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.3Z"/></svg><span>Pedir<span class="sr"> Tamal de rajas con queso por WhatsApp</span></span></a>
       </li>
       <li class="producto">
         
-        <div class="producto-cuerpo">
-          <div class="producto-cabeza">
-            <h3>Tamal de dulce</h3>
-            <p class="precio">$22</p>
-          </div>
+        <div class="producto-texto">
+          <h3>Tamal de dulce</h3>
+          <p class="cuanto"><span class="precio">$22</span></p>
           <p class="producto-desc">Rosado, con pasas.</p>
-          <a class="boton boton-wa" data-producto="Tamal de dulce" href="https://wa.me/525500000000?text=Hola%2C%20Tamales%20Do%C3%B1a%20Chayo.%20Quiero%20pedir%3A%20Tamal%20de%20dulce%20(%2422).%20%C2%BFCu%C3%A1ntos%20tienen%20disponibles%3F" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.6c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A7.9 7.9 0 1 1 12 19.8Zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 5 5 0 0 0 1 2.6 11.3 11.3 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.3Z"/></svg><span>Pedir por WhatsApp</span></a>
         </div>
+        <a class="boton-wa pedir" data-producto="Tamal de dulce" href="https://wa.me/525500000000?text=Hola%2C%20Tamales%20Do%C3%B1a%20Chayo.%20Quiero%20pedir%3A%20Tamal%20de%20dulce%20(%2422).%20%C2%BFCu%C3%A1ntos%20tienen%20disponibles%3F" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.6c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A7.9 7.9 0 1 1 12 19.8Zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 5 5 0 0 0 1 2.6 11.3 11.3 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.3Z"/></svg><span>Pedir<span class="sr"> Tamal de dulce por WhatsApp</span></span></a>
       </li>
       <li class="producto">
         
-        <div class="producto-cuerpo">
-          <div class="producto-cabeza">
-            <h3>Champurrado</h3>
-            <p class="precio">$30</p>
-          </div>
+        <div class="producto-texto">
+          <h3>Champurrado</h3>
+          <p class="cuanto"><span class="precio">$30</span></p>
           <p class="producto-desc">Vaso de medio litro, con chocolate de mesa.</p>
-          <a class="boton boton-wa" data-producto="Champurrado" href="https://wa.me/525500000000?text=Hola%2C%20Tamales%20Do%C3%B1a%20Chayo.%20Quiero%20pedir%3A%20Champurrado%20(%2430).%20%C2%BFCu%C3%A1ntos%20tienen%20disponibles%3F" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.6c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A7.9 7.9 0 1 1 12 19.8Zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 5 5 0 0 0 1 2.6 11.3 11.3 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.3Z"/></svg><span>Pedir por WhatsApp</span></a>
         </div>
+        <a class="boton-wa pedir" data-producto="Champurrado" href="https://wa.me/525500000000?text=Hola%2C%20Tamales%20Do%C3%B1a%20Chayo.%20Quiero%20pedir%3A%20Champurrado%20(%2430).%20%C2%BFCu%C3%A1ntos%20tienen%20disponibles%3F" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.6c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A7.9 7.9 0 1 1 12 19.8Zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 5 5 0 0 0 1 2.6 11.3 11.3 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.3Z"/></svg><span>Pedir<span class="sr"> Champurrado por WhatsApp</span></span></a>
       </li>
       </ul>
     </div>
   </section>
-  <section id="visitanos"><div class="envoltura"><h2>Visítanos</h2><p class="sub">También puedes pasar por tu pedido.</p><div class="datos"><div class="dato"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm.8-12.5h-1.6v5.3l4.4 2.7.8-1.3-3.6-2.2V7.5Z"/></svg><div><p class="dato-titulo">Horario</p><p>Lunes a sábado, de 7:00 a 11:00 a. m.</p></div></div><div class="dato"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg><div><p class="dato-titulo">Dónde estamos</p><p>Calle de los Tamales 123, Col. Centro, Ciudad de México</p><a class="enlace-mapa" href="https://www.google.com/maps/search/?api=1&amp;query=Calle%20de%20los%20Tamales%20123%2C%20Col.%20Centro%2C%20Ciudad%20de%20M%C3%A9xico" target="_blank" rel="noopener">Ver en el mapa</a></div></div></div></div></section>
 </main>
-<footer><div class="envoltura">Tamales Doña Chayo · Página hecha con Cuadrilla</div></footer>
+<footer><div class="envoltura"><p><b>Tamales Doña Chayo</b> · WhatsApp 55 0000 0000</p><p>Página hecha con Cuadrilla</p></div></footer>
 <div class="barra"><a class="boton boton-wa" href="https://wa.me/525500000000?text=Hola%2C%20Tamales%20Do%C3%B1a%20Chayo.%20Quiero%20hacer%20un%20pedido." target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.6c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A7.9 7.9 0 1 1 12 19.8Zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 5 5 0 0 0 1 2.6 11.3 11.3 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.3Z"/></svg><span>Pedir por WhatsApp</span></a></div>
 </body>
 </html>

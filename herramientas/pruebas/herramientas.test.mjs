@@ -13,7 +13,9 @@ import { RAIZ, nombreSitio, numeroWhatsapp, tamanoPng, validarNegocio, esRedLoca
 
 const DEMO = JSON.parse(readFileSync(join(RAIZ, 'pruebas', 'demo-tamales.json'), 'utf8'));
 const ESTETICA = JSON.parse(readFileSync(join(RAIZ, 'pruebas', 'demo-estetica.json'), 'utf8'));
-const REFERENCIA = join(RAIZ, 'pruebas', 'referencia', 'tamales'); // salida de Tamales hecha con el código de antes del campo tipo
+// Salida de Tamales con el diseño de r5 (fijada una vez, el 11 de diciembre). Tiene los mismos productos, precios y
+// wa.me que la de antes del campo tipo; a6 compara esos datos, no los bytes, para que el diseño pueda cambiar.
+const REFERENCIA = join(RAIZ, 'pruebas', 'referencia', 'tamales');
 const NUMERO = '525500000000'; // ficticio
 let tmp;
 let servidor;
