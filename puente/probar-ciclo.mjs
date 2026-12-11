@@ -77,6 +77,18 @@ afirmar(entrega.comprobante.every((c) => c.resultado === 'ok'), `comprobante: ${
 
 const detalle = await pedir(`/v1/encargos/${id}`, { token })
 afirmar(detalle.status === 200 && detalle.datos.id === id, 'GET /v1/encargos/{id} da el detalle')
+afirmar(detalle.datos.rechazado === false, 'un encargo listo llega con rechazado: false')
+
+// Rechazo del jefe y fallo del jefe: los dos dejan una sola tarea; solo el campo rechazado los distingue.
+async function terminaEnFallo(texto) {
+  const p = await pedir('/v1/encargos', { metodo: 'POST', token, cuerpo: { texto } })
+  const idP = await esperar(token, (d) => { const x = d.pedidos.find((y) => y.n === p.datos.pedido); return x && x.estado === 'hecho' && x.id }, `entra «${texto}»`)
+  return esperar(token, (d) => d.detalles[idP] && d.detalles[idP].estado === 'fallo' && d.detalles[idP], `«${texto}» termina en fallo`)
+}
+const rechazo = await terminaEnFallo('Quiero cobrar con tarjeta en mi página')
+afirmar(rechazo.rechazado === true && rechazo.tareas.length === 1, 'el rechazo del jefe llega con rechazado: true')
+const sinPlan = await terminaEnFallo('Quiero vender tamales sin plan')
+afirmar(sinPlan.rechazado === false && sinPlan.tareas.length === 1, 'el fallo del jefe llega con rechazado: false')
 
 const salir = await pedir('/v1/salir', { metodo: 'POST', token })
 const despues = await pedir('/v1/estado', { token })

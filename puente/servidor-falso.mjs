@@ -8,8 +8,10 @@
 //   node puente/servidor-falso.mjs            # http://127.0.0.1:8790
 //   FALSO_PUERTO=8790 FALSO_PASO_MS=2500 node puente/servidor-falso.mjs
 //
-// Un texto con «falla» termina en fallo; uno con «tarjeta» o «cobrar», en rechazo;
-// uno con «sin subir» entrega el cartel y las publicaciones solo en la Mac.
+// Un texto con «falla» termina en fallo; uno con «tarjeta» o «cobrar», en rechazo
+// (rechazado: true); uno con «sin plan», en fallo del jefe sin rechazo (rechazado:
+// false, como motor.py cuando el jefe no arma plan); uno con «sin subir» entrega
+// el cartel y las publicaciones solo en la Mac.
 
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
@@ -49,6 +51,7 @@ function nuevoEncargo({ texto, whatsapp }) {
     paso: 0,
     falla: /falla/i.test(texto),
     rechazo: /tarjeta|cobrar/i.test(texto),
+    sinPlan: /sin plan/i.test(texto),
     sinSubir: /sin subir/i.test(texto),
   }
   poner(e, 'jefe', 'pendiente', 'Esperando su turno')
@@ -64,6 +67,11 @@ const PASOS = [
     if (e.rechazo) {
       e.estado = 'fallo'
       poner(e, 'jefe', 'fallo', 'Nos pediste cobrar con tarjeta desde tu página. La cuadrilla no maneja cobros ni dinero.')
+      return 'fin'
+    }
+    if (e.sinPlan) {
+      e.estado = 'fallo'
+      poner(e, 'jefe', 'fallo', 'El jefe no logró armar un plan con tu encargo.')
       return 'fin'
     }
     for (const id of ['pagina', 'cartel', 'posts', 'revisor']) poner(e, id)
@@ -145,8 +153,8 @@ function programar(e) {
 }
 
 function publico(e) {
-  const { whatsapp, paso, falla, rechazo, ...resto } = e
-  return resto
+  const { whatsapp, paso, falla, rechazo, sinPlan, sinSubir, ...resto } = e
+  return { ...resto, rechazado: rechazo && e.estado === 'fallo' }
 }
 
 function enviar(res, status, body) {

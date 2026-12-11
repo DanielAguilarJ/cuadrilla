@@ -40,7 +40,9 @@ const $ = (id) => document.getElementById(id)
 const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
 const nombreRol = (t) => ROLES[t.rol] || capital(t.rol || '')
 const esHttps = (url) => typeof url === 'string' && url.startsWith('https://')
-const esRechazo = (d) => d.estado === 'fallo' && (d.tareas || []).length === 1 && d.tareas[0].rol === 'jefe'
+// Rechazo del jefe: el núcleo manda rechazado (docs/contrato-api.md, 10-dic 17:05). Un fallo del jefe
+// también deja una sola tarea, así que la heurística vieja solo corre con un núcleo que no manda el campo.
+const esRechazo = (d) => (d.rechazado !== undefined ? d.rechazado === true : d.estado === 'fallo' && (d.tareas || []).length === 1 && d.tareas[0].rol === 'jefe')
 
 function h(tag, props = {}, ...hijos) {
   const el = document.createElement(tag)
