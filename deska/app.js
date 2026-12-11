@@ -43,6 +43,11 @@ const esHttps = (url) => typeof url === 'string' && url.startsWith('https://')
 // Rechazo del jefe: el núcleo manda rechazado (docs/contrato-api.md, 10-dic 17:05). Un fallo del jefe
 // también deja una sola tarea, así que la heurística vieja solo corre con un núcleo que no manda el campo.
 const esRechazo = (d) => (d.rechazado !== undefined ? d.rechazado === true : d.estado === 'fallo' && (d.tareas || []).length === 1 && d.tareas[0].rol === 'jefe')
+// M-1 (revision/r5-codigo.md): el núcleo encadena preguntas sin pasar por pregunta: null (dos dudas del revisor,
+// o «Otro precio» y luego el precio libre), así que «Respuesta enviada» vale solo para la pregunta que se contestó.
+// La identidad lleva la hora del encargo: el núcleo la cambia al poner otra pregunta, aunque sea igual a la anterior.
+const firmaPregunta = (d) => (d && d.pregunta ? JSON.stringify([d.pregunta.de || '', d.pregunta.texto || '', d.pregunta.opciones || [], d.actualizado || '']) : '')
+const sigueEnviada = (firma, d) => firma !== undefined && firma !== '' && firma === firmaPregunta(d)
 
 function h(tag, props = {}, ...hijos) {
   const el = document.createElement(tag)
@@ -118,7 +123,7 @@ let datos = (await deska.storage.get('cache')) || null // último /v1/estado, pa
 let vista = token ? { nombre: 'inicio' } : { nombre: 'emparejar' }
 let reloj = null
 let fallos = 0
-const respondidas = new Set() // ids con respuesta en camino
+const respondidas = new Map() // id -> firmaPregunta de la pregunta con respuesta en camino
 const escribiendo = new Set() // ids donde la persona eligió «Escribir otra respuesta»
 let ultimaCache = null
 let ultimoTitulo = null
@@ -189,7 +194,7 @@ async function sondear() {
     await avisar(datos, nuevo)
     datos = nuevo
     fallos = 0
-    for (const id of respondidas) if (!(datos.detalles[id] && datos.detalles[id].pregunta)) respondidas.delete(id)
+    for (const [id, f] of respondidas) if (!sigueEnviada(f, datos.detalles[id])) respondidas.delete(id)
     // Guardamos solo si cambió algo además de la hora de la última visita del puente.
     const firma = JSON.stringify([datos.encargos, datos.detalles, datos.pedidos])
     if (firma !== ultimaCache) {
@@ -384,7 +389,7 @@ const refrescar = {
       $('d-texto').textContent = 'Este encargo ya no está en la lista.'
       return
     }
-    const firma = JSON.stringify([d, respondidas.has(d.id), escribiendo.has(d.id)])
+    const firma = JSON.stringify([d, sigueEnviada(respondidas.get(d.id), d), escribiendo.has(d.id)])
     if ($('vista').dataset.firma === firma) return
     $('vista').dataset.firma = firma
     anunciar(d)
@@ -427,7 +432,7 @@ function pintarPregunta(d) {
   const caja = $('d-pregunta')
   caja.hidden = !d.pregunta
   if (!d.pregunta) return
-  const enviada = respondidas.has(d.id)
+  const enviada = sigueEnviada(respondidas.get(d.id), d)
   // pregunta.de (nucleo, 10-dic 17:40): el revisor pregunta cuando su lectura de los precios no coincide con la del jefe.
   $('p-quien').textContent = d.pregunta.de === 'revisor' ? 'El revisor te pregunta:' : 'El jefe de cuadrilla te pregunta:'
   // La primera oración que termina en «?» va en grande; el resto, debajo.
@@ -562,7 +567,7 @@ async function responder(texto, boton) {
   mostrarError('e-respuesta', '')
   try {
     await relevo(`/v1/encargos/${encodeURIComponent(id)}/respuesta`, { metodo: 'POST', cuerpo: { respuesta: texto } })
-    respondidas.add(id)
+    respondidas.set(id, firmaPregunta(datos && datos.detalles[id]))
     escribiendo.delete(id)
     dibujar()
     sondear()
