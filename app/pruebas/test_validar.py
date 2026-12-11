@@ -21,6 +21,18 @@ class PruebasValidar(unittest.TestCase):
         self.assertTrue(validar.whatsapp_dado_por_la_persona("525500000000", ["mi número es 55-0000-0000"]))
         self.assertFalse(validar.whatsapp_dado_por_la_persona("525512349999", ["quiero vender tamales", ""]))
 
+    def test_whatsapp_compara_el_numero_completo(self):
+        # M3: mismos 10 dígitos con otro prefijo no es el número que dio la persona.
+        si = validar.whatsapp_dado_por_la_persona
+        self.assertFalse(si("15500000000", ["5500000000"]))
+        self.assertFalse(si("445500000000", ["mi número es 55 0000 0000"]))
+        self.assertFalse(si("525500000000", ["mi número es 1 55 0000 0000"]))
+        self.assertTrue(si("5215500000000", ["5500000000"]))  # 52 1: el prefijo viejo de celular en México
+        self.assertTrue(si("15500000000", ["mi número es +1 550 000 0000"]))
+        self.assertTrue(si("+52 55 0000 0000", ["+52 1 55 0000 0000"]))
+        self.assertTrue(si("525500000000", ["55 0000 0000 y quiero 12 tamales"]))
+        self.assertTrue(si("525500000000", ["tel: (55) 0000-0000."]))
+
     def test_productos_sin_precio_se_preguntan(self):
         p, motivo = validar.productos(json.dumps([{"nombre": "Tamal verde", "precio": ""}]))
         self.assertIsNone(p)

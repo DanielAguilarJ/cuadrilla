@@ -34,19 +34,25 @@ def normalizar_whatsapp(texto: str) -> str | None:
     return d
 
 
+# Un número escrito: dígitos con espacios, guiones, puntos o paréntesis entre ellos, y un + opcional.
+_NUMERO_ESCRITO = re.compile(r"\+?\(?\d[\d\s\-().]*\d")
+
+
 def whatsapp_dado_por_la_persona(numero: str, fuentes: list[str]) -> bool:
     """El número debe venir de la persona: aparece en su texto, su campo o una respuesta.
 
-    Compara los últimos 10 dígitos para aceptar «55 0000 0000» y «+52 55 0000 0000».
+    M3: compara el número completo ya normalizado (país incluido) con cada número que la persona
+    escribió, no solo los últimos 10 dígitos. Así «55 0000 0000» y «+52 55 0000 0000» son el
+    mismo, y «+1 55 0000 0000» es otro.
+    shortcut: un número pegado a otra cifra («55 0000 0000 12») no se reconoce y el jefe lo pregunta.
     """
     n = normalizar_whatsapp(numero)
     if n is None:
         return False
-    cola = n[-10:]
     for f in fuentes:
-        d = solo_digitos(f)
-        if cola and cola in d:
-            return True
+        for escrito in _NUMERO_ESCRITO.findall(f or ""):
+            if normalizar_whatsapp(escrito) == n:
+                return True
     return False
 
 
