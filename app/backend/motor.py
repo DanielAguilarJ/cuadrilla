@@ -409,8 +409,12 @@ class Motor:
         for i, post in enumerate(a.get("posts") or [], 1):
             archivos.append(archivo(f"Publicación {i}", post["png"], "png"))
         nombre = (e["negocio"] or {}).get("nombre", "Tu negocio")
-        partes = [f"«{nombre}» ya tiene su página en internet. Tus clientes ven lo que vendes con su precio "
-                  "y te piden por WhatsApp."]
+        if self._servicio(e):  # una estética: servicios y citas (entregas/deska-r4.md, «Para el núcleo»)
+            partes = [f"«{nombre}» ya tiene su página en internet. Tus clientes ven tus servicios con su precio "
+                      "y te piden cita por WhatsApp."]
+        else:
+            partes = [f"«{nombre}» ya tiene su página en internet. Tus clientes ven lo que vendes con su precio "
+                      "y te piden por WhatsApp."]
         extra = []
         if "cartel" in e["piezas"]:
             extra.append("tu cartel para imprimir")
@@ -544,7 +548,10 @@ class Motor:
                 "poniendo el número de la foto: «En tu foto vemos el {número}. ¿A ese número de WhatsApp te mandan "
                 "los pedidos? Escríbelo aquí, o escribe el que uses.» Si no, usa este texto exacto: «¿A qué número "
                 "de WhatsApp te mandan los pedidos? Lo necesitamos para que el botón de tu página te mande los "
-                "pedidos a ti.»"
+                "pedidos a ti.» Si es un servicio con cita (tipo servicio), usa en su lugar «En tu foto vemos el "
+                "{número}. ¿A ese número de WhatsApp te piden cita? Escríbelo aquí, o escribe el que uses.» o "
+                "«¿A qué número de WhatsApp te piden cita tus clientes? Lo necesitamos para que el botón de tu "
+                "página te mande las citas a ti.»"
             )
         if e["foto"]:
             partes.append(self._linea_foto(e))

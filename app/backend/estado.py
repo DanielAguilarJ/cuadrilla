@@ -177,6 +177,8 @@ def vista_publica(e: dict[str, Any]) -> dict[str, Any]:
         "pregunta": e["pregunta"],
         "entrega": e["entrega"],
         "rechazado": bool(e.get("rechazado")),
+        # «comida» o «servicio» desde que el jefe guarda el plan (un plan viejo sin tipo es comida); antes, null.
+        "tipo": ((e.get("negocio") or {}).get("tipo") or "comida") if e.get("negocio") else None,
         "creado": e["creado"],
         "actualizado": e["actualizado"],
     }

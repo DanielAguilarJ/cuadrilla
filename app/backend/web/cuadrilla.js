@@ -311,7 +311,7 @@
       h += `<section class="tarjeta pieza pieza-pagina" aria-labelledby="p-pagina-${i}">
         <div class="pieza-vista" aria-hidden="true"><div class="cel cel-real"><iframe src="${esc(l.url)}" title="" tabindex="-1" loading="lazy" sandbox=""></iframe></div></div>
         <div class="pila"><div><h2 id="p-pagina-${i}">${esc(l.titulo)}</h2><span class="direccion">${esc(direccion(l.url))}</span></div>
-          <p class="suave">Mándala a tus clientes. Desde ahí ven lo que vendes y te piden por WhatsApp.</p>
+          <p class="suave">${e.tipo === 'servicio' ? 'Mándala a tus clientes. Desde ahí ven tus servicios y te piden cita por WhatsApp.' : 'Mándala a tus clientes. Desde ahí ven lo que vendes y te piden por WhatsApp.'}</p>
           <div class="botones">
             <a class="boton boton-principal" href="${esc(l.url)}" target="_blank" rel="noopener" style="flex-basis:100%"><svg class="i"><use href="#i-abrir"/></svg>Abrir mi página</a>
             <button type="button" class="boton boton-secundario" data-compartir="${esc(l.url)}" data-titulo="${esc(l.titulo)}"><svg class="i"><use href="#i-compartir"/></svg>Compartir</button>
