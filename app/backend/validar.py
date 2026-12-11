@@ -127,6 +127,12 @@ def leer_precio(valor: Any) -> tuple[Decimal | None, str]:
 _TELEFONO = re.compile(r"(?<!\d)(?:\+\d{1,3}[ -]?(?:1[ -]?)?)?\(?\d{2,3}\)?[ -]?\d{3,4}[ -]?\d{4}(?!\d)")
 
 
+def normalizar_nombre(nombre: str) -> str:
+    """El nombre de un producto para compararlo: sin acentos, en minúsculas y solo letras y cifras."""
+    t = _sin_acentos(str(nombre or "").lower())
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", t).split())
+
+
 def precios_escritos(escrito: str) -> set[Decimal]:
     """Los precios que aparecen escritos en un texto de la persona, cada número con el lector de M-2.
 
@@ -190,6 +196,9 @@ def productos(texto_json: str) -> tuple[list[dict[str, Any]] | None, str]:
         nombre = str(p.get("nombre") or "").strip()
         if not nombre:
             return None, f"el producto {i} no tiene nombre"
+        # Núcleo r6, parte 4: un producto no va dos veces en la página.
+        if any(normalizar_nombre(nombre) == normalizar_nombre(x["nombre"]) for x in limpios):
+            return None, f"«{nombre}» está dos veces en la lista de productos: deja uno solo"
         d, resultado = leer_precio(p.get("precio"))
         if resultado == "ambiguo":
             return None, (

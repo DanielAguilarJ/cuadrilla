@@ -10,11 +10,10 @@ from __future__ import annotations
 
 import difflib
 import json
-import re
 from decimal import Decimal
 from typing import Any
 
-from .validar import _sin_acentos, leer_precio, precios_escritos
+from .validar import leer_precio, normalizar_nombre, precios_escritos
 
 # Parecido mínimo entre dos nombres para tomarlos como el mismo producto
 # («Champurrado, vaso de medio litro» y «Champurrado (vaso de medio litro)»).
@@ -24,9 +23,7 @@ _PALABRAS_VACIAS = frozenset({"de", "del", "la", "el", "los", "las", "con", "y",
 MAX_PRODUCTOS = 60
 
 
-def normalizar(nombre: str) -> str:
-    t = _sin_acentos(str(nombre or "").lower())
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", t).split())
+normalizar = normalizar_nombre  # el mismo con que validar.productos rechaza un producto repetido
 
 
 def precio(valor: Any) -> Decimal | None:
@@ -91,19 +88,46 @@ def _emparejar(a: list[dict], b: list[dict]) -> dict[int, int]:
         if i not in pares and j in libres_b:
             pares[i] = j
             libres_b.discard(j)
-    # Un nombre dentro del otro: el menú dice «Tamales: … de dulce» y una lectura pone «De dulce» y la
-    # otra «Tamal de dulce» (encargo real 20261211-738761e3, 00:42). Solo si es el único candidato de
-    # los dos lados, para no juntar «De dulce» con «Atole de dulce» habiendo también «Tamal de dulce».
+    _pasada_dentro(pares, na, nb, libres_b)
+    return pares
+
+
+def _pasada_dentro(pares: dict[int, int], na: list[str], nb: list[str], libres_b: set[int]) -> None:
+    """Un nombre dentro del otro (c0061a6): el menú dice «Tamales: … de dulce» y una lectura pone
+    «De dulce» y la otra «Tamal de dulce» (encargo real 20261211-738761e3, 00:42). Solo si es el único
+    candidato de los dos lados, para no juntar «De dulce» con «Atole de dulce» habiendo también
+    «Tamal de dulce». Cambia *pares* y *libres_b*."""
     def dentro(x: str, y: str) -> bool:
         corto, largo = sorted((x, y), key=len)
         return bool(set(corto.split()) - _PALABRAS_VACIAS) and f" {corto} " in f" {largo} "
-    libres_a = [i for i in range(len(a)) if i not in pares]
+    libres_a = [i for i in range(len(na)) if i not in pares]
     for i in libres_a:
         js = [j for j in libres_b if dentro(na[i], nb[j])]
         if len(js) == 1 and [k for k in libres_a if k not in pares and dentro(na[k], nb[js[0]])] == [i]:
             pares[i] = js[0]
             libres_b.discard(js[0])
-    return pares
+
+
+def _mismos(plan: list[dict], leidos: list[dict], pares: dict[int, int], confirmados: dict[str, Any]) -> dict[int, int]:
+    """Núcleo r6, parte 4: plan -> lectura que pueden ser el mismo producto con otro nombre.
+
+    De los que quedaron sin pareja y sin confirmar, uno del plan y uno de la lectura con el mismo
+    precio, cuando ninguno de los dos tiene otro candidato a ese precio. Se pregunta una sola vez si son
+    el mismo, en vez de «¿Vendes A?» y «¿Vendes B?», que terminaban con el producto dos veces.
+    """
+    usados = set(pares.values())
+    sueltos_a = [i for i, p in enumerate(plan) if i not in pares and normalizar(p["nombre"]) not in confirmados]
+    sueltos_b = [j for j, q in enumerate(leidos) if j not in usados and normalizar(q["nombre"]) not in confirmados]
+    precio_a = {i: precio(plan[i].get("precio")) for i in sueltos_a}
+    precio_b = {j: precio(leidos[j].get("precio")) for j in sueltos_b}
+    mismos = {}
+    for i in sueltos_a:
+        if precio_a[i] is None:
+            continue
+        js = [j for j in sueltos_b if precio_b[j] == precio_a[i]]
+        if len(js) == 1 and [k for k in sueltos_a if precio_a[k] == precio_a[i]] == [i]:
+            mismos[i] = js[0]
+    return mismos
 
 
 def cotejar(leidos: list[dict], plan: list[dict], confirmados: dict[str, Any] | None = None,
@@ -114,11 +138,13 @@ def cotejar(leidos: list[dict], plan: list[dict], confirmados: dict[str, Any] | 
     {"precio": n} o {"no_vende": true}. Lo confirmado gana sobre las dos lecturas.
 
     Devuelve {"filas": pruebas del comprobante, "bien", "confirmados", "total",
-    "dudas": [{"clave", "nombre", "tipo": "precio|sobra|falta", "leido", "plan"}]}.
+    "dudas": [{"clave", "nombre", "tipo": "precio|sobra|falta|mismo", "leido", "plan"}]}; una duda
+    "mismo" trae además "otro_clave" y "otro_nombre", el nombre que leyó el revisor.
     """
     confirmados = confirmados or {}
     pares = _emparejar(plan, leidos)
-    usados = set(pares.values())
+    mismos = _mismos(plan, leidos, pares, confirmados)
+    usados = set(pares.values()) | set(mismos.values())
     filas, dudas, bien, conf = [], [], 0, 0
     for i, p in enumerate(plan):
         clave = normalizar(p["nombre"])
@@ -129,6 +155,14 @@ def cotejar(leidos: list[dict], plan: list[dict], confirmados: dict[str, Any] | 
             conf += 1
             filas.append({"prueba": prueba, "resultado": "ok",
                           "evidencia": f"Tú confirmaste {pesos(pp)}."})
+            continue
+        if i in mismos:
+            q = leidos[mismos[i]]
+            dudas.append({"clave": clave, "nombre": p["nombre"], "tipo": "mismo", "leido": _n(pp), "plan": _n(pp),
+                          "otro_clave": normalizar(q["nombre"]), "otro_nombre": q["nombre"]})
+            filas.append({"prueba": prueba, "resultado": "fallo",
+                          "evidencia": f"El revisor leyó {q['nombre']} a {pesos(pp)} en {fuente}, y tu página iba a "
+                                       f"decir {p['nombre']} a {pesos(pp)}: falta saber si son el mismo."})
             continue
         if i not in pares:
             dudas.append({"clave": clave, "nombre": p["nombre"], "tipo": "sobra", "leido": None, "plan": _n(pp)})
@@ -146,9 +180,11 @@ def cotejar(leidos: list[dict], plan: list[dict], confirmados: dict[str, Any] | 
             leyo = f"leyó {pesos(lp)}" if lp is not None else "no pudo leer el precio"
             filas.append({"prueba": prueba, "resultado": "fallo",
                           "evidencia": f"El revisor {leyo} en {fuente}, y el plan dice {pesos(pp)}."})
+    en_pagina = {normalizar(p["nombre"]) for p in plan}
     for j, q in enumerate(leidos):
         clave = normalizar(q["nombre"])
-        if j in usados or clave in confirmados:
+        # Un nombre que ya está en la página (el revisor lo leyó dos veces) no es un producto que falte.
+        if j in usados or clave in confirmados or clave in en_pagina:
             continue
         lp = precio(q.get("precio"))
         dudas.append({"clave": clave, "nombre": q["nombre"], "tipo": "falta", "leido": _n(lp), "plan": None})
@@ -185,6 +221,10 @@ def pregunta(d: dict[str, Any], fuente: str = "tu menú", escrito: str = "", hay
     con eso cada opción dice de dónde sale («$28, lo escribiste tú», «$30, dice tu foto»).
     """
     n = d["nombre"]
+    if d["tipo"] == "mismo":
+        # Núcleo r6, parte 4: una sola pregunta para dos nombres del mismo precio.
+        texto = f"¿{d['otro_nombre']} y {n}, de {pesos(precio(d['plan']))}, son el mismo?"
+        return {"texto": texto, "opciones": ["Sí, es el mismo", "No, son dos distintos"]}
     if d["tipo"] == "precio":
         escritos = precios_escritos(escrito)
         plan, leido = precio(d["plan"]), precio(d["leido"])
@@ -214,6 +254,16 @@ def pregunta_menu(n: int, fuente: str = "tu menú") -> dict[str, Any]:
     return {"texto": (f"¿Nos escribes tu menú con sus precios? El revisor volvió a leer {fuente} y no le "
                       f"coinciden {n} productos. También puedes pedir otra vez con una foto más clara."),
             "opciones": []}
+
+
+def respuesta_mismo(texto: str) -> str:
+    """A «¿A y B son el mismo?»: «mismo», «distintos» o "" si no se entiende."""
+    t = normalizar(texto)
+    if t.startswith("no") or "distint" in t or "diferent" in t:
+        return "distintos"
+    if t.startswith("si") or "mismo" in t:
+        return "mismo"
+    return ""
 
 
 def respuesta(texto: str) -> dict[str, Any]:

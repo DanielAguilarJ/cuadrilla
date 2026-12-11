@@ -328,6 +328,8 @@ class Motor:
         e["conversacion"].append({
             "pregunta": p["texto"], "respuesta": None, "cuando": ahora(), "origen": "revisor",
             "tipo": duda.get("tipo"), "clave": duda.get("clave"), "nombre": duda.get("nombre"),
+            # «¿A y B son el mismo?» (núcleo r6, parte 4) necesita también el otro nombre y el precio.
+            **{k: duda[k] for k in ("otro_clave", "otro_nombre", "plan") if k in duda},
         })
         e["estado"] = "necesita_tu_ayuda"
 
@@ -1025,6 +1027,21 @@ class Motor:
 
     def _respuesta_al_revisor(self, e: dict[str, Any], c: dict[str, Any], respuesta: str) -> bool:
         """Guarda lo que la persona confirmó. True cuando ya no quedan dudas y hay que rehacer."""
+        if c.get("tipo") == "mismo":
+            r = comparar.respuesta_mismo(respuesta)
+            if not r:
+                # No se entendió: la misma pregunta otra vez.
+                self._preguntar_revisor(e, comparar.pregunta(c, self._fuente(e)), c)
+                return False
+            confirmados = e.setdefault("confirmados", {})
+            # Los dos van con el precio en que coincidieron. «Es el mismo»: el de la página queda y el
+            # otro nombre solo se marca, sin precio, para que no entre como producto nuevo.
+            # «Dos distintos»: el otro entra a la página con ese precio.
+            confirmados[c["clave"]] = {"nombre": c["nombre"], "tipo": "mismo", "precio": c["plan"]}
+            confirmados[c["otro_clave"]] = ({"nombre": c["otro_nombre"], "tipo": "mismo", "mismo_que": c["clave"]}
+                                            if r == "mismo" else
+                                            {"nombre": c["otro_nombre"], "tipo": "distinto", "precio": c["plan"]})
+            return self._sin_mas_dudas(e)
         r = comparar.respuesta(respuesta)
         if r.get("otro") or not r:
             # «Otro precio» o algo sin precio: se le pide solo el precio, del mismo producto.
@@ -1032,6 +1049,10 @@ class Motor:
                                     {"tipo": "precio_libre", "clave": c["clave"], "nombre": c["nombre"]})
             return False
         e.setdefault("confirmados", {})[c["clave"]] = {"nombre": c["nombre"], "tipo": c.get("tipo"), **r}
+        return self._sin_mas_dudas(e)
+
+    def _sin_mas_dudas(self, e: dict[str, Any]) -> bool:
+        """Tras una respuesta: la duda siguiente, o rehacer con lo confirmado. True si hay que encolar."""
         pendientes = e.get("dudas") or []
         if pendientes:
             e["dudas"] = pendientes[1:]
