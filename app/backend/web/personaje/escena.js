@@ -450,10 +450,10 @@ export function crear(caja, opciones) {
     const caja = sombra(new Mesh(new BoxGeometry(0.66, 0.36, 0.44), pintura('#FFFFFF', { map: (() => { const [c, x] = lienzo(64, 64); x.fillStyle = '#2E5E3A'; x.fillRect(0, 0, 64, 64); x.fillStyle = CREMA; x.fillRect(0, 40, 64, 6); x.fillStyle = '#E39A12'; for (let i = 0; i < 4; i++) { x.beginPath(); x.arc(8 + i * 16, 22, 4, 0, Math.PI * 2); x.fill(); } return textura(c); })() })), true);
     caja.position.y = 0.18; g.add(caja);
     const rodillo = sombra(new Mesh(new CylinderGeometry(0.05, 0.05, 0.6, 14), madera)); rodillo.rotation.z = Math.PI / 2; rodillo.position.set(0, 0.36, 0.2); g.add(rodillo);
-    const palanca = new Group(); palanca.position.set(0.34, 0.3, -0.12);
+    const palanca = new Group(); palanca.position.set(-0.35, 0.3, -0.04); // del lado de quien la usa
     const vara = sombra(new Mesh(new CylinderGeometry(0.016, 0.016, 0.3, 6), madera)); vara.position.y = 0.15;
     const bola = sombra(new Mesh(new SphereGeometry(0.045, 10, 8), pintura('#B0302A'))); bola.position.y = 0.3;
-    palanca.add(vara, bola); palanca.rotation.z = -0.5; g.add(palanca);
+    palanca.add(vara, bola); palanca.rotation.z = 0.5; g.add(palanca);
     const cartel = sombra(new Mesh(new BoxGeometry(0.52, 0.68, 0.012), [madera, madera, madera, madera, pintura('#FFFFFF', { map: texCartel(), shininess: 8 }), pintura(CREMA)]));
     const hoja = new Group(); hoja.add(cartel); hoja.rotation.x = -0.08; g.add(hoja);
     ponerMarcas('cartel', cartel, -0.16, 0.24, 0.012);
@@ -885,7 +885,7 @@ export function crear(caja, opciones) {
     ct.hoja.visible = ct.vSalido > 0.02;
     const golpe = ct.palanca.userData.golpe || 0;
     ct.vPalanca = seguir(ct.vPalanca, golpe, dt, 0.05, k0);
-    ct.palanca.rotation.z = -0.5 + 0.7 * ct.vPalanca;
+    ct.palanca.rotation.z = 0.5 - 0.8 * ct.vPalanca;
     // posts
     const po = piezas.posts, nTab = po.n || 3;
     po.tablas.forEach((tb, i) => {
