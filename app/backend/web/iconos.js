@@ -27,7 +27,9 @@
     pausa: '<path d="M9 6v12M15 6v12"/>',
     ojo: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     candado: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-    mas: '<path d="M12 5v14M5 12h14"/>'
+    mas: '<path d="M12 5v14M5 12h14"/>',
+    microfono: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21M8.5 21h7"/>',
+    detener: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>'
   };
   let html = '<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">';
   for (const [id, d] of Object.entries(s)) html += `<symbol id="i-${id}" viewBox="0 0 24 24">${d}</symbol>`;

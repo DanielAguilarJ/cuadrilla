@@ -169,6 +169,23 @@ svg.i-chico { width: 18px; height: 18px; }
 .con-foto .foto-lista { display: flex; }
 .con-foto .foto-boton { display: none; }
 
+/* Dictado: botón con palabra, estado en una línea que se anuncia, y la nota de quién convierte la voz. */
+.dictado { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 0 20px 16px; }
+.dictado-respuesta { padding: 12px 0 0; }
+.boton-dictar { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px 0 14px; border-radius: 999px;
+  border: 1.5px solid var(--linea-fuerte); background: var(--hoja); color: var(--tinta); font: 650 var(--t-cuerpo)/1 var(--letra); cursor: pointer; }
+.boton-dictar:hover { border-color: var(--tinta); }
+.boton-dictar[aria-pressed="true"] { background: var(--anil); border-color: var(--anil); color: var(--sobre-anil); }
+.dictado-estado { flex: 1 1 220px; color: var(--tinta-suave); }
+.dictado-estado:empty { display: none; }
+.dictado[data-estado="escuchando"] .dictado-estado { color: var(--tinta); }
+.dictado[data-estado="escuchando"] .dictado-estado::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px;
+  border-radius: 50%; background: var(--anil); vertical-align: 1px; animation: latido 1.2s infinite ease-in-out; }
+@keyframes latido { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+.dictado[data-aviso="error"] .dictado-estado { color: var(--fallo); }
+.dictado[data-aviso="listo"] .dictado-estado { color: var(--tinta); font-weight: 600; }
+.dictado-nota { flex-basis: 100%; color: var(--tinta-suave); }
+
 .ejemplos h2 { margin-bottom: 10px; }
 .ejemplo { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 12px 14px 12px 12px;
   border: 1px solid var(--linea); border-radius: var(--radio-chico); background: var(--hoja); cursor: pointer; text-align: left;

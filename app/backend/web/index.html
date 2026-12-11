@@ -27,6 +27,11 @@
       <div class="tarjeta encargo-hoja">
         <label class="antetitulo" for="texto">Tu encargo</label>
         <textarea class="caja-encargo" id="texto" name="texto" rows="5" maxlength="4000" placeholder="Por ejemplo: quiero vender mis tamales en línea"></textarea>
+        <div class="dictado" data-dictado="texto" hidden>
+          <button type="button" class="boton-dictar" data-dictar aria-describedby="dictadoNotaTexto"><svg class="i"><use href="#i-microfono"/></svg><span>Dictar</span></button>
+          <p class="dictado-estado chico" role="status"></p>
+          <p class="dictado-nota chico" id="dictadoNotaTexto">Tu navegador convierte tu voz en texto.</p>
+        </div>
         <div class="encargo-pie">
           <label class="foto-boton" id="fotoBoton">
             <span class="icono-caja"><svg class="i"><use href="#i-camara"/></svg></span>

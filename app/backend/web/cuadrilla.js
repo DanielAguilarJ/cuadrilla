@@ -67,8 +67,100 @@
     if (g && g.foto) img.src = g.foto;
   }
 
+  // ---- Dictado --------------------------------------------------------------------
+  // La API de voz del navegador (SpeechRecognition) en es-MX. El texto entra donde está el cursor mientras la persona
+  // habla y queda editable. Electron (Deska) trae la API pero falla con «network», así que ahí no hay botón; y si el
+  // primer intento falla con network, not-allowed o service-not-allowed, el botón se quita por esta sesión del navegador.
+  const SIN_DICTADO = 'cuadrilla:sin-dictado';
+  const FALLA_DE_ENTRADA = ['network', 'not-allowed', 'service-not-allowed', 'language-not-supported'];
+  const DICTADO_ERROR = {
+    'not-allowed': 'Tu navegador no dejó usar el micrófono. Puedes escribirlo con el teclado.',
+    'service-not-allowed': 'Este navegador no tiene el dictado activado. Puedes escribirlo con el teclado.',
+    'language-not-supported': 'Este navegador no dicta en español. Puedes escribirlo con el teclado.',
+    network: 'El dictado necesita internet y no respondió. Revisa tu conexión o escríbelo con el teclado.',
+    'no-speech': 'No te oímos. Acércate al micrófono y toca «Dictar» otra vez.',
+    'audio-capture': 'No encontramos un micrófono. Conecta uno o escríbelo con el teclado.',
+  };
+  const Reconocedor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const hayDictado = () => {
+    if (!Reconocedor || /\bElectron\//.test(navigator.userAgent)) return false;
+    try { return sessionStorage.getItem(SIN_DICTADO) !== '1'; } catch (_) { return true; }
+  };
+  let dictadoFunciono = false, dictadoActivo = null;
+  function quitarDictado() {
+    try { sessionStorage.setItem(SIN_DICTADO, '1'); } catch (_) { /* sin almacenamiento: se quita solo en esta pantalla */ }
+    document.querySelectorAll('[data-dictar]').forEach((b) => { b.hidden = true; });
+    document.querySelectorAll('.dictado-nota').forEach((n) => { n.hidden = true; });
+  }
+  function terminarDictado() { if (dictadoActivo) dictadoActivo.stop(); }
+  // *caja*: el <div class="dictado"> con su botón, su estado y su nota; *campo*: el textarea o input donde se escribe.
+  function montarDictado(caja, campo) {
+    if (!caja || !campo || !hayDictado()) return;
+    caja.hidden = false;
+    const boton = caja.querySelector('[data-dictar]'), estado = caja.querySelector('.dictado-estado');
+    const etiqueta = boton.querySelector('span'), icono = boton.querySelector('use');
+    const decir = (t, tipo) => { estado.textContent = t; caja.dataset.aviso = tipo || ''; };
+    function poner(escuchando) {
+      caja.dataset.estado = escuchando ? 'escuchando' : '';
+      etiqueta.textContent = escuchando ? 'Terminar' : 'Dictar';
+      icono.setAttribute('href', escuchando ? '#i-detener' : '#i-microfono');
+      boton.setAttribute('aria-pressed', escuchando ? 'true' : 'false');
+    }
+    poner(false);
+    boton.addEventListener('click', () => {
+      if (caja.dataset.estado === 'escuchando') { terminarDictado(); campo.focus(); return; }
+      terminarDictado();
+      // Lo que ya está escrito se conserva: lo dictado entra entre lo de antes y lo de después del cursor.
+      const ini = campo.selectionStart ?? campo.value.length, fin = campo.selectionEnd ?? ini;
+      const antes = campo.value.slice(0, ini), despues = campo.value.slice(fin);
+      const sepAntes = antes && !/\s$/.test(antes) ? ' ' : '', sepDespues = despues && !/^\s/.test(despues) ? ' ' : '';
+      let oido = '', error = '', propio = false;
+      const r = new Reconocedor();
+      r.lang = 'es-MX'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+      r.onresult = (ev) => {
+        let t = '';
+        for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;
+        oido = t.replace(/\s+/g, ' ').trim();
+        if (!oido) return;
+        dictadoFunciono = true;
+        const nuevo = antes + sepAntes + oido;
+        propio = true;
+        campo.value = (nuevo + sepDespues + despues).slice(0, campo.maxLength > 0 ? campo.maxLength : undefined);
+        campo.setSelectionRange(nuevo.length, nuevo.length);
+        campo.dispatchEvent(new Event('input', { bubbles: true }));
+        propio = false;
+      };
+      r.onerror = (ev) => {
+        error = ev.error || 'desconocido';
+        if (error === 'aborted') return;
+        if (FALLA_DE_ENTRADA.includes(error) && !dictadoFunciono) {
+          quitarDictado();
+          decir(DICTADO_ERROR[error], 'error');
+          return;
+        }
+        decir(DICTADO_ERROR[error] || 'El dictado se detuvo. Toca «Dictar» otra vez o escríbelo con el teclado.', 'error');
+      };
+      r.onend = () => {
+        if (dictadoActivo === r) dictadoActivo = null;
+        campo.removeEventListener('input', alEscribir);
+        poner(false);
+        if (error && error !== 'aborted') return;
+        if (oido) decir('Revisa lo que escribimos y corrígelo si hace falta.', 'listo');
+        else decir(DICTADO_ERROR['no-speech'], 'error');
+      };
+      // Si la persona escribe mientras dicta, manda ella: se deja de escuchar y se queda lo que hay.
+      const alEscribir = () => { if (!propio) terminarDictado(); };
+      campo.addEventListener('input', alEscribir);
+      dictadoActivo = r;
+      poner(true);
+      decir('Te escucho. Habla con calma; el texto va apareciendo en la caja.', 'escuchando');
+      try { r.start(); } catch (_) { error = 'start'; quitarDictado(); decir('Este navegador no pudo empezar a dictar. Puedes escribirlo con el teclado.', 'error'); r.onend(); }
+    });
+  }
+
   // ---- (a) Pedir -------------------------------------------------------------------
   const form = $('#form'), texto = $('#texto'), inputFoto = $('#foto'), aviso = $('#aviso');
+  montarDictado($('[data-dictado="texto"]'), texto);
   let fotoDatos = null;
   const AVISO_NOTA = aviso.textContent;
   const conFoto = (si) => form.classList.toggle('con-foto', si);
@@ -111,6 +203,7 @@
   }
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    terminarDictado();
     if (!texto.value.trim() && !fotoDatos) {
       aviso.textContent = 'Escribe tu encargo o manda una foto para empezar.'; aviso.style.color = 'var(--fallo)'; texto.focus(); return;
     }
@@ -221,11 +314,19 @@
       h += `<div class="mas-respuesta" id="masRespuesta" ${opciones.length ? 'hidden' : ''}>
           <label class="oculto" for="libre">Tu respuesta</label>
           <input class="campo-texto" id="libre" type="text" maxlength="1000" placeholder="Escribe aquí tu respuesta">
+          <div class="dictado dictado-respuesta" data-dictado="libre" hidden>
+            <button type="button" class="boton-dictar" data-dictar aria-describedby="dictadoNotaLibre"><svg class="i"><use href="#i-microfono"/></svg><span>Dictar</span></button>
+            <p class="dictado-estado chico" role="status"></p>
+            <p class="dictado-nota chico" id="dictadoNotaLibre">Tu navegador convierte tu voz en texto.</p>
+          </div>
           <button class="boton boton-principal boton-ancho" type="submit" style="margin-top:12px">Mandar mi respuesta</button></div>`;
     }
     const f = $('#formPregunta');
+    terminarDictado();
     f.innerHTML = h;
+    montarDictado(f.querySelector('[data-dictado="libre"]'), f.querySelector('#libre'));
     const responder = async (r) => {
+      terminarDictado();
       try { await api(`/api/encargos/${e.id}/respuesta`, { respuesta: r }); preguntaPintada = null; refrescar(); }
       catch (err) { alert(err.message); }
     };
@@ -416,6 +517,6 @@
     else pantallaTrabajo(e, rastro);
     if (!['listo', 'fallo'].includes(e.estado)) reloj = setTimeout(refrescar, 2000);
   }
-  window.addEventListener('hashchange', () => { preguntaPintada = null; window.scrollTo(0, 0); refrescar(); });
+  window.addEventListener('hashchange', () => { terminarDictado(); preguntaPintada = null; window.scrollTo(0, 0); refrescar(); });
   refrescar();
 })();
