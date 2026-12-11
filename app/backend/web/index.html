@@ -304,5 +304,8 @@
   </li>
 </template>
 <script src="/web/cuadrilla.js"></script>
+<!-- El personaje 3D (web/personaje/, del chat del personaje): corre después de cuadrilla.js, pone window.CuadrillaPersonaje
+     y lanza «cuadrilla-personaje-listo». Si no llega (404, error o sin WebGL), la App sigue igual con la lista de pasos. -->
+<script type="module" src="/web/personaje/personaje.js"></script>
 </body>
 </html>

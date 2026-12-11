@@ -603,10 +603,14 @@ async function correr(web, solo = null) {
     for (const [nombre, prueba] of Object.entries(PRUEBAS)) {
       if (solo && nombre !== solo) continue;
       const contextos = [];
-      const abrir = async (hash, { almacen = null, permisos = [], init = null, initArg = undefined, quieto = false, oscuro = false, personajeYa = false } = {}) => {
+      const abrir = async (hash, { almacen = null, permisos = [], init = null, initArg = undefined, quieto = false, oscuro = false, personajeYa = false,
+        personajeReal = false } = {}) => {
         const ctx = await navegador.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'es-MX',
           timezoneId: 'America/Mexico_City', permissions: permisos, reducedMotion: quieto ? 'reduce' : 'no-preference', colorScheme: oscuro ? 'dark' : 'light' });
         contextos.push(ctx);
+        // Falla 7 (ensayo-personaje.md): el módulo real (/web/personaje/) reemplazaría al falso, así que se bloquea salvo en
+        // las pruebas que lo piden con personajeReal.
+        if (!personajeReal) await ctx.route('**/web/personaje/**', (r) => r.fulfill({ status: 404, body: '' }));
         if (almacen) await ctx.addInitScript((a) => { if (window === window.top) for (const [k, v] of Object.entries(a)) localStorage.setItem(k, v); }, almacen);
         if (init) await ctx.addInitScript(init, initArg);
         if (personajeYa) await ctx.addInitScript(() => { if (window === window.top) window.__pjLlega(); });

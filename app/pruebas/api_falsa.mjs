@@ -159,6 +159,12 @@ export async function servirFalsa({ web = join(RAIZ, 'app', 'backend', 'web'), i
     if (url.pathname === '/') return archivo(join(web, 'index.html'));
     const w = url.pathname.match(/^\/web\/(estilos\.css|iconos\.js|cuadrilla\.js)$/);
     if (w) return archivo(join(web, w[1]));
+    // El personaje, como api.py (/web/personaje/<ruta>, SUFIJOS_PERSONAJE): solo .js, .css y .webp, sin «..». Sin la carpeta, 404.
+    const pj = url.pathname.match(/^\/web\/personaje\/((?:[\w.-]+\/)*[\w-][\w.-]*\.(?:js|css|webp))$/);
+    if (pj && !pj[1].split('/').includes('..') && existsSync(join(web, 'personaje', pj[1]))) {
+      if (extname(pj[1]) === '.webp') { res.writeHead(200, { 'Content-Type': 'image/webp' }); return res.end(readFileSync(join(web, 'personaje', pj[1]))); }
+      return archivo(join(web, 'personaje', pj[1]));
+    }
     if (url.pathname === '/api/encargos') return json(Object.values(E).map(([e]) => ({ id: e.id, texto: e.texto, estado: e.estado, creado: e.creado })));
     const e = url.pathname.match(/^\/api\/encargos\/([\w-]+)(\/rastro)?$/);
     if (e) return E[e[1]] ? json(E[e[1]][e[2] ? 1 : 0]) : json({ error: 'no existe' }, 404);
