@@ -122,7 +122,7 @@ function paraElPanel(d) {
   return {
     ...soloCampos(d, ['id', 'texto', 'estado', 'rechazado', 'creado', 'actualizado']),
     tareas: (d.tareas || []).map((t) => soloCampos(t, ['id', 'rol', 'titulo', 'estado', 'detalle', 'actualizado'])),
-    pregunta: d.pregunta ? { texto: d.pregunta.texto, opciones: d.pregunta.opciones || [] } : null,
+    pregunta: d.pregunta ? { texto: d.pregunta.texto, opciones: d.pregunta.opciones || [], ...(d.pregunta.de ? { de: d.pregunta.de } : {}) } : null,
     entrega: e ? {
       resumen: e.resumen,
       enlaces: (e.enlaces || []).map((x) => soloCampos(x, ['titulo', 'url'])),
