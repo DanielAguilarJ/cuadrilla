@@ -19,6 +19,8 @@ from .validar import _NUMERO_PRECIO, _decimal_de, _sin_acentos, leer_precio
 # Parecido mínimo entre dos nombres para tomarlos como el mismo producto
 # («Champurrado, vaso de medio litro» y «Champurrado (vaso de medio litro)»).
 PARECIDO_MINIMO = 0.75
+# Palabras que solas no nombran un producto («de», «con»…): un nombre dentro de otro necesita algo más.
+_PALABRAS_VACIAS = frozenset({"de", "del", "la", "el", "los", "las", "con", "y", "en", "a", "al"})
 MAX_PRODUCTOS = 60
 
 
@@ -89,6 +91,18 @@ def _emparejar(a: list[dict], b: list[dict]) -> dict[int, int]:
         if i not in pares and j in libres_b:
             pares[i] = j
             libres_b.discard(j)
+    # Un nombre dentro del otro: el menú dice «Tamales: … de dulce» y una lectura pone «De dulce» y la
+    # otra «Tamal de dulce» (encargo real 20261211-738761e3, 00:42). Solo si es el único candidato de
+    # los dos lados, para no juntar «De dulce» con «Atole de dulce» habiendo también «Tamal de dulce».
+    def dentro(x: str, y: str) -> bool:
+        corto, largo = sorted((x, y), key=len)
+        return bool(set(corto.split()) - _PALABRAS_VACIAS) and f" {corto} " in f" {largo} "
+    libres_a = [i for i in range(len(a)) if i not in pares]
+    for i in libres_a:
+        js = [j for j in libres_b if dentro(na[i], nb[j])]
+        if len(js) == 1 and [k for k in libres_a if k not in pares and dentro(na[k], nb[js[0]])] == [i]:
+            pares[i] = js[0]
+            libres_b.discard(js[0])
     return pares
 
 

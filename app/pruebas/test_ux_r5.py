@@ -99,6 +99,33 @@ class PruebasTextoDeLosPosts(unittest.TestCase):
         self.assertEqual([a["titulo"] for a in posts], ["Publicación 1", "Publicación 2"])
 
 
+class PruebasNombreDentroDeOtro(unittest.TestCase):
+    """Encargo real 20261211-738761e3 (00:42): el revisor leyó «De dulce» y el jefe «Tamal de dulce».
+    Sin emparejarlos, el revisor preguntó por los dos y la página publicó «De dulce» repetido."""
+
+    LEIDOS = [{"nombre": "Verde de pollo", "precio": 25}, {"nombre": "Rojo de puerco", "precio": 25},
+              {"nombre": "Rajas con queso", "precio": 25}, {"nombre": "De dulce", "precio": 22},
+              {"nombre": "Guajolota", "precio": 35}, {"nombre": "Champurrado", "precio": 25}]
+    PLAN = [{"nombre": "Tamal verde de pollo", "precio": 25}, {"nombre": "Tamal rojo de puerco", "precio": 25},
+            {"nombre": "Tamal de rajas con queso", "precio": 25}, {"nombre": "Tamal de dulce", "precio": 22},
+            {"nombre": "Guajolota", "precio": 35}, {"nombre": "Champurrado", "precio": 25}]
+
+    def test_la_lectura_del_encargo_real_coincide_entera(self):
+        cot = comparar.cotejar(self.LEIDOS, self.PLAN)
+        self.assertEqual(cot["dudas"], [])
+        self.assertEqual(cot["bien"], 6)
+
+    def test_si_cabe_en_dos_no_se_adivina(self):
+        plan = [{"nombre": "Tamal de dulce", "precio": 22}, {"nombre": "Atole de dulce", "precio": 20}]
+        cot = comparar.cotejar([{"nombre": "De dulce", "precio": 22}], plan)
+        self.assertEqual(cot["bien"], 0)
+        self.assertTrue(cot["dudas"])
+
+    def test_una_palabra_vacia_no_basta(self):
+        cot = comparar.cotejar([{"nombre": "De", "precio": 22}], [{"nombre": "Tamal de dulce", "precio": 22}])
+        self.assertEqual(cot["bien"], 0)
+
+
 class PruebasOrigenDelPrecio(unittest.TestCase):
     def duda(self, leido=30, plan=28):
         return {"clave": "champurrado", "nombre": "Champurrado", "tipo": "precio", "leido": leido, "plan": plan}
