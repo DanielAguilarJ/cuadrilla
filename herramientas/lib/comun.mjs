@@ -283,13 +283,14 @@ export function selloCss(clase, p, { tam, forma, fondo, tinta, unidad = 'px' }) 
 }
 // El adorno del borde de abajo de un bloque de color (el encabezado de la página y la cabecera del post 2): toldo (el
 // festón de una lona de puesto, solo en comida), arco, ola o recto. Es un SVG propio del color del campo, sin nada de
-// otro sitio. Va en ::after, así que no mueve nada ni se lee.
+// otro sitio. Va en ::after, así que no mueve nada ni se lee. La ola se pasa 2 unidades de cada orilla de su cuadro
+// para que, al repetirse, no quede una raya clara entre un cuadro y el siguiente.
 export function adornoCss(selector, p, adorno, alto = 18) {
   const f = p.campo;
   const forma = {
     toldo: [`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="18" viewBox="0 0 40 18"><path fill="${f}" d="M0 0H40A20 18 0 0 1 0 0Z"/></svg>`, `0 0/${Math.round(alto * 40 / 18)}px ${alto}px repeat-x`],
     arco: [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 10" preserveAspectRatio="none"><path fill="${f}" d="M0 0H100Q50 20 0 0Z"/></svg>`, '0 0/100% 100% no-repeat'],
-    ola: [`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="14" viewBox="0 0 80 14"><path fill="${f}" d="M0 0H80V5Q70 12 60 5T40 5T20 5T0 5Z"/></svg>`, `0 0/${Math.round(alto * 80 / 14)}px ${alto}px repeat-x`],
+    ola: [`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="14" viewBox="0 0 80 14"><path fill="${f}" d="M-2 0H82V5H80Q70 12 60 5T40 5T20 5T0 5H-2Z"/></svg>`, `0 0/${Math.round(alto * 80 / 14)}px ${alto}px repeat-x`],
   }[adorno];
   if (!forma) return '';
   return `${selector}{position:relative}
