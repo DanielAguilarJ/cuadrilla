@@ -30,7 +30,14 @@ async function correr(base, salida) {
   const encuadre = { muestras: 0, conFalla: 0, cortadas: {}, tapadas: {}, ejemplos: [] };
   async function vigilar(pg, s, tramo, t) {
     encuadre.muestras++;
-    const claves = [...s.cortadas.map((k) => 'cortada:' + k), ...s.tapadas.map((x) => `cara:${x.quien}<-${x.cosa}`)];
+    // r6: una cabeza cortada mientras la cámara va de un encuadre a otro se cuenta aparte y no es falla;
+    // con la cámara asentada sí. Lo que tapa una cara cuenta siempre.
+    if (s.mueve) {
+      encuadre.enMovimiento = encuadre.enMovimiento || { muestras: 0, cortadas: {} };
+      encuadre.enMovimiento.muestras++;
+      s.cortadas.forEach((k) => { encuadre.enMovimiento.cortadas[k] = (encuadre.enMovimiento.cortadas[k] || 0) + 1; });
+    }
+    const claves = [...(s.mueve ? [] : s.cortadas.map((k) => 'cortada:' + k)), ...s.tapadas.map((x) => `cara:${x.quien}<-${x.cosa}`)];
     if (!claves.length) return;
     encuadre.conFalla++;
     for (const c of claves) {
@@ -111,6 +118,13 @@ async function correr(base, salida) {
     await ctx.close();
   }
   r.encuadre = encuadre;
+  { // control a 1280 px (sin veredicto): el reparto y el sellado en escritorio
+    const ctx = await nav.newContext({ viewport: { width: 1280, height: 760 } }); const pg = await ctx.newPage();
+    await pg.goto(base + "demo.html?caso=preguntas&hasta=3"); await pg.waitForFunction(() => /reparte/.test(document.querySelector(".cp-linea").textContent), null, { timeout: 15000 }).catch(() => {});
+    await pg.waitForTimeout(900); await pg.screenshot({ path: path.join(salida, "control-1280-reparto.png") });
+    await pg.goto(base + "demo.html?caso=preguntas&hasta=18"); await pg.waitForTimeout(1200); await pg.screenshot({ path: path.join(salida, "control-1280-sellado.png") });
+    await ctx.close();
+  }
   Object.entries(encuadre.cortadas).forEach(([c, n]) => fallas.push(`encuadre: ${c} en ${n} muestras`));
   Object.entries(encuadre.tapadas).forEach(([c, n]) => fallas.push(`encuadre: ${c} en ${n} muestras`));
   return { r, fallas };
@@ -122,7 +136,7 @@ try {
     const { r, fallas } = await correr(base, salida);
     fs.writeFileSync(path.join(salida, 'informe.json'), JSON.stringify(r, null, 1));
     console.log(`== ${base}`);
-    console.log(JSON.stringify({ reparto: r.reparto && { orden: r.reparto.orden, cerca: r.reparto.cerca }, donBeto: r.donBeto && r.donBeto.peor, encuadre: { muestras: r.encuadre.muestras, conFalla: r.encuadre.conFalla, cortadas: r.encuadre.cortadas, tapadas: r.encuadre.tapadas } }));
+    console.log(JSON.stringify({ reparto: r.reparto && { orden: r.reparto.orden, cerca: r.reparto.cerca }, donBeto: r.donBeto && r.donBeto.peor, encuadre: { muestras: r.encuadre.muestras, conFalla: r.encuadre.conFalla, cortadas: r.encuadre.cortadas, tapadas: r.encuadre.tapadas, enMovimiento: r.encuadre.enMovimiento } }));
     if (fallas.length) { todoBien = false; console.log('FALLA: ' + fallas.join(' | ')); } else console.log('OK: celular con veredicto en verde');
   }
 } finally { await nav.close(); }
