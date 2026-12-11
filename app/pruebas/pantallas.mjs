@@ -137,6 +137,16 @@ const PRUEBAS = {
     const p = await abrir('#/pedir?texto=Hola');
     return !(await p.locator('#pistaRechazo').isVisible()) && (await p.locator('#texto').inputValue()) === 'Hola';
   },
+  'B12: la foto chica de «Tu encargo» abre la foto completa': async ({ abrir }) => {
+    const foto = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#fbf6ea"/></svg>').toString('base64');
+    const p = await abrir('#/e/pregunta-precio', { init: (f) => { if (window === window.top) sessionStorage.setItem('cuadrilla:pregunta-precio', JSON.stringify({ texto: 'x', foto: f })); }, initArg: foto });
+    const ver = p.locator('#s-pregunta .foto-ver');
+    const visible = await ver.isVisible();
+    await ver.click();
+    await espera(200);
+    const d = p.locator('#fotoGrande');
+    return visible && (await d.evaluate((x) => x.open)) && (await d.locator('img').getAttribute('src')) === foto;
+  },
   'B6: la ficha dice cómo corregir algo': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando');
     return (await texto(p, '.ficha-corregir')) === '¿Algo está mal? Espera a que termine y toca «Hacer otro encargo» para decirnos qué cambiar.';
@@ -152,7 +162,7 @@ const PRUEBAS = {
   },
   'B11: con algo que no funciona, el comprobante dice qué hacer': async ({ abrir }) => {
     const p = await abrir('#/e/listo-con-falla');
-    return (await texto(p, '#c-que-hacer')) === 'Tu página sí sirve. Si quieres que lo arreglemos, haz otro encargo y dinos qué cambiar.';
+    return (await p.locator('#c-que-hacer').isVisible()) && (await texto(p, '#c-que-hacer')) === 'Tu página sí sirve. Si quieres que lo arreglemos, haz otro encargo y dinos qué cambiar.';
   },
   'la entrega habla del negocio y su primer producto': async ({ abrir }) => {
     const p = await abrir('#/e/listo/entrega');
@@ -488,10 +498,11 @@ const INVERSIONES = [
   ['B1: en el celular, el aviso de mandar vacío queda a la vista', 'cuadrilla.js', "if (r.top < 0 || r.bottom > innerHeight) caja.scrollIntoView({ block: 'center' });", ''],
   ['B1: sin conexión, el aviso queda a la vista en el celular', 'cuadrilla.js', "if (r.top < 0 || r.bottom > innerHeight) caja.scrollIntoView({ block: 'center' });", ''],
   ['la portada dice qué se entrega y cómo dictar', 'index.html', 'Te hacemos tu página con pedidos o citas por WhatsApp, un cartel con QR y 3 publicaciones. ', ''],
-  ['cada frase una sola vez: «lo que únicamente tú sabes» solo en la pregunta, sin «lo hace, lo revisa y te lo entrega»', 'index.html', 'Tarda unos minutos. Si nos falta algo, como tu número de WhatsApp, te lo preguntamos.',
-    'Tarda unos minutos. Solo te vamos a preguntar lo que únicamente tú sabes, como tu número de WhatsApp.'],
+  ['cada frase una sola vez: «lo que únicamente tú sabes» solo en la pregunta, sin «lo hace, lo revisa y te lo entrega»', 'cuadrilla.js', "const AVISO = 'Tarda unos minutos. Si nos falta algo, como tu número de WhatsApp, te lo preguntamos.';",
+    "const AVISO = 'Tarda unos minutos. Solo te vamos a preguntar lo que únicamente tú sabes, como tu número de WhatsApp.';"],
   ['B4: en el rechazo la salida buena es la principal y «Cambiar mi encargo» dice qué quitar', 'cuadrilla.js', "$('#pistaRechazo').hidden = params.get('de') !== 'rechazo';", ''],
   ['B4: sin venir de un rechazo no sale la pista', 'cuadrilla.js', "$('#pistaRechazo').hidden = params.get('de') !== 'rechazo';", "$('#pistaRechazo').hidden = false;"],
+  ['B12: la foto chica de «Tu encargo» abre la foto completa', 'cuadrilla.js', "if (d.showModal) d.showModal(); else d.setAttribute('open', '');", ''],
   ['B6: la ficha dice cómo corregir algo', 'index.html', '¿Algo está mal? Espera a que termine y toca «Hacer otro encargo» para decirnos qué cambiar.', ''],
   ['B8: cuenta pasos, no partes', 'cuadrilla.js', 'pasos listos`', 'partes listas`'],
   ['B9 y B10: el comprobante explica el total y dice lo que hizo el revisor', 'cuadrilla.js', "(nPrecios ? `: ${nPrecios}", "(false ? `: ${nPrecios}"],
@@ -550,12 +561,12 @@ async function correr(web, solo = null) {
     for (const [nombre, prueba] of Object.entries(PRUEBAS)) {
       if (solo && nombre !== solo) continue;
       const contextos = [];
-      const abrir = async (hash, { almacen = null, permisos = [], init = null, quieto = false, oscuro = false, personajeYa = false } = {}) => {
+      const abrir = async (hash, { almacen = null, permisos = [], init = null, initArg = undefined, quieto = false, oscuro = false, personajeYa = false } = {}) => {
         const ctx = await navegador.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'es-MX',
           timezoneId: 'America/Mexico_City', permissions: permisos, reducedMotion: quieto ? 'reduce' : 'no-preference', colorScheme: oscuro ? 'dark' : 'light' });
         contextos.push(ctx);
         if (almacen) await ctx.addInitScript((a) => { if (window === window.top) for (const [k, v] of Object.entries(a)) localStorage.setItem(k, v); }, almacen);
-        if (init) await ctx.addInitScript(init);
+        if (init) await ctx.addInitScript(init, initArg);
         if (personajeYa) await ctx.addInitScript(() => { if (window === window.top) window.__pjLlega(); });
         const p = await ctx.newPage();
         p.dialogos = 0; p.errores = [];
@@ -578,7 +589,10 @@ async function correr(web, solo = null) {
 
 let fallas = 0;
 if (process.argv.includes('--invertir')) {
+  // --solo <texto>: solo las inversiones cuyo nombre lo contiene.
+  const soloInv = process.argv.includes('--solo') ? process.argv[process.argv.indexOf('--solo') + 1] : '';
   for (const [nombre, archivo, buscar, poner] of INVERSIONES) {
+    if (soloInv && !nombre.includes(soloInv)) continue;
     const copia = mkdtempSync(join(tmpdir(), 'cuadrilla-web-'));
     cpSync(WEB, copia, { recursive: true });
     const ruta = join(copia, archivo), antes = readFileSync(ruta, 'utf8');
@@ -590,7 +604,7 @@ if (process.argv.includes('--invertir')) {
     console.log(`  ${cayo ? 'ok   ' : 'FALLA'}  rota a propósito, «${nombre}» ${cayo ? 'falla' : 'sigue pasando'}`);
     if (!cayo) fallas++;
   }
-  const sinInversion = Object.keys(PRUEBAS).filter((n) => !INVERSIONES.some(([m]) => m === n));
+  const sinInversion = soloInv ? [] : Object.keys(PRUEBAS).filter((n) => !INVERSIONES.some(([m]) => m === n));
   if (sinInversion.length) { console.log('  FALLA  pruebas sin inversión: ' + sinInversion.join(', ')); fallas++; }
 } else {
   const r = await correr(WEB);

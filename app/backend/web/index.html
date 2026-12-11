@@ -136,7 +136,7 @@
       <div class="tu-encargo">
         <p class="antetitulo">Tu encargo</p>
         <div class="encargo-cita">
-          <img class="foto-mini" alt="Tu foto" hidden>
+          <button type="button" class="foto-ver" aria-label="Ver tu foto completa" hidden><img class="foto-mini" alt=""></button>
           <q class="cita-texto"></q>
         </div>
       </div>
@@ -173,7 +173,7 @@
   <main class="pregunta" id="s-pregunta" hidden>
     <p class="antetitulo">Tu encargo</p>
     <div class="encargo-cita">
-      <img class="foto-mini" alt="Tu foto" hidden>
+      <button type="button" class="foto-ver" aria-label="Ver tu foto completa" hidden><img class="foto-mini" alt=""></button>
       <q class="cita-texto"></q>
     </div>
     <section class="pregunta-hoja" aria-labelledby="p-texto">
@@ -283,6 +283,11 @@
   </div>
 
   <p class="oculto" aria-live="polite" id="anuncio"></p>
+  <!-- B12 (r7-uso): la foto del encargo en grande, para mirarla al contestar una pregunta. -->
+  <dialog class="foto-grande" id="fotoGrande" aria-label="Tu foto">
+    <img alt="La foto que mandaste">
+    <form method="dialog"><button class="boton boton-secundario boton-ancho">Cerrar</button></form>
+  </dialog>
 </div>
 
 <template id="t-tarea">

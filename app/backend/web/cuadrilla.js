@@ -108,16 +108,22 @@
   function cita(pantalla, e) {
     const m = $('#' + pantalla);
     m.querySelector('.cita-texto').textContent = e.texto;
-    const img = m.querySelector('.foto-mini'), g = leer(e.id);
+    const img = m.querySelector('.foto-mini'), ver = img.closest('.foto-ver'), g = leer(e.id);
     // Sin miniatura si el navegador no sabe dibujar la foto (HEIC en Chrome); se pinta una sola vez por foto.
-    img.onerror = () => { img.dataset.rota = '1'; img.hidden = true; };
+    img.onerror = () => { img.dataset.rota = '1'; ver.hidden = true; };
     const foto = (g && g.foto) || '';
     if (img.dataset.foto !== String(foto.length) + foto.slice(-32)) {
       img.dataset.foto = String(foto.length) + foto.slice(-32); img.dataset.rota = '';
       if (foto) img.src = foto;
     }
-    img.hidden = !foto || img.dataset.rota === '1';
+    ver.hidden = !foto || img.dataset.rota === '1';
   }
+  // B12 (r7-uso): la miniatura abre la foto completa, para revisarla antes de contestar «$30, dice tu foto».
+  document.querySelectorAll('.foto-ver').forEach((b) => b.addEventListener('click', () => {
+    const d = $('#fotoGrande');
+    d.querySelector('img').src = b.querySelector('img').src;
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }));
 
   // ---- Dictado --------------------------------------------------------------------
   // La API de voz del navegador (SpeechRecognition) en es-MX. El texto entra donde está el cursor mientras la persona
