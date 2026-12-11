@@ -87,6 +87,8 @@ try {
         for (const [k, v] of Object.entries(extra || {})) localStorage.setItem(k, v);
       }, [menuDatos, TEXTO, almacen || null]);
       if (initScript) await p.addInitScript(initScript);
+      // La vista previa de la entrega abre la página publicada: aquí se sirve la de referencia, sin salir a internet.
+      await p.route(/^https:\/\/[\w-]+\.pages\.dev\//, (r) => r.fulfill({ path: join(RAIZ, 'herramientas', 'pruebas', 'referencia', 'tamales', 'index.html'), contentType: 'text/html; charset=utf-8' }));
       await p.goto(falsa.base + '/' + hash, { waitUntil: 'load' });
       await p.waitForTimeout(900);
       if (accion) await accion(p);

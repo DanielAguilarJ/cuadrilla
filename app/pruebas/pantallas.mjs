@@ -1,0 +1,277 @@
+// Pase de UX r1 de las pantallas de la persona (entregas/ui-r1.md): errores sin alert(), botones de al menos 44 px,
+// sin nombres de herramientas, «Tus encargos», el ejemplo de la foto, las pruebas técnicas plegadas, «Copiar texto»,
+// copiar sin permiso, el relevo por etapas, el foco y el movimiento reducido. API falsa (api_falsa.mjs), Chrome instalado.
+// Uso: node app/pruebas/pantallas.mjs              las pruebas (sale con 1 si una falla)
+//      node app/pruebas/pantallas.mjs --invertir   cada prueba contra una copia de web/ rota a propósito: debe fallar
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { RAIZ, servirFalsa } from './api_falsa.mjs';
+
+const { chromium } = createRequire(join(RAIZ, 'herramientas', 'package.json'))('playwright-core');
+const WEB = join(RAIZ, 'app', 'backend', 'web');
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+const sinRed = (p, ruta) => p.route(ruta, (r) => (r.request().method() === 'POST' ? r.abort('connectionrefused') : r.continue()));
+const texto = async (p, sel) => ((await p.locator(sel).first().innerText()) || '').replace(/\s+/g, ' ').trim();
+
+const PANTALLAS_TOQUE = ['#/', '#/e/trabajando-mas', '#/e/devuelto', '#/e/pregunta-tel', '#/e/pregunta-precio', '#/e/listo', '#/e/listo/entrega', '#/e/rechazado', '#/e/fallo'];
+
+const PRUEBAS = {
+  'sin conexión al mandar el encargo: lo dice en palabras, sin alert, y el texto sigue': async ({ abrir }) => {
+    const p = await abrir('#/');
+    await sinRed(p, '**/api/encargos');
+    await p.locator('#texto').fill('Quiero mi página');
+    await p.locator('#enviar').click();
+    await espera(300);
+    return p.dialogos === 0 && (await texto(p, '#errorPedir')).startsWith('No pudimos hablar con la cuadrilla.')
+      && (await p.locator('#texto').inputValue()) === 'Quiero mi página';
+  },
+  'sin conexión al responder: lo dice en la pregunta, sin alert': async ({ abrir }) => {
+    const p = await abrir('#/e/pregunta-tel');
+    await sinRed(p, '**/respuesta');
+    await p.locator('#tel').fill('55 0000 0000');
+    await p.locator('#formPregunta button[type="submit"]').click();
+    await espera(300);
+    return p.dialogos === 0 && (await p.locator('#errorPregunta').isVisible()) && (await texto(p, '#errorPregunta')).startsWith('No pudimos hablar');
+  },
+  'sin conexión al intentar otra vez: lo dice, sin alert': async ({ abrir }) => {
+    const p = await abrir('#/e/fallo');
+    await sinRed(p, '**/api/encargos');
+    await p.locator('#f-otra').click();
+    await espera(300);
+    return p.dialogos === 0 && (await texto(p, '#errorFallo')).startsWith('No pudimos hablar');
+  },
+  'si se cae la conexión mientras trabaja, lo dice y sigue intentando': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando');
+    await p.route('**/api/encargos/trabajando', (r) => r.abort('connectionrefused'));
+    await espera(2600);
+    return p.locator('#sinConexion').isVisible();
+  },
+  'la pantalla de trabajo no muestra nombres de herramientas': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando-mas');
+    const t = await p.locator('#s-trabajo').innerText();
+    return !/cuadrilla_|armar_pagina|Herramientas:|\(error\)/.test(t) && t.includes('Armó tu página') && t.includes('La subió a internet');
+  },
+  'cada tarea está en la etapa de quien la hace': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando');
+    const en = (etapa) => p.locator(`[data-etapa="${etapa}"] .tarea`).evaluateAll((l) => l.map((x) => x.dataset.id).join(','));
+    return (await en('jefe')) === 'jefe' && (await en('ayudantes')) === 'pagina,cartel,posts' && (await en('revisor')) === 'revisor';
+  },
+  'dice qué pasa ahora': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando-mas');
+    return (await texto(p, '#ahora')) === 'Ahora se están haciendo tu cartel y tus publicaciones. Después: la revisión.';
+  },
+  'la pieza que regresó el revisor dice por qué, en palabras': async ({ abrir }) => {
+    const p = await abrir('#/e/devuelto');
+    const tarjeta = p.locator('.tarea[data-id="cartel"]');
+    return (await tarjeta.locator('.tarea-devuelta').isVisible())
+      && (await texto(tarjeta, '.tarea-devuelta')) === 'El revisor se lo regresó porque el código QR no llevaba a tu página.'
+      && (await texto(tarjeta, '.tarea-detalle')) === 'La está haciendo otra vez.';
+  },
+  'todo lo que se toca mide al menos 44 px': async ({ abrir }) => {
+    const chicos = [];
+    for (const hash of PANTALLAS_TOQUE) {
+      const p = await abrir(hash);
+      chicos.push(...(await p.evaluate((h) => [...document.querySelectorAll('a[href], button, input:not([type="file"]), textarea, summary, label.foto-boton, select')]
+        .filter((x) => x.checkVisibility() && !x.closest('[hidden]') && !x.classList.contains('saltar'))
+        .map((x) => [x, x.getBoundingClientRect()]).filter(([, r]) => r.height < 44 || r.width < 44)
+        .map(([x, r]) => `${h} ${x.tagName.toLowerCase()}«${(x.innerText || x.id || '').trim().slice(0, 24)}» ${Math.round(r.width)}x${Math.round(r.height)}`), hash)));
+    }
+    if (chicos.length) console.log('         chicos: ' + chicos.join('; '));
+    return chicos.length === 0;
+  },
+  '«Tus encargos» muestra lo pedido en este navegador con su estado': async ({ abrir }) => {
+    const p = await abrir('#/', { almacen: { 'cuadrilla:mis-encargos': JSON.stringify([
+      { id: 'listo', texto: 'Mis tamales', creado: '2026-12-10T23:00:00Z' }, { id: 'ya-no-existe', texto: 'Viejo', creado: '2026-12-09T23:00:00Z' },
+      { id: 'pregunta-tel', texto: 'Mi estética', creado: '2026-12-10T22:00:00Z' }]) } });
+    await espera(300);
+    const filas = await p.locator('#misLista .mi-encargo').evaluateAll((l) => l.map((a) => a.getAttribute('href') + '|' + a.innerText.replace(/\s+/g, ' ')));
+    const guardado = await p.evaluate(() => JSON.parse(localStorage.getItem('cuadrilla:mis-encargos')).map((x) => x.id).join(','));
+    return filas.length === 2 && filas[0].startsWith('#/e/listo|Mis tamales') && filas[0].includes('Listo') && filas[1].includes('Te necesita')
+      && guardado === 'listo,pregunta-tel';
+  },
+  'al hacer un encargo queda en «Tus encargos» con lo que escribió': async ({ abrir }) => {
+    const p = await abrir('#/');
+    await p.locator('#texto').fill('Quiero mi página de prueba');
+    await p.locator('#enviar').click();
+    await p.waitForURL(/#\/e\//);
+    await espera(200);
+    return p.evaluate(() => (JSON.parse(localStorage.getItem('cuadrilla:mis-encargos') || '[]')[0] || {}).texto === 'Quiero mi página de prueba');
+  },
+  'el ejemplo de la foto abre el selector de fotos': async ({ abrir }) => {
+    const p = await abrir('#/');
+    const selector = p.waitForEvent('filechooser', { timeout: 1500 }).then(() => true, () => false);
+    await p.locator('.ejemplo[data-foto]').click();
+    return selector;
+  },
+  '«te mando la foto» sin foto avisa una vez y luego deja mandar': async ({ abrir, falsa }) => {
+    const p = await abrir('#/');
+    p.on('filechooser', () => {});
+    await p.locator('.ejemplo[data-foto]').click();
+    const antes = falsa.recibidos.length;
+    await p.locator('#enviar').click();
+    await espera(200);
+    const aviso = (await texto(p, '#errorPedir')).startsWith('Falta tu foto') && falsa.recibidos.length === antes;
+    await p.locator('#enviar').click();
+    await p.waitForURL(/#\/e\//, { timeout: 3000 }).catch(() => {});
+    return aviso && falsa.recibidos.length === antes + 1;
+  },
+  'la portada promete pedidos o citas, no solo pedidos': async ({ abrir }) => {
+    const p = await abrir('#/');
+    return (await p.locator('.recibes').innerText()).includes('Tu página en internet, con pedidos o citas por WhatsApp');
+  },
+  'la nota de la pregunta dice que lo demás lo decide tu cuadrilla': async ({ abrir }) => {
+    const p = await abrir('#/e/pregunta-tel');
+    return (await texto(p, '.solo-esto')) === 'Solo te preguntamos lo que únicamente tú sabes. Todo lo demás lo decide tu cuadrilla.';
+  },
+  'la opción de precio dice de dónde sale y se manda tal cual llegó': async ({ abrir, falsa }) => {
+    const p = await abrir('#/e/pregunta-precio');
+    const b = p.locator('.opcion').first();
+    const contenido = (await b.textContent()).trim(), visible = await b.innerText();
+    await b.click();
+    await espera(200);
+    const r = falsa.recibidos.filter((x) => x.ruta === '/api/encargos/pregunta-precio/respuesta').at(-1);
+    return contenido === '$28, lo escribiste tú' && visible.includes('lo escribiste tú') && r && r.cuerpo.respuesta === '$28, lo escribiste tú';
+  },
+  'las pruebas técnicas van plegadas bajo «Pruebas técnicas (N)»': async ({ abrir }) => {
+    const p = await abrir('#/e/listo');
+    const arriba = await p.locator('#c-pruebas > li .prueba-nombre').allInnerTexts();
+    const det = p.locator('#c-tecnicas');
+    return arriba.length === 6 && arriba[0] === 'Tu página abre' && (await det.isVisible()) && !(await det.evaluate((d) => d.open))
+      && (await texto(p, '#c-tecnicas summary')) === 'Pruebas técnicas (3) · todas bien' && (await p.locator('#c-pruebas .precios li').count()) === 6;
+  },
+  'una prueba técnica que falla nunca queda plegada': async ({ abrir }) => {
+    const p = await abrir('#/e/listo-con-falla');
+    const arriba = await p.locator('#c-pruebas > li .prueba-nombre').allInnerTexts();
+    return arriba.includes('Al compartir tu enlace se ve una imagen') && (await texto(p, '#c-tecnicas summary')).startsWith('Pruebas técnicas (2)');
+  },
+  '«Copiar texto» sale solo en publicaciones que traen texto': async ({ abrir }) => {
+    const p = await abrir('#/e/listo/entrega');
+    const con = await p.locator('[data-copiar-texto]').count();
+    const q = await abrir('#/e/listo-viejo/entrega');
+    const sin = await q.locator('[data-copiar-texto]').count();
+    return con === 3 && sin === 0 && !(await q.locator('.pieza-posts').innerText()).includes('Cada una trae su texto');
+  },
+  'cada publicación se descarga con su propio enlace': async ({ abrir }) => {
+    const p = await abrir('#/e/listo/entrega');
+    const h = await p.locator('.lista-posts a[download]').evaluateAll((l) => l.map((a) => a.getAttribute('href')));
+    return h.length === 3 && h.every((x, i) => x.endsWith(`post-${i + 1}.png`));
+  },
+  'copiar con permiso dice «Enlace copiado»': async ({ abrir }) => {
+    const p = await abrir('#/e/listo/entrega', { permisos: ['clipboard-read', 'clipboard-write'] });
+    await p.locator('[data-copiar]').click();
+    await espera(150);
+    return (await texto(p, '[data-copiar] span')) === 'Enlace copiado' && (await p.evaluate(() => navigator.clipboard.readText())).startsWith('https://cuadrilla-');
+  },
+  'si no se puede copiar, dice cómo copiarlo a mano': async ({ abrir }) => {
+    const p = await abrir('#/e/listo/entrega', { init: () => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) } });
+      document.execCommand = () => false;
+    } });
+    await p.locator('[data-copiar]').click();
+    await espera(150);
+    return (await p.locator('.pieza-pagina .nota-copiar').isVisible()) && (await texto(p, '[data-copiar] span')) === 'Copiar enlace';
+  },
+  'al cambiar de pantalla el foco va al título': async ({ abrir }) => {
+    const p = await abrir('#/');
+    await p.locator('#texto').fill('Quiero mi página');
+    await p.locator('#enviar').click();
+    await p.waitForURL(/#\/e\//);
+    await espera(400);
+    return p.evaluate(() => document.activeElement && document.activeElement.id === 'titular');
+  },
+  'con movimiento reducido nada se mueve': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando', { quieto: true });
+    return p.evaluate(() => [...document.querySelectorAll('.tarea[data-estado="trabajando"] .avance, .puntos i')]
+      .every((x) => getComputedStyle(x, x.classList.contains('avance') ? '::after' : null).animationName === 'none'));
+  },
+};
+
+// Cada inversión rompe a propósito lo que mide una prueba; con ella, esa prueba tiene que fallar.
+const INVERSIONES = [
+  ['sin conexión al mandar el encargo: lo dice en palabras, sin alert, y el texto sigue', 'cuadrilla.js', "catch (e) { decirError(errorPedir, humano(e, 'encargo')); }", 'catch (e) { alert(e.message); }'],
+  ['sin conexión al responder: lo dice en la pregunta, sin alert', 'cuadrilla.js', "decirError(errorP, humano(err, 'respuesta'));", 'alert(err.message);'],
+  ['sin conexión al intentar otra vez: lo dice, sin alert', 'cuadrilla.js', "catch (err) { decirError(errorF, humano(err, 'encargo')); }", 'catch (err) { alert(err.message); }'],
+  ['si se cae la conexión mientras trabaja, lo dice y sigue intentando', 'cuadrilla.js', "$('#sinConexion').hidden = false;", ''],
+  ['la pantalla de trabajo no muestra nombres de herramientas', 'cuadrilla.js', "const hecho = HECHO[x.herramienta] || 'Trabajó en su parte';", 'const hecho = x.herramienta;'],
+  ['cada tarea está en la etapa de quien la hace', 'cuadrilla.js', "const etapaDe = (r) => (r === 'jefe' ? 'jefe' : r === 'revisor' ? 'revisor' : 'ayudantes');", "const etapaDe = () => 'ayudantes';"],
+  ['dice qué pasa ahora', 'cuadrilla.js', "$('#ahora').textContent = ahoraTexto(e);", ''],
+  ['la pieza que regresó el revisor dice por qué, en palabras', 'cuadrilla.js', "'QR del cartel': 'el código QR no llevaba a tu página'", "'QR del cartel': 'QR del cartel'"],
+  ['todo lo que se toca mide al menos 44 px', 'estilos.css', '--toque-min: 48px;', '--toque-min: 30px;'],
+  ['«Tus encargos» muestra lo pedido en este navegador con su estado', 'cuadrilla.js', 'const vivos = estados ? l.filter((x) => x.id in estados) : l;', 'const vivos = l;'],
+  ['al hacer un encargo queda en «Tus encargos» con lo que escribió', 'cuadrilla.js', 'misAgregar(d.id, cuerpo.texto, new Date().toISOString());', ''],
+  ['el ejemplo de la foto abre el selector de fotos', 'cuadrilla.js', 'if (ejemploConFoto && !fotoDatos) inputFoto.click();', 'if (false) inputFoto.click();'],
+  ['«te mando la foto» sin foto avisa una vez y luego deja mandar', 'cuadrilla.js', 'if (!fotoDatos && (ejemploConFoto || diceFoto(texto.value)) && avisoFoto !== texto.value) {', 'if (false) {'],
+  ['la portada promete pedidos o citas, no solo pedidos', 'index.html', 'Tu página en internet, con pedidos o citas por WhatsApp', 'Tu página en internet, con pedidos por WhatsApp'],
+  ['la nota de la pregunta dice que lo demás lo decide tu cuadrilla', 'index.html', 'Todo lo demás lo decide tu cuadrilla.', 'Todo lo demás lo decide el jefe.'],
+  ['la opción de precio dice de dónde sale y se manda tal cual llegó', 'cuadrilla.js', '<span class="oculto">, </span>', ''],
+  ['las pruebas técnicas van plegadas bajo «Pruebas técnicas (N)»', 'cuadrilla.js', "if (PRUEBA_SIMPLE[f.prueba] || f.resultado !== 'ok') {", 'if (true) {'],
+  ['una prueba técnica que falla nunca queda plegada', 'cuadrilla.js', "if (PRUEBA_SIMPLE[f.prueba] || f.resultado !== 'ok') {", 'if (PRUEBA_SIMPLE[f.prueba]) {'],
+  ['«Copiar texto» sale solo en publicaciones que traen texto', 'cuadrilla.js', '${p.texto ? `<button type="button" class="boton boton-secundario" data-copiar-texto', '${true ? `<button type="button" class="boton boton-secundario" data-copiar-texto'],
+  ['cada publicación se descarga con su propio enlace', 'cuadrilla.js', 'href="${esc(p.url)}" download aria-label', 'href="${esc(p.url)}" aria-label'],
+  ['copiar con permiso dice «Enlace copiado»', 'cuadrilla.js', 's.textContent = listo; nota.hidden = true;', 'nota.hidden = true;'],
+  ['si no se puede copiar, dice cómo copiarlo a mano', 'cuadrilla.js', '} else {\n        nota.hidden = false;\n      }', '}'],
+  ['al cambiar de pantalla el foco va al título', 'cuadrilla.js', 'if (h) h.focus({ preventScroll: true });', ''],
+  ['con movimiento reducido nada se mueve', 'estilos.css', '*, *::before, *::after { animation: none !important; transition: none !important; }', '*, *::before, *::after { transition: none !important; }'],
+];
+
+async function correr(web, solo = null) {
+  const falsa = await servirFalsa({ web });
+  const navegador = await chromium.launch({ channel: 'chrome', headless: true });
+  const resultado = {};
+  try {
+    for (const [nombre, prueba] of Object.entries(PRUEBAS)) {
+      if (solo && nombre !== solo) continue;
+      const contextos = [];
+      const abrir = async (hash, { almacen = null, permisos = [], init = null, quieto = false } = {}) => {
+        const ctx = await navegador.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'es-MX',
+          timezoneId: 'America/Mexico_City', permissions: permisos, reducedMotion: quieto ? 'reduce' : 'no-preference' });
+        contextos.push(ctx);
+        if (almacen) await ctx.addInitScript((a) => { if (window === window.top) for (const [k, v] of Object.entries(a)) localStorage.setItem(k, v); }, almacen);
+        if (init) await ctx.addInitScript(init);
+        const p = await ctx.newPage();
+        p.dialogos = 0;
+        p.on('dialog', (d) => { p.dialogos++; d.dismiss(); });
+        p.on('pageerror', (e) => { resultado[nombre + ' (error JS)'] = String(e); });
+        await p.route(/^https:\/\/[\w-]+\.pages\.dev\//, (r) => r.fulfill({ body: '<!doctype html><title>página</title>', contentType: 'text/html' }));
+        await p.goto(falsa.base + '/' + hash, { waitUntil: 'load' });
+        await espera(500);
+        return p;
+      };
+      try { resultado[nombre] = !!(await prueba({ abrir, falsa })); } catch (e) { resultado[nombre] = false; resultado[nombre + ' (excepción)'] = String(e).split('\n')[0]; }
+      for (const c of contextos) await c.close();
+    }
+  } finally {
+    await navegador.close();
+    await falsa.cerrar();
+  }
+  return resultado;
+}
+
+let fallas = 0;
+if (process.argv.includes('--invertir')) {
+  for (const [nombre, archivo, buscar, poner] of INVERSIONES) {
+    const copia = mkdtempSync(join(tmpdir(), 'cuadrilla-web-'));
+    cpSync(WEB, copia, { recursive: true });
+    const ruta = join(copia, archivo), antes = readFileSync(ruta, 'utf8');
+    if (!antes.includes(buscar)) { console.log(`  FALLA  la inversión de «${nombre}» no encontró el código que rompe`); fallas++; rmSync(copia, { recursive: true }); continue; }
+    writeFileSync(ruta, antes.replace(buscar, poner));
+    const r = await correr(copia, nombre);
+    rmSync(copia, { recursive: true });
+    const cayo = r[nombre] === false;
+    console.log(`  ${cayo ? 'ok   ' : 'FALLA'}  rota a propósito, «${nombre}» ${cayo ? 'falla' : 'sigue pasando'}`);
+    if (!cayo) fallas++;
+  }
+  const sinInversion = Object.keys(PRUEBAS).filter((n) => !INVERSIONES.some(([m]) => m === n));
+  if (sinInversion.length) { console.log('  FALLA  pruebas sin inversión: ' + sinInversion.join(', ')); fallas++; }
+} else {
+  const r = await correr(WEB);
+  for (const [nombre, ok] of Object.entries(r)) {
+    if (typeof ok === 'string') { console.log(`         ${nombre}: ${ok}`); if (nombre.endsWith('(error JS)')) fallas++; continue; }
+    console.log(`  ${ok ? 'ok   ' : 'FALLA'}  ${nombre}`);
+    if (!ok) fallas++;
+  }
+}
+console.log('RESULTADO:', fallas ? `${fallas} fallas` : 'todo bien');
+process.exit(fallas ? 1 : 0);

@@ -23,7 +23,8 @@ const PAG = {
 const CAR = {
   pendiente: tarea('cartel', 'cartel', 'Cartel con QR', 'pendiente', 'Espera la dirección de tu página para hacer el código QR.'),
   trabajando: tarea('cartel', 'cartel', 'Cartel con QR', 'trabajando', 'Está haciendo un cartel tamaño carta para pegar en tu puesto.', 160),
-  devuelto: tarea('cartel', 'cartel', 'Cartel con QR', 'trabajando', 'El revisor lo devolvió: el código QR no llevaba a tu página. Lo está rehaciendo.', 260),
+  // Como motor.py:979: el detalle trae el motivo que escribió el revisor.
+  devuelto: tarea('cartel', 'cartel', 'Cartel con QR', 'trabajando', 'El revisor devolvió esta pieza para rehacerla: QR del cartel: El QR del PDF lleva a https://cuadrilla-demo-tamales.pages.dev/, no a https://cuadrilla-tamales-dona-chayo-0f3a9c21.pages.dev/.', 260),
   lista: tarea('cartel', 'cartel', 'Cartel con QR', 'lista', 'Listo para imprimir. Su código QR lleva a tu página.', 200),
 };
 const POS = {
@@ -63,7 +64,9 @@ function encargo(id, estado, tareas, extra = {}) {
     creado: t(0), actualizado: t(300), ...extra };
 }
 const PREGUNTA_TEL = { texto: '¿A qué número de WhatsApp te escriben tus clientes? Lo necesitamos para que el botón de tu página te mande los pedidos a ti.', opciones: [], de: 'jefe' };
-const PREGUNTA_PRECIO = { texto: '¿Cuánto cuesta «Champurrado»? En tu mensaje dice $28 y en tu foto se lee $30. Lo demás sí coincide.', opciones: ['$28', '$30', 'Otro precio'], de: 'revisor' };
+// Como comparar.pregunta desde 8a92ef9: cada opción dice de dónde sale el precio.
+const PREGUNTA_PRECIO = { texto: '¿Cuánto cuesta Champurrado? El revisor volvió a leer tu foto y encontró otro precio. Toca el correcto o escribe otro.',
+  opciones: ['$28, lo escribiste tú', '$30, dice tu foto', 'Otro precio'], de: 'revisor' };
 const herr = (tareaId, herramienta, s, resultado = 'ok') => ({ tarea: tareaId, herramienta, resultado, inicio: t(s), rol: tareaId === 'revisor' ? 'revisor' : 'trabajador' });
 
 // id -> [encargo, rastro]
@@ -88,6 +91,14 @@ export function encargos() {
   const entrega = (id) => ({ resumen: '«Tamales Doña Chayo» ya tiene su página en internet. Tus clientes ven tus tamales con su precio y te piden por WhatsApp. También tienes tu cartel para imprimir y 3 publicaciones.',
     enlaces: [{ titulo: 'Tu página', url: URL_PAG }], archivos: archivos(id), comprobante: COMPROBANTE, url_despliegue: 'https://0f3a9c21.cuadrilla-tamales-dona-chayo-0f3a9c21.pages.dev' });
   pon('listo', encargo('listo', 'listo', [JEFE_LISTO, PAG.lista, CAR.lista, POS.lista, REV.lista], { entrega: entrega('listo') }));
+  // Un encargo de antes de 8a92ef9: las publicaciones no traen texto.
+  const viejo = entrega('listo-viejo');
+  viejo.archivos = viejo.archivos.map(({ texto, ...a }) => a);
+  pon('listo-viejo', encargo('listo-viejo', 'listo', [JEFE_LISTO, PAG.lista, CAR.lista, POS.lista, REV.lista], { entrega: viejo }));
+  // Una prueba técnica que falla: nunca se pliega.
+  const conFalla = entrega('listo-con-falla');
+  conFalla.comprobante = COMPROBANTE.map((f) => (f.prueba === 'Vista previa al compartir' ? { ...f, resultado: 'fallo', evidencia: 'La página no declara og:image.' } : f));
+  pon('listo-con-falla', encargo('listo-con-falla', 'listo', [JEFE_LISTO, PAG.lista, CAR.lista, POS.lista, REV.lista], { entrega: conFalla }));
   pon('fallo', encargo('fallo', 'fallo', [JEFE_LISTO, PAG.fallo, CAR.pendiente, POS.pendiente, REV.pendiente], { entrega: null }));
   pon('rechazado', encargo('rechazado', 'fallo', [tarea('jefe', 'jefe', 'Entender tu encargo', 'fallo', 'Nos pediste cobrar con tarjeta desde tu página. La cuadrilla no maneja cobros ni dinero.', 30)],
     { rechazado: true, tipo: null, texto: 'Quiero que mi página cobre con tarjeta y me deposite cada día.' }));
