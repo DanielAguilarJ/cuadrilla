@@ -172,6 +172,24 @@ test('punto 3: «trabajar» mueve solo a quien tiene una pieza pendiente o devue
   assert.deepEqual(t.actores, ['pagina']);
 });
 
+test('r8 A-F1: en «trabajando» la escena dice lo mismo que la App (api_falsa: página trabajando, cartel y posts pendientes)', () => {
+  const g = nuevo();
+  const tareas = (pg, ca, po) => [{ id: 'pagina', rol: 'pagina', estado: pg }, { id: 'cartel', rol: 'cartel', estado: ca }, { id: 'posts', rol: 'redes', estado: po }];
+  g.recibir({ encargo: { id: 'w', estado: 'planeando', tareas: tareas('pendiente', 'pendiente', 'pendiente'), actualizado: '1' } });
+  const [t] = g.recibir({ encargo: { id: 'w', estado: 'trabajando', tareas: tareas('trabajando', 'pendiente', 'pendiente'), actualizado: '2' } });
+  assert.deepEqual(t.actores, ['pagina']);
+  assert.ok(!/Toño|Rosa/.test(t.texto), t.texto);
+  assert.deepEqual(g.recibir({ encargo: { id: 'w', estado: 'trabajando', tareas: tareas('trabajando', 'pendiente', 'pendiente'), actualizado: '2' } }), []);
+  const [u] = g.recibir({ encargo: { id: 'w', estado: 'trabajando', tareas: tareas('lista', 'trabajando', 'pendiente'), actualizado: '3' } });
+  assert.deepEqual(u.actores, ['cartel']);
+  assert.equal(u.texto, 'Toño se pone a trabajar en tu cartel.');
+  // montada a mitad del encargo: actúa solo quien trabaja ahora, y esa primera línea presenta a la cuadrilla
+  const m = nuevo();
+  const [v] = m.recibir({ encargo: { id: 'w', estado: 'trabajando', tareas: tareas('trabajando', 'pendiente', 'pendiente') } });
+  assert.deepEqual(v.actores, ['pagina']);
+  assert.ok(v.presenta);
+});
+
 test('punto 3: «listo» y el sello solo llevan las piezas del plan', () => {
   const g = nuevo();
   const h = (n, herramienta, extra) => Object.assign({ n, rol: 'trabajador', tarea: 'pagina', herramienta, inicio: `2026-12-11T06:00:0${n}Z`, fin: `2026-12-11T06:00:0${n}Z`, resultado: 'ok' }, extra);
@@ -210,8 +228,12 @@ test('los avisos sueltos de la App (cuadrilla.js) también actúan, en orden y s
     r({ tipo: 'encargo', estado: 'planeando' }),
     r({ tipo: 'tarea', id: 'pagina', rol: 'pagina', estado: 'pendiente' }), r({ tipo: 'tarea', id: 'posts', rol: 'redes', estado: 'pendiente' }),
     r({ tipo: 'paso', tarea: 'jefe', rol: 'jefe', hecho: 'Repartió el trabajo', resultado: 'ok' }),
+    r({ tipo: 'tarea', id: 'pagina', rol: 'pagina', estado: 'trabajando' }),
     r({ tipo: 'encargo', estado: 'trabajando' }),
     r({ tipo: 'paso', tarea: 'pagina', rol: 'pagina', hecho: 'Armó tu página', resultado: 'ok' }),
+    r({ tipo: 'tarea', id: 'pagina', rol: 'pagina', estado: 'lista' }),
+    r({ tipo: 'tarea', id: 'posts', rol: 'redes', estado: 'trabajando' }),
+    r({ tipo: 'tarea', id: 'posts', rol: 'redes', estado: 'trabajando' }),
     r({ tipo: 'paso', tarea: 'posts', rol: 'redes', hecho: 'Hizo tus publicaciones', resultado: 'ok' }),
     r({ tipo: 'encargo', estado: 'revisando' }),
     r({ tipo: 'paso', tarea: 'revisor', rol: 'revisor', hecho: 'Comprobó cada pieza', resultado: 'ok' }),
@@ -220,12 +242,18 @@ test('los avisos sueltos de la App (cuadrilla.js) también actúan, en orden y s
     r({ tipo: 'encargo', estado: 'listo' }),
     r({ tipo: 'encargo', estado: 'listo' }),
   ].flat();
-  assert.deepEqual(acc.map((a) => a.tipo), ['leer_foto', 'repartir', 'trabajar', 'armar_pagina', 'escribir_posts', 'revisar', 'sellar', 'devolver', 'listo']);
+  // r8 A-F1: con la página en trabajando y los posts pendientes, solo Lupe trabaja; Rosa entra cuando su tarea cambia (una vez)
+  assert.deepEqual(acc.map((a) => a.tipo), ['leer_foto', 'repartir', 'trabajar', 'armar_pagina', 'trabajar', 'escribir_posts', 'revisar', 'sellar', 'devolver', 'listo']);
   assert.deepEqual(acc[1].datos.piezas, ['pagina', 'posts']);
-  assert.deepEqual(acc[2].actores, ['pagina', 'posts']);
-  assert.deepEqual(acc[6].datos.marcas, {}); // sin comprobante no se sella nada
-  assert.equal(acc[7].datos.origen, null);
-  assert.deepEqual(acc[8].datos.piezas, ['pagina', 'posts']);
+  assert.deepEqual(acc[2].actores, ['pagina']);
+  assert.equal(acc[2].texto, 'Lupe se pone a trabajar en tu página.');
+  assert.deepEqual(acc[4].actores, ['posts']);
+  assert.deepEqual(acc[7].datos.marcas, {}); // sin comprobante no se sella nada
+  assert.equal(acc[8].datos.origen, null);
+  assert.deepEqual(acc[9].datos.piezas, ['pagina', 'posts']);
+  // r8 A-F5: la primera línea que se ve dice quién es quién, y solo la primera
+  assert.match(acc[0].presenta, /^Chuy dirige; Lupe hace tu página, Toño tu cartel, Rosa tus posts y Don Beto revisa todo\.$/);
+  assert.equal(acc.filter((a) => a.presenta).length, 1);
   assert.equal(g.desconocidos, 1);
 });
 

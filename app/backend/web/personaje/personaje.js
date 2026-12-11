@@ -44,6 +44,8 @@ function ultimaFrase() {
 }
 
 // ---- la línea en palabras simples (visible) y la región viva (lectores de pantalla) ----
+// r8 A-F5: la primera línea que se ve lleva quién es quién (guion.js, presentar).
+const conPresenta = (a) => (a.presenta ? `${a.texto} ${a.presenta}` : a.texto);
 function decir(texto) {
   if (!vista || !texto) return;
   vista.linea.textContent = texto;
@@ -64,7 +66,7 @@ function encolar(acciones) {
   if (hechas.length > 400) hechas.splice(0, hechas.length - 400);
   if (pasadas.length && vista) {
     if (vista.escena) vista.escena.recomponer(pasadas);
-    if (!cola.length) decir(pasadas[pasadas.length - 1].texto);
+    if (!cola.length) decir(conPresenta(pasadas[pasadas.length - 1]));
   }
   siguiente();
 }
@@ -73,7 +75,7 @@ function siguiente() {
   const a = cola.shift();
   if (!a) return;
   tocando = true; enCurso = a;
-  decir(a.texto);
+  decir(conPresenta(a));
   const prisa = Math.min(4, 1 + Math.max(0, cola.length - 1) * 0.6);
   const v = vista, mio = ++turno;
   const listo = () => { if (vista !== v || mio !== turno) return; tocando = false; enCurso = null; siguiente(); };

@@ -44,6 +44,9 @@ const nombres = (piezas) => juntar(piezas.map((p) => NOMBRE[p] || p));
 // Para la línea de abajo: sin direcciones largas de máquina.
 const sinDirecciones = (t) => !/https?:\/\/|\.pages\.dev|127\.0\.0\.1|\/Users\//.test(t);
 const enOrden = (s) => PIEZAS.filter((p) => s.has(p));
+const ACTIVA = (estado) => estado === 'trabajando' || estado === 'revisando';
+// r8 A-F5: a 390 px las plaquitas no se leen, así que la primera línea que se ve dice quién es quién.
+const presentacion = (jefe) => `${jefe} dirige; Lupe hace tu página, Toño tu cartel, Rosa tus posts y Don Beto revisa todo.`;
 
 // De qué pieza habla una prueba del comprobante.
 function piezaDePrueba(nombre) {
@@ -67,6 +70,7 @@ Guion.prototype.reiniciar = function (id) {
   this.plan = null;             // piezas del plan (Set), cuando el jefe lo guarda
   this.devueltas = new Set();   // piezas devueltas que aún no se rehacen
   this.hechas = new Set();      // piezas que ya se hicieron una vez
+  this.enTrabajo = new Set();   // piezas que ya se pusieron a trabajar en este «trabajando»
   this.tareas = {};             // pieza -> estado de su tarea, si el encargo lo trae
   this.tipo = null;
   this.planeo = 0;              // veces que el encargo entró a «planeando»
@@ -120,9 +124,28 @@ Guion.prototype.recibir = function (e) {
     const a = this.desdeEstado(encargo.estado, 'E:' + encargo.estado + ':' + (encargo.actualizado || ''), encargo, rastro);
     if (a) propias.push(a);
   }
+  const entra = this.entran('T:' + ((encargo && encargo.actualizado) || this.vistos.size));
+  if (entra) propias.push(entra);
   const hechas = propias.filter(Boolean);
   if (fresco) hechas.slice(0, -1).forEach((a) => { a.pasada = true; });
-  return salida.concat(hechas);
+  return this.presentar(salida.concat(hechas));
+};
+
+// r8 A-F1: con el encargo en «trabajando», una tarea que pasa de pendiente a trabajando entra en ese momento.
+Guion.prototype.entran = function (clave) {
+  if (this.estado !== 'trabajando') return null;
+  const nuevas = PIEZAS.filter((p) => ACTIVA(this.tareas[p]) && !this.enTrabajo.has(p));
+  if (!nuevas.length) return null;
+  nuevas.forEach((p) => this.enTrabajo.add(p));
+  return this.accion('trabajar', clave + ':' + nuevas.join(','), nuevas, `${nombres(nuevas)} ${nuevas.length > 1 ? 'se ponen' : 'se pone'} a trabajar en ${lista(nuevas)}.`, { piezas: nuevas });
+};
+
+// r8 A-F5: la primera acción que se ve (no las pasadas) lleva quién es quién.
+Guion.prototype.presentar = function (acciones) {
+  if (this.presentado) return acciones;
+  const a = acciones.find((x) => !x.pasada && x.tipo !== 'nuevo');
+  if (a) { this.presentado = true; a.presenta = presentacion(this.nombreJefe()); }
+  return acciones;
 };
 
 // Los avisos sueltos de la App: no traen hora ni resultado del revisor, así que se actúa lo que dicen y nada más.
@@ -131,24 +154,25 @@ Guion.prototype.desdeAviso = function (e) {
   if (e.tipo === 'tarea') {
     const p = ROL_DE_TAREA[e.rol || e.id];
     if (PIEZAS.includes(p)) this.tareas[p] = e.estado;
-    return []; // solo informa: cada tarea actúa con su paso
+    const a = this.entran('A:' + n); // solo actúa si entra a trabajar ahora; lo demás, con su paso
+    return this.presentar(a ? [a] : []);
   }
   if (e.tipo === 'encargo') {
     if (typeof e.estado !== 'string') { this.desconocidos++; return []; }
     const encargo = { estado: e.estado, rechazado: e.rechazado === true, sin_cuota: e.sin_cuota === true, pregunta: e.pregunta || null, tareas: e.tareas || [] };
     this.leerTareas(encargo);
     const a = this.desdeEstado(e.estado, 'A:' + n, encargo, e.motivo ? { motivo_fallo: e.motivo } : null);
-    return a ? [a] : [];
+    return this.presentar(a ? [a] : []);
   }
   if (e.tipo === 'paso') {
     const herramienta = e.herramienta || HERRAMIENTA_DE_HECHO[e.hecho];
     if (!herramienta) { this.desconocidos++; return []; }
     const rol = herramienta === 'publicar_pagina' ? 'motor' : e.rol === 'jefe' || e.rol === 'revisor' ? e.rol : 'trabajador';
     const a = this.desdeHerramienta({ n: 'A' + n, rol, tarea: e.tarea || e.rol, herramienta, resultado: e.resultado || 'ok', entrada: '{}', salida: '{}', sinResultado: true }, []);
-    return a ? [a] : [];
+    return this.presentar(a ? [a] : []);
   }
   const a = this.desdeDevolucion([{ tarea: e.tarea || e.rol, cuando: 'A' + n, motivo: e.motivo || '', origen: e.origen || null }]);
-  return a ? [a] : [];
+  return this.presentar(a ? [a] : []);
 };
 
 Guion.prototype.accion = function (tipo, clave, actores, texto, datos) {
@@ -290,7 +314,7 @@ Guion.prototype.desdeDevolucion = function (grupo) {
   const piezas = [];
   grupo.forEach((d) => { const p = ROL_DE_TAREA[d.tarea]; if (PIEZAS.includes(p) && !piezas.includes(p)) piezas.push(p); });
   if (!piezas.length) { this.desconocidos++; return null; }
-  piezas.forEach((p) => this.devueltas.add(p));
+  piezas.forEach((p) => { this.devueltas.add(p); this.enTrabajo.delete(p); });
   const motivo = String(grupo[0].motivo || '').trim();
   const conMotivo = motivo && motivo.length <= 110 && sinDirecciones(motivo) ? `: ${motivo}` : '';
   const clave = 'd:' + piezas.join(',') + ':' + grupo[0].cuando;
@@ -327,11 +351,19 @@ Guion.prototype.desdeEstado = function (estado, clave, encargo, rastro) {
       return this.accion('preguntar', clave, [de], de === 'revisor' ? 'Don Beto alza la mano: quiere confirmar un precio contigo.' : `${jefe} alza la mano: tiene una pregunta para ti.`, { quien: de });
     }
     case 'trabajando': {
-      // Trabaja solo quien tiene algo pendiente: lo devuelto, y del plan lo que aún no se hace.
-      const s = new Set(this.devueltas);
-      const base = this.plan ? [...this.plan] : Object.keys(this.tareas).filter((p) => this.tareas[p] !== 'lista');
-      base.forEach((p) => { if (!this.hechas.has(p)) s.add(p); });
-      const quienes = enOrden(s);
+      // r8 A-F1: si el encargo trae el estado de cada tarea, trabaja solo quien la tiene en
+      // «trabajando» o «revisando», como dice la App; las pendientes esperan y entran al cambiar (entran()).
+      // Sin estados de tarea: lo devuelto, y del plan lo que aún no se hace.
+      const conTareas = PIEZAS.filter((p) => p in this.tareas);
+      let quienes;
+      if (conTareas.length) quienes = conTareas.filter((p) => ACTIVA(this.tareas[p]));
+      else {
+        const s = new Set(this.devueltas);
+        const base = this.plan ? [...this.plan] : [];
+        base.forEach((p) => { if (!this.hechas.has(p)) s.add(p); });
+        quienes = enOrden(s);
+      }
+      this.enTrabajo = new Set(quienes);
       if (!quienes.length) return this.accion('trabajar', clave, [], 'La cuadrilla sigue con tu encargo.', { piezas: [] });
       return this.accion('trabajar', clave, quienes, `${nombres(quienes)} ${quienes.length > 1 ? 'se ponen' : 'se pone'} a trabajar en ${lista(quienes)}.`, { piezas: quienes });
     }
