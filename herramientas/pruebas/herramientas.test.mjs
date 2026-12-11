@@ -454,6 +454,15 @@ test('a6: comida (con y sin tipo) cambia de diseño pero no de datos, y el revis
   assert.equal(c.json.todo_ok, true, JSON.stringify(c.json.comprobante));
 });
 
+test('r6-11: el aviso de demostración de la estética va al final del archivo y no sale en la página ni en los posts', async () => {
+  assert.ok(ESTETICA.aviso.startsWith('Negocio de demostración'), 'el aviso sigue en el archivo de demo');
+  assert.doesNotMatch(ESTETICA.descripcion, /demostración|ficticio/);
+  const a = await herramienta('armar_pagina', { negocio: ESTETICA, carpeta_salida: join(tmp, 'sitio-r6-11') });
+  const p = await herramienta('posts', { negocio: ESTETICA, url: 'https://cuadrilla-demo.pages.dev/', carpeta_salida: join(tmp, 'posts-r6-11'), cantidad: 3 });
+  assert.doesNotMatch(readFileSync(join(a.json.carpeta, 'index.html'), 'utf8'), /demostración|ficticio/);
+  for (const x of p.json.posts) assert.doesNotMatch(x.texto, /demostración|ficticio/);
+});
+
 test('servicio: la página de la estética agenda citas, con duración y precio', async () => {
   const { codigo, json } = await herramienta('armar_pagina', { negocio: ESTETICA, carpeta_salida: join(tmp, 'sitio-estetica') });
   assert.equal(codigo, 0, JSON.stringify(json));
