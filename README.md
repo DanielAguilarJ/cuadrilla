@@ -275,14 +275,27 @@ env = { CUADRILLA_API = "http://127.0.0.1:5492" }
 }
 ```
 
-En Deska, una tarea usa los servidores MCP que carga su agente en esa cuenta y ese proyecto. Que aparezca en una tarea depende de esa configuración, no del panel. El 10 de diciembre a las 17:47, en una tarea de Deska con OpenCode 1.19.6, el agente pidió permiso, llamó a `ver_estado` y contestó con lo que devolvió. Esa prueba fue contra el servidor falso del puente (`puente/servidor-falso.mjs`), no contra la App real. Claude Code y Codex no se probaron. Pruebas locales: `node --test mcp/test/mcp.test.mjs`. Más formas de configuración en [`mcp/README.md`](mcp/README.md).
+En Deska, una tarea usa los servidores MCP que carga su agente en esa cuenta y ese proyecto. Que aparezca en una tarea depende de esa configuración, no del panel. Pruebas locales: `node --test mcp/test/mcp.test.mjs`. Más formas de configuración en [`mcp/README.md`](mcp/README.md).
+
+**Lo comprobado dentro de Deska contra la App real:** el jueves 10 de diciembre, a las 7:28 p.m., hora de México, se le pidió a un agente de OpenCode, con el modelo DeepSeek V4.1 Flash Free y dentro de una tarea de Deska, que usara solo `ver_estado`. Deska pidió permiso para la llamada a `cuadrilla_ver_estado` y se aprobó esa vez, a las 7:29 p.m. La acción recibió `{}` y devolvió los 6 encargos de la App real:
+
+- 2 en `listo`: `20261210-c02466` y `20261210-c1234e`.
+- 4 en `fallo`: intentos de esa misma tarde, creados entre las 3:41 y las 4:57 p.m.
+
+A las 7:30 p.m. el agente contestó: «Hay 6 encargos: 2 están listos y 4 fallaron.» No llamó a ninguna otra herramienta. La App era la de `127.0.0.1:5492`, con el commit `b637725` en `/salud` antes y después.
+
+![Deska pide permiso antes de que el agente de OpenCode llame a cuadrilla_ver_estado (19:28)](docs/img/deska-mcp-pide-permiso.png)
+
+![La llamada aprobada y la respuesta del agente con los encargos de la App real (19:30)](docs/img/deska-mcp-respuesta-app-real.png)
+
+Una prueba anterior, a las 5:47 p.m., con OpenCode 1.19.6, fue contra el servidor falso del puente (`puente/servidor-falso.mjs`). Dentro de Deska no se usaron `encargar` ni `ver_entrega`, y Claude Code y Codex no se probaron.
 
 ### Qué hay de los puntos extra
 
 No damos por ganados los puntos de acciones para otros agentes. Lo que hay hoy:
 
 - **Panel:** el ciclo completo dentro de Deska se probó contra un servidor falso, por el relevo real y contra la App real (`20261210-c1234e`, arriba). El panel no declara `agent`; este id declara `network`, y un id que tuvo `agent` ya no puede declarar `network`.
-- **Acciones para otros agentes:** el MCP pasó sus pruebas y una prueba con el cliente oficial de MCP. Dentro de una tarea de Deska, OpenCode usó `ver_estado` contra el servidor falso; contra la App real queda **por probar**. Que esa vía cuente para los puntos extra **espera respuesta de los organizadores**. No la simulamos.
+- **Acciones para otros agentes:** el MCP pasó sus pruebas y una prueba con el cliente oficial de MCP. Dentro de una tarea de Deska, un agente de OpenCode usó `ver_estado` contra la App real, con permiso aprobado en Deska (arriba). Que esa vía cuente para los puntos extra **espera respuesta de los organizadores**. No la simulamos.
 
 ## Problemas conocidos de los agentes que atacamos
 
@@ -308,7 +321,7 @@ No son garantías absolutas; cada defensa tiene su límite en la sección siguie
 - **Publicar necesita la sesión de Cloudflare de quien instala**. Cada encargo deja un sitio público propio; retíralo con `borrar_pagina` cuando ya no lo necesites. La página demo usa un WhatsApp ficticio.
 - **Un encargo a la vez**. El pool tiene dos turnos concurrentes por omisión. En la corrida real, cartel y redes ocuparon esos lugares mientras esperaban la URL y la página tardó unos cinco minutos en empezar; el ajuste de orden queda pendiente.
 - **No hay memoria entre encargos ni «aprendizaje»**. El estado, las devoluciones y los comprobantes se guardan por encargo. Nada cambia automáticamente el siguiente trabajo.
-- **El panel y el MCP no sustituyen a la App para la foto**. El panel no adjunta foto. El MCP toma texto y, si ya se conoce, WhatsApp. La prueba del MCP dentro de una tarea de Deska fue contra el servidor falso; contra la App real está pendiente.
+- **El panel y el MCP no sustituyen a la App para la foto**. El panel no adjunta foto. El MCP toma texto y, si ya se conoce, WhatsApp. Dentro de una tarea de Deska solo se probó `ver_estado`.
 - **La instalación en otra Mac y la prueba con una persona no programadora están por probar**. No las damos por hechas.
 
 ## Licencias y créditos
@@ -316,7 +329,7 @@ No son garantías absolutas; cada defensa tiene su límite en la sección siguie
 - **Kiro Crew**, [github.com/kirodotdev/KiroCrew](https://github.com/kirodotdev/KiroCrew), licencia **Apache-2.0**, es una dependencia fijada al commit `c3f67348d86ae3b01079a37ac092bf1a1aeb8618`. No está copiado en este repositorio y no modificamos su núcleo. Su licencia y sus avisos se conservan en ese proyecto.
 - El código de Cuadrilla se escribió durante el Deskathon. El paquete `herramientas/package.json` declara licencia MIT. No hay código fuente de terceros copiado dentro del repo: las dependencias se instalan con npm y conservan sus licencias (`jsqr` Apache-2.0, `playwright-core` Apache-2.0, `pngjs` MIT, `qrcode` MIT, `wrangler` MIT o Apache-2.0). La vista previa de Deska se clona aparte desde `0xPasho/deska-panels-examples` (MIT); no forma parte de este repo.
 - Las páginas que genera `armar_pagina` usan fuentes del sistema, no cargan scripts, estilos ni imágenes de terceros y no incluyen formularios.
-- Las capturas de `docs/img/` son de la ventana de Deska durante el encargo `20261210-c1234e`, reducidas a 1200 px de ancho.
+- Las capturas de `docs/img/` son de la ventana de Deska, reducidas a 1200 px de ancho: `deska-pregunta-del-jefe.png` y `deska-listo-8-de-8.png` del encargo `20261210-c1234e`, y `deska-mcp-*.png` de la tarea de OpenCode de las 7:28 p.m.
 
 ## Enlaces
 
