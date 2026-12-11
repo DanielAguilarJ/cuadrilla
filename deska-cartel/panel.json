@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "cuadrilla-cartel",
+  "name": "Cuadrilla Cartel",
+  "version": "0.1.0",
+  "description": "El cartel con QR de la página de tu negocio, hecho en tu equipo y sin internet. Tus agentes de Deska lo arman y lo revisan.",
+  "author": "Daniel Aguilar",
+  "icon": "icon.svg",
+  "color": "#1F43A0",
+  "category": "productivity",
+  "permissions": ["agent", "clipboard-write"],
+  "sdk": 8,
+  "contributes": {
+    "panel": { "entry": "index.html", "scope": "global", "size": { "width": 420, "height": 640 } }
+  },
+  "agent": {
+    "summary": "Arma en este equipo el cartel con QR de la página de un negocio y deja leerlo para revisar que el QR lleve a esa página.",
+    "actions": [
+      {
+        "name": "armar_cartel",
+        "description": "Arma el cartel tamaño carta de un negocio: su nombre, un QR grande a la URL https de su página, hasta 3 productos con su precio y su WhatsApp si lo das. productos y precios van en el mismo orden. Reemplaza el cartel anterior y no publica nada.",
+        "kind": "write",
+        "input": {
+          "type": "object",
+          "properties": {
+            "nombre": { "type": "string", "maxLength": 80 },
+            "url": { "type": "string", "maxLength": 300 },
+            "tipo": { "type": "string", "maxLength": 8, "enum": ["comida", "servicio"] },
+            "eslogan": { "type": "string", "maxLength": 140 },
+            "whatsapp": { "type": "string", "maxLength": 24 },
+            "productos": { "type": "array", "maxItems": 40, "items": { "type": "string", "maxLength": 80 } },
+            "precios": { "type": "array", "maxItems": 40, "items": { "type": "number", "minimum": 0.01, "maximum": 1000000 } }
+          },
+          "required": ["nombre", "url"]
+        }
+      },
+      {
+        "name": "ver_cartel",
+        "description": "Lee el último cartel armado: el negocio, la URL, lo que dice su QR leído de la imagen, si coincide con la URL y la imagen del cartel.",
+        "kind": "read",
+        "input": { "type": "object" },
+        "output": {
+          "type": "object",
+          "properties": {
+            "hay": { "type": "boolean" },
+            "nombre": { "type": "string", "maxLength": 80 },
+            "url": { "type": "string", "maxLength": 300 },
+            "qr_dice": { "type": "string", "maxLength": 300 },
+            "qr_coincide": { "type": "boolean" },
+            "precios": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "imagen": { "type": "string", "maxLength": 36, "format": "deska-file" }
+          },
+          "required": ["hay"]
+        }
+      }
+    ]
+  }
+}

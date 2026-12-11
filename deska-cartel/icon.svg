@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- El glifo de la App (app/backend/web/index.html, .marca): dos puntos de tinta y el círculo azul del revisor con su palomita. -->
+  <rect width="64" height="64" rx="14" fill="#F6F1E7"/>
+  <g transform="translate(4.8 16) scale(1.6)">
+    <circle cx="4.5" cy="10" r="3.6" fill="#1C1917"/>
+    <circle cx="14" cy="10" r="3.6" fill="#1C1917"/>
+    <circle cx="26" cy="10" r="7" fill="#1F43A0"/>
+    <path d="m22.8 10.2 2.2 2.2 4.2-4.4" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

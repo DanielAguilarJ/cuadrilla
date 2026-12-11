@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cuadrilla Cartel</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="/__deska/sdk.js"></script>
+  <!-- jsQR 1.4.0 (Apache-2.0, vendor/LICENSE-jsQR.txt): lee el QR del cartel ya dibujado. Deja window.jsQR. -->
+  <script src="vendor/jsQR.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="barra">
+    <span class="marca">
+      <svg viewBox="0 0 34 20" aria-hidden="true"><circle class="m-punto" cx="4.5" cy="10" r="3.6"/><circle class="m-punto" cx="14" cy="10" r="3.6"/><circle class="m-sello" cx="26" cy="10" r="7"/><path class="m-check" d="m22.8 10.2 2.2 2.2 4.2-4.4"/></svg>
+      Cuadrilla Cartel
+    </span>
+    <span class="sin-red">Sin internet</span>
+  </header>
+
+  <main>
+    <section id="vacio" class="tarjeta">
+      <h1 class="titular">Todavía no hay cartel</h1>
+      <p>Este panel hace en tu equipo el cartel con QR de la página de tu negocio, listo para imprimir.</p>
+      <p class="secundario">Pídeselo a un agente de Deska, por ejemplo: «Haz el cartel con QR de Tamales Doña Chayo».</p>
+    </section>
+
+    <section id="cartel" class="tarjeta" hidden>
+      <h1 id="nombre" class="titular"></h1>
+      <p id="url" class="secundario url"></p>
+      <img id="imagen" class="hoja" alt="">
+      <p id="qr" class="qr"></p>
+      <div class="botones">
+        <button id="b-guardar" class="principal" type="button">Guardar imagen</button>
+        <button id="b-copiar" class="secundaria" type="button">Copiar imagen</button>
+      </div>
+      <p id="aviso" class="terciario" role="status"></p>
+      <p class="terciario">Tamaño carta. Se hizo en este equipo y no se publicó nada.</p>
+    </section>
+  </main>
+</body>
+</html>
