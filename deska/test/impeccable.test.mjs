@@ -92,8 +92,8 @@ test('emparejar: los errores del relevo se dicen con palabras de la persona', ()
   assert.ok(m, 'app.js tiene TEXTO_EMPAREJAR')
   const textos = new Function(`return ${m[1]}`)()
   for (const codigo of ['codigo_vencido', 'codigo_incorrecto']) {
-    // El relevo manda ese código con un mensaje que habla del puente; el panel no lo muestra tal cual.
-    assert.match(relevo, new RegExp(`error\\(\\d+, '${codigo}', '[^']*puente[^']*'\\)`), `el relevo sigue mandando ${codigo}`)
+    // El relevo manda ese código con su propio mensaje (desde núcleo r11, 2ffb8c3, ya sin «puente»); el panel usa el suyo.
+    assert.match(relevo, new RegExp(`error\\(\\d+, '${codigo}', '[^']+'\\)`), `el relevo sigue mandando ${codigo}`)
     assert.ok(textos[codigo], `el panel tiene texto para ${codigo}`)
     assert.doesNotMatch(textos[codigo], /puente|relevo/i)
   }
