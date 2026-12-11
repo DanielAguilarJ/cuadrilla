@@ -11,10 +11,10 @@ from __future__ import annotations
 import difflib
 import json
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any
 
-from .validar import _sin_acentos
+from .validar import _sin_acentos, leer_precio
 
 # Parecido mínimo entre dos nombres para tomarlos como el mismo producto
 # («Champurrado, vaso de medio litro» y «Champurrado (vaso de medio litro)»).
@@ -28,21 +28,9 @@ def normalizar(nombre: str) -> str:
 
 
 def precio(valor: Any) -> Decimal | None:
-    """El precio como número: 25, "25", "$25", "$25.00" y "25 pesos" dan 25."""
-    if isinstance(valor, bool) or valor is None:
-        return None
-    if isinstance(valor, (int, float)):
-        texto = str(valor)
-    else:
-        m = re.search(r"\d+(?:[.,]\d{1,2})?", str(valor))
-        if not m:
-            return None
-        texto = m.group(0).replace(",", ".")
-    try:
-        d = Decimal(texto).quantize(Decimal("0.01"))
-    except InvalidOperation:
-        return None
-    return d if d > 0 else None
+    """El precio como número, con el parser estricto de validar (M-2): «$1,250» es 1250 y lo
+    ambiguo («2 x 25») es None, que en el cotejo y en las respuestas lleva a preguntarle a la persona."""
+    return leer_precio(valor)[0]
 
 
 def pesos(d: Decimal | None) -> str:

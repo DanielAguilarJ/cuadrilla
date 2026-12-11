@@ -6,6 +6,7 @@ import base64
 import binascii
 import json
 import re
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 PIEZAS_VALIDAS = ("pagina", "cartel", "posts")
@@ -58,14 +59,70 @@ def whatsapp_dado_por_la_persona(numero: str, fuentes: list[str]) -> bool:
     return False
 
 
-def _precio_valido(p: Any) -> bool:
-    if isinstance(p, bool):
-        return False
-    if isinstance(p, (int, float)):
-        return p > 0
-    if isinstance(p, str):
-        return bool(re.search(r"\d", p))
-    return False
+# M-2 (revision/r5-codigo.md): un número escrito, con sus separadores («1,250.50», «25,5», «1.250»).
+_NUMERO_PRECIO = re.compile(r"\d[\d.,]*\d|\d")
+
+
+def _decimal_de(t: str) -> Decimal | None:
+    """Un número con separadores, sin adivinar. None si su forma es ambigua."""
+    separadores = [c for c in t if c in ",."]
+    if not separadores:
+        return Decimal(t)
+    if len(set(separadores)) == 2:
+        # Coma y punto: el último es el decimal (1 o 2 cifras) y el otro separa miles, en grupos de 3.
+        miles, dec = (",", ".") if t.rfind(".") > t.rfind(",") else (".", ",")
+        if t.count(dec) != 1:
+            return None
+        entero, centavos = t.split(dec)
+        grupos = entero.split(miles)
+        if not 1 <= len(centavos) <= 2 or not 1 <= len(grupos[0]) <= 3 or any(len(g) != 3 for g in grupos[1:]):
+            return None
+        return Decimal("".join(grupos) + "." + centavos)
+    sep = separadores[0]
+    grupos = t.split(sep)
+    if len(grupos) == 2 and 1 <= len(grupos[1]) <= 2:
+        return Decimal(grupos[0] + "." + grupos[1])  # «25,5», «25.50»: decimales
+    if 1 <= len(grupos[0]) <= 3 and all(len(g) == 3 for g in grupos[1:]):
+        return Decimal("".join(grupos))  # «1,250», «1.250», «1,250,000»: miles
+    return None
+
+
+def leer_precio(valor: Any) -> tuple[Decimal | None, str]:
+    """El precio como Decimal con dos decimales y «ok», o (None, «falta» | «ambiguo»).
+
+    Un solo parser para el plan del jefe, la relectura del revisor y las respuestas de la persona
+    (M-2). Con una sola clase de separador, tres cifras después son miles y una o dos son
+    decimales; con coma y punto, el último es el decimal. Más de un número («2 x 25», «25 o 30»)
+    o cualquier otra forma es «ambiguo»: no se adivina, se le pregunta a la persona. Los casos
+    están en app/pruebas/vectores-precio.json.
+    shortcut: «desde $450» se lee 450; si hace falta, tratar «desde» y «a partir de» como ambiguo.
+    """
+    if isinstance(valor, bool) or valor is None:
+        return None, "falta"
+    if isinstance(valor, (int, float)):
+        try:
+            d = Decimal(str(valor))
+        except InvalidOperation:
+            return None, "falta"
+    elif isinstance(valor, str):
+        numeros = _NUMERO_PRECIO.findall(valor)
+        if not numeros:
+            return None, "falta"
+        if len(numeros) > 1:
+            return None, "ambiguo"
+        d = _decimal_de(numeros[0])
+        if d is None:
+            return None, "ambiguo"
+    else:
+        return None, "falta"
+    if not d.is_finite() or d <= 0:
+        return None, "falta"
+    return d.quantize(Decimal("0.01")), "ok"
+
+
+def numero_precio(d: Decimal) -> int | float:
+    """El precio como lo guarda el plan: entero si no tiene centavos."""
+    return int(d) if d == d.to_integral_value() else float(d)
 
 
 def productos(texto_json: str) -> tuple[list[dict[str, Any]] | None, str]:
@@ -85,17 +142,18 @@ def productos(texto_json: str) -> tuple[list[dict[str, Any]] | None, str]:
         nombre = str(p.get("nombre") or "").strip()
         if not nombre:
             return None, f"el producto {i} no tiene nombre"
-        precio = p.get("precio")
-        if not _precio_valido(precio):
+        d, resultado = leer_precio(p.get("precio"))
+        if resultado == "ambiguo":
+            return None, (
+                f"el precio de «{nombre}» («{str(p.get('precio'))[:40]}») no es un solo precio claro. "
+                "No lo adivines: pregúntaselo a la persona con cuadrilla_preguntar"
+            )
+        if d is None:
             return None, (
                 f"falta el precio de «{nombre}». No lo inventes: pregúntaselo a la persona "
                 "con cuadrilla_preguntar"
             )
-        if isinstance(precio, str):
-            m = re.search(r"\d+(?:[.,]\d+)?", precio)
-            precio = float(m.group(0).replace(",", ".")) if m else precio
-            if isinstance(precio, float) and precio.is_integer():
-                precio = int(precio)
+        precio = numero_precio(d)
         limpio = {
             "nombre": nombre[:80],
             "precio": precio,
