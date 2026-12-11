@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Guion, limpiarAjuste, prendaPara, piezaDePrueba, COLORES } from '../guion.js';
+import { Guion, lugarDeFicha, limpiarAjuste, prendaPara, piezaDePrueba, COLORES } from '../guion.js';
 
 const fixture = (n) => JSON.parse(fs.readFileSync(new URL(`../fixtures/${n}.json`, import.meta.url)));
 const nuevo = () => new Guion({ nombreJefe: () => 'Chuy' });
@@ -188,6 +188,33 @@ test('r8 A-F1: en «trabajando» la escena dice lo mismo que la App (api_falsa: 
   const [v] = m.recibir({ encargo: { id: 'w', estado: 'trabajando', tareas: tareas('trabajando', 'pendiente', 'pendiente') } });
   assert.deepEqual(v.actores, ['pagina']);
   assert.ok(v.presenta);
+});
+
+test('r7 (integracion-personaje.md): la devolución concuerda con la pieza y no termina en «..»', () => {
+  const g = nuevo();
+  const [a] = g.recibir({ tipo: 'devuelta', tarea: 'pagina', rol: 'pagina', origen: 'revisor', motivo: 'La página abre: Intentamos abrir tu página y no abrió.' });
+  assert.equal(a.texto, 'Don Beto le devuelve tu página a Lupe para que la rehaga: La página abre: Intentamos abrir tu página y no abrió.');
+  const [b] = g.recibir({ tipo: 'devuelta', tarea: 'cartel', rol: 'cartel', origen: 'revisor', motivo: 'El QR no abre.' });
+  assert.match(b.texto, /a Toño para que lo rehaga: El QR no abre\.$/);
+  const [c] = g.recibir({ tipo: 'devuelta', tarea: 'posts', rol: 'redes', origen: 'revisor', motivo: '' });
+  assert.match(c.texto, /tus posts a Rosa para que los rehaga\.$/);
+  [a, b, c].forEach((x) => assert.ok(!/\.\.$/.test(x.texto), x.texto));
+});
+
+test('r7 (integracion-personaje.md): montada a mitad del encargo, la ficha va quieta y la línea dice lo de ahora', () => {
+  const nada = () => false, todo = () => true;
+  const tipos = (...t) => t.map((tipo) => ({ tipo }));
+  // la ficha a tiempo: antes del reparto se actúa; con el reparto aún en la cola, también (va antes)
+  assert.equal(lugarDeFicha(tipos('recibir', 'leer_foto'), nada), -1);
+  assert.equal(lugarDeFicha(tipos('leer_foto', 'repartir'), todo), -1);
+  assert.equal(lugarDeFicha(tipos('leer_foto', 'repartir', 'trabajar'), nada), 2);
+  // montada en «devuelto»: el guion da solo lo de ahora, sin reparto; aunque esté en la cola, la ficha es de antes
+  const g = nuevo();
+  const acc = g.recibir({ encargo: { id: 'dv', estado: 'trabajando', tareas: [{ id: 'pagina', rol: 'pagina', estado: 'trabajando' }] } })
+    .concat(g.recibir({ tipo: 'devuelta', tarea: 'pagina', rol: 'pagina', origen: 'revisor', motivo: 'No abre.' }));
+  assert.ok(!acc.some((x) => x.tipo === 'repartir'));
+  assert.equal(lugarDeFicha(acc, todo), 0);
+  assert.equal(lugarDeFicha(tipos('listo'), todo), 0); // ya terminado (falla 4, caso parecido)
 });
 
 test('punto 3: «listo» y el sello solo llevan las piezas del plan', () => {

@@ -4,7 +4,7 @@
 // lanza el evento «cuadrilla-personaje-listo». La escena 3D (escena.js + Three.js) se baja aparte y
 // después: la línea en palabras simples funciona aunque la escena no llegue o no haya WebGL.
 // Ninguna llamada lanza error: si algo falla, la App sigue igual.
-import { Guion, limpiarAjuste, prendaPara, COLORES, PRENDAS, PEINADOS, QUIEN, PRENDA_TEXTO, CLAVE } from './guion.js';
+import { Guion, lugarDeFicha, limpiarAjuste, prendaPara, COLORES, PRENDAS, PEINADOS, QUIEN, PRENDA_TEXTO, CLAVE } from './guion.js';
 
 const BASE = new URL('.', import.meta.url).href;
 const doc = document;
@@ -144,7 +144,6 @@ function desmontar() {
 // estado()). Se juntan y se ordenan como pasaron: las tareas informan, los pasos causan el cambio de estado.
 const PRIORIDAD = { tarea: 0, paso: 1, devuelta: 2, encargo: 3, estado: 4 };
 const ESTADO_DE = { pregunta: 'necesita_tu_ayuda', listo: 'listo', error: 'fallo' };
-const FINALES = ['listo', 'fallo', 'pausa', 'rechazo'];
 let lote = [];
 function aLote(e) {
   lote.push(e);
@@ -210,13 +209,11 @@ function fichaPublica(d) {
     const a = { tipo: 'anotar', clave: 'f:' + nombre, actores: ['jefe'], texto, datos: { vestido: vestido() } };
     // Si el reparto ya pasó (la App montó a mitad del encargo), la ficha es de antes: el letrero y la ropa
     // se ponen quietos y la línea sigue diciendo lo que pasa ahora (ensayo-personaje.md, falla 4).
-    const iReparto = hechas.findIndex((x) => x.tipo === 'repartir');
-    // Montada con el encargo ya terminado, el guion da solo el final, sin reparto: la ficha también es de antes.
-    const iFinal = hechas.findIndex((x) => FINALES.includes(x.tipo));
-    const repartoPasado = iReparto >= 0 && !cola.includes(hechas[iReparto]) && hechas[iReparto] !== enCurso;
-    if (repartoPasado || iFinal >= 0) {
+    // Montada con el encargo ya terminado o en «devuelto», sin reparto a la vista: también es de antes (guion.js, lugarDeFicha).
+    const lugar = lugarDeFicha(hechas, (x) => cola.includes(x) || x === enCurso);
+    if (lugar >= 0) {
       a.pasada = true;
-      hechas.splice(repartoPasado ? iReparto + 1 : iFinal, 0, a);
+      hechas.splice(lugar, 0, a);
       if (vista && vista.escena) vista.escena.recomponer([a], true);
       return true;
     }

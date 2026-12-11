@@ -315,10 +315,12 @@ Guion.prototype.desdeDevolucion = function (grupo) {
   grupo.forEach((d) => { const p = ROL_DE_TAREA[d.tarea]; if (PIEZAS.includes(p) && !piezas.includes(p)) piezas.push(p); });
   if (!piezas.length) { this.desconocidos++; return null; }
   piezas.forEach((p) => { this.devueltas.add(p); this.enTrabajo.delete(p); });
-  const motivo = String(grupo[0].motivo || '').trim();
+  // El motivo del núcleo ya trae su punto: se le quita para no terminar en «..» (integracion-personaje.md).
+  const motivo = String(grupo[0].motivo || '').trim().replace(/[\s.]+$/, '');
   const conMotivo = motivo && motivo.length <= 110 && sinDirecciones(motivo) ? `: ${motivo}` : '';
   const clave = 'd:' + piezas.join(',') + ':' + grupo[0].cuando;
-  const los = piezas.length > 1 || piezas[0] === 'posts' ? 'los' : 'lo';
+  // el pronombre concuerda con la pieza: tu página → la, tu cartel → lo, tus posts → los
+  const los = piezas.length > 1 || piezas[0] === 'posts' ? 'los' : piezas[0] === 'pagina' ? 'la' : 'lo';
   if (grupo[0].origen === 'persona') {
     return this.accion('devolver', clave, ['jefe', ...piezas], `Con tu respuesta, ${this.nombreJefe()} le pide a ${nombres(piezas)} que rehagan ${lista(piezas)}${conMotivo}.`.replace(/a (\S+) que rehagan/, (m, x) => (piezas.length === 1 ? `a ${x} que rehaga` : m)), { piezas, origen: 'persona' });
   }
@@ -398,6 +400,18 @@ Guion.prototype.desdeEstado = function (estado, clave, encargo, rastro) {
   }
 };
 
+// La ficha llega cuando el jefe anota el negocio, antes de repartir. Si ya hay una acción de después
+// (el reparto o cualquier paso posterior, como al montarse en «devuelto»), la ficha es de antes: va quieta
+// en ese lugar y no tapa la línea de lo que pasa ahora. Devuelve dónde ponerla, o -1 si se actúa ahora.
+// *pendiente(a)*: la acción aún no se ve (en la cola o en curso).
+const ANTES_DE_ANOTAR = ['recibir', 'leer_foto', 'preguntar', 'leer_respuesta', 'nuevo', 'anotar', 'vestirse'];
+function lugarDeFicha(acciones, pendiente) {
+  const i = acciones.findIndex((a) => !ANTES_DE_ANOTAR.includes(a.tipo));
+  if (i < 0) return -1;
+  if (acciones[i].tipo === 'repartir') return pendiente(acciones[i]) ? -1 : i + 1; // el reparto aún no se ve: la ficha va antes
+  return i;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Lo que la persona elige en «Tu cuadrilla». Se guarda en este navegador.
 // Sin los colores que ya llevan Lupe (nopal), Toño (grana), Rosa (rosa mexicano) y Don Beto (negro).
@@ -422,4 +436,4 @@ function limpiarAjuste(a) {
 }
 const prendaPara = (ajuste, tipo) => (ajuste.prenda !== 'auto' ? ajuste.prenda : PRENDA_POR_TIPO[tipo] || 'sombrero');
 
-export { Guion, limpiarAjuste, prendaPara, piezaDePrueba, COLORES, PRENDAS, PEINADOS, QUIEN, PRENDA_TEXTO, CLAVE, NOMBRE, OFICIO };
+export { Guion, lugarDeFicha, limpiarAjuste, prendaPara, piezaDePrueba, COLORES, PRENDAS, PEINADOS, QUIEN, PRENDA_TEXTO, CLAVE, NOMBRE, OFICIO };
