@@ -103,8 +103,14 @@
     const m = $('#' + pantalla);
     m.querySelector('.cita-texto').textContent = e.texto;
     const img = m.querySelector('.foto-mini'), g = leer(e.id);
-    img.hidden = !(g && g.foto);
-    if (g && g.foto) img.src = g.foto;
+    // Sin miniatura si el navegador no sabe dibujar la foto (HEIC en Chrome); se pinta una sola vez por foto.
+    img.onerror = () => { img.dataset.rota = '1'; img.hidden = true; };
+    const foto = (g && g.foto) || '';
+    if (img.dataset.foto !== String(foto.length) + foto.slice(-32)) {
+      img.dataset.foto = String(foto.length) + foto.slice(-32); img.dataset.rota = '';
+      if (foto) img.src = foto;
+    }
+    img.hidden = !foto || img.dataset.rota === '1';
   }
 
   // ---- Dictado --------------------------------------------------------------------
@@ -240,7 +246,9 @@
       lector.onerror = mal;
       lector.onload = () => {
         const img = new Image();
-        img.onerror = () => mal(new Error('no es una imagen'));
+        // Una foto que este navegador no sabe abrir (la HEIC del iPhone en Chrome) va tal cual: la API la convierte
+        // (app/backend/fotos.py, 40e1c7e). Si no es una imagen, la API la rechaza y aquí se dice en palabras.
+        img.onerror = () => ok(lector.result);
         img.onload = () => {
           const lado = Math.max(img.width, img.height), k = Math.min(1, 1600 / lado);
           const c = document.createElement('canvas');
@@ -255,9 +263,17 @@
   }
   inputFoto.addEventListener('change', async () => {
     const f = inputFoto.files[0]; if (!f) return;
+    if (f.size > 20 * 1024 * 1024) {
+      inputFoto.value = ''; fotoDatos = null; conFoto(false);
+      decirError(errorPedir, 'Esa foto pesa más de 20 MB. Prueba con otra o toma una nueva.'); return;
+    }
     try {
       fotoDatos = await reducir(f);
-      $('#fotoMini').src = fotoDatos; conFoto(true); decirError(errorPedir, '');
+      // Sin miniatura si el navegador no la sabe dibujar (HEIC en Chrome): un ícono de foto con el nombre del archivo.
+      const mini = $('#fotoMini'), icono = $('#fotoIcono'), nombre = $('#fotoNombre');
+      mini.hidden = false; icono.hidden = true; nombre.textContent = 'La cuadrilla la va a leer.';
+      mini.onerror = () => { mini.hidden = true; icono.hidden = false; nombre.textContent = `${f.name}. La cuadrilla la va a leer.`; };
+      mini.src = fotoDatos; conFoto(true); decirError(errorPedir, '');
       anunciar('Tu foto está lista.');
     } catch (_) {
       inputFoto.value = ''; fotoDatos = null; conFoto(false);

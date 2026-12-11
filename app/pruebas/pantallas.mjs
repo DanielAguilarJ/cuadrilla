@@ -117,6 +117,23 @@ const PRUEBAS = {
     await p.waitForURL(/#\/e\//, { timeout: 3000 }).catch(() => {});
     return aviso && falsa.recibidos.length === antes + 1;
   },
+  'una foto que el navegador no sabe abrir (HEIC) se manda tal cual': async ({ abrir, falsa }) => {
+    const p = await abrir('#/');
+    await p.locator('#foto').setInputFiles({ name: 'menu.heic', mimeType: 'image/heic', buffer: Buffer.from('ftypheic falso para la prueba') });
+    await espera(300);
+    const lista = await p.locator('#fotoLista').isVisible();
+    await p.locator('#enviar').click();
+    await p.waitForURL(/#\/e\//, { timeout: 3000 }).catch(() => {});
+    const r = falsa.recibidos.filter((x) => x.ruta === '/api/encargos').at(-1);
+    return lista && r && String(r.cuerpo.foto).startsWith('data:image/heic;base64,');
+  },
+  'una foto sin vista previa muestra un ícono con su nombre, no un cuadro vacío': async ({ abrir }) => {
+    const p = await abrir('#/');
+    await p.locator('#foto').setInputFiles({ name: 'menu.heic', mimeType: 'image/heic', buffer: Buffer.from('ftypheic falso para la prueba') });
+    await espera(300);
+    return !(await p.locator('#fotoMini').isVisible()) && (await p.locator('#fotoIcono').isVisible())
+      && (await texto(p, '#fotoNombre')) === 'menu.heic. La cuadrilla la va a leer.';
+  },
   'la portada promete pedidos o citas, no solo pedidos': async ({ abrir }) => {
     const p = await abrir('#/');
     return (await p.locator('.recibes').innerText()).includes('Tu página en internet, con pedidos o citas por WhatsApp');
@@ -203,6 +220,8 @@ const INVERSIONES = [
   ['al hacer un encargo queda en «Tus encargos» con lo que escribió', 'cuadrilla.js', 'misAgregar(d.id, cuerpo.texto, new Date().toISOString());', ''],
   ['el ejemplo de la foto abre el selector de fotos', 'cuadrilla.js', 'if (ejemploConFoto && !fotoDatos) inputFoto.click();', 'if (false) inputFoto.click();'],
   ['«te mando la foto» sin foto avisa una vez y luego deja mandar', 'cuadrilla.js', 'if (!fotoDatos && (ejemploConFoto || diceFoto(texto.value)) && avisoFoto !== texto.value) {', 'if (false) {'],
+  ['una foto que el navegador no sabe abrir (HEIC) se manda tal cual', 'cuadrilla.js', 'img.onerror = () => ok(lector.result);', "img.onerror = () => mal(new Error('no es una imagen'));"],
+  ['una foto sin vista previa muestra un ícono con su nombre, no un cuadro vacío', 'cuadrilla.js', 'mini.onerror = () => { mini.hidden = true; icono.hidden = false;', 'mini.onerror = () => { mini.hidden = false;'],
   ['la portada promete pedidos o citas, no solo pedidos', 'index.html', 'Tu página en internet, con pedidos o citas por WhatsApp', 'Tu página en internet, con pedidos por WhatsApp'],
   ['la nota de la pregunta dice que lo demás lo decide tu cuadrilla', 'index.html', 'Todo lo demás lo decide tu cuadrilla.', 'Todo lo demás lo decide el jefe.'],
   ['la opción de precio dice de dónde sale y se manda tal cual llegó', 'cuadrilla.js', '<span class="oculto">, </span>', ''],

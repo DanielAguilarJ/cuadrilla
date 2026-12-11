@@ -191,6 +191,8 @@ svg.i-chico { width: 18px; height: 18px; }
 .foto-lista { display: none; align-items: center; gap: 14px; padding: 8px 8px 8px 8px; border-radius: var(--radio-chico);
   background: var(--tinte-ok); color: var(--tinta); }
 .foto-lista img { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; flex: none; }
+.foto-icono { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 8px; flex: none; background: var(--tinte-anil); color: var(--anil); }
+.foto-lista span.chico { overflow-wrap: anywhere; }
 .foto-lista b { display: block; font-weight: 650; }
 .foto-lista span.chico { display: block; color: var(--tinta-suave); }
 .foto-lista .boton-texto { margin-left: auto; font-size: var(--t-chico); }
