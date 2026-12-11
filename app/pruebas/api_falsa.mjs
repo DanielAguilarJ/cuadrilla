@@ -119,7 +119,7 @@ export function encargos() {
   pon('fallo', encargo('fallo', 'fallo', [JEFE_LISTO, PAG.fallo, CAR.pendiente, POS.pendiente, REV.pendiente], { entrega: null }));
   // Kiro cortó por límite de uso (núcleo 590be26, motor.py SIN_CUOTA, texto de r7-uso B5): fallo con sin_cuota y el motivo en la tarea cortada.
   pon('sin-cuota', encargo('sin-cuota', 'fallo', [JEFE_LISTO,
-    tarea('pagina', 'pagina', 'Tu página', 'fallo', 'La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está guardado: vuelve a intentarlo más tarde.', 120),
+    tarea('pagina', 'pagina', 'Tu página', 'fallo', 'La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está bien: vuelve a intentarlo más tarde.', 120),
     CAR.pendiente, POS.pendiente, REV.pendiente], { entrega: null, sin_cuota: true }));
   pon('rechazado', encargo('rechazado', 'fallo', [tarea('jefe', 'jefe', 'Entender tu encargo', 'fallo', 'Nos pediste cobrar con tarjeta desde tu página. La cuadrilla no maneja cobros ni dinero.', 30)],
     { rechazado: true, tipo: null, texto: 'Quiero que mi página cobre con tarjeta y me deposite cada día.' }));

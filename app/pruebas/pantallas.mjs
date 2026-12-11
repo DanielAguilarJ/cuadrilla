@@ -89,7 +89,7 @@ const PRUEBAS = {
     return (await texto(p, '#f-ante')) === 'Pausa de nuestro lado' && (await texto(p, '#f-titulo')) === 'Tu encargo quedó en pausa'
       && !(await p.locator('#f-cambiar').isVisible()) && (await p.locator('#f-otra').isVisible())
       && (await p.locator('#f-otra').getAttribute('class')).includes('boton-secundario')
-      && (await texto(p, '#f-motivo')) === 'La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está guardado: vuelve a intentarlo más tarde.'
+      && (await texto(p, '#f-motivo')) === 'La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está bien: vuelve a intentarlo más tarde.'
       && (await texto(p, '#f-tareas')).includes('En pausa') && !(await texto(p, '#f-tareas')).includes('Falló');
   },
   'un fallo de verdad sigue ofreciendo cambiar el encargo e intentar otra vez': async ({ abrir }) => {
@@ -177,6 +177,12 @@ const PRUEBAS = {
     const [a, b, c, d] = [await abrir('#/e/revisando', { init: sinFoto }), await abrir('#/e/listo', { init: sinFoto }), await abrir('#/e/revisando'), await abrir('#/e/listo')];
     return (await lectura(a)).endsWith('Volvió a leer tu mensaje') && (await linea(b)) === 'El revisor volvió a leer cada precio en tu mensaje:'
       && (await lectura(c)).endsWith('Volvió a leer tu mensaje y tu foto') && (await linea(d)) === 'El revisor volvió a leer cada precio en tu mensaje y tu foto:';
+  },
+  'en el fallo, «la misma foto» solo si hay una foto que volver a mandar': async ({ abrir }) => {
+    const sin = await abrir('#/e/fallo');
+    const con = await abrir('#/e/fallo', { init: () => { if (window === window.top) sessionStorage.setItem('cuadrilla:fallo', JSON.stringify({ texto: 'x', foto: 'data:image/png;base64,iVBORw0KGgo=' })); } });
+    return (await texto(sin, '#f-tranquila')) === 'No se publicó nada a tu nombre. Si lo intentas otra vez, usamos el mismo texto.'
+      && (await texto(con, '#f-tranquila')) === 'No se publicó nada a tu nombre. Si lo intentas otra vez, usamos el mismo texto y la misma foto.';
   },
   'B6: la ficha dice cómo corregir algo': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando');
@@ -538,6 +544,7 @@ const INVERSIONES = [
   ['la foto se nombra solo si el encargo traía foto', 'cuadrilla.js', "return !!(g && g.foto) || textos.some(", 'return true || textos.some('],
   ['la foto se nombra solo si el encargo traía foto', 'cuadrilla.js', "x.herramienta === 'cuadrilla_guardar_lectura' && !conFoto ?", 'false ?'],
   ['la foto se nombra solo si el encargo traía foto', 'cuadrilla.js', "en tu mensaje${conFoto ? ' y tu foto' : ''}:", 'en tu mensaje:'],
+  ['en el fallo, «la misma foto» solo si hay una foto que volver a mandar', 'cuadrilla.js', "mismo = gf && gf.foto ? 'el mismo texto y la misma foto'", "mismo = true ? 'el mismo texto y la misma foto'"],
   ['B6: la ficha dice cómo corregir algo', 'index.html', '¿Algo está mal? Espera a que termine y toca «Hacer otro encargo» para decirnos qué cambiar.', ''],
   ['B8: cuenta pasos, no partes', 'cuadrilla.js', 'pasos listos`', 'partes listas`'],
   ['B9 y B10: el comprobante explica el total y dice lo que hizo el revisor', 'cuadrilla.js', "(nPrecios ? `: ${nPrecios}", "(false ? `: ${nPrecios}"],

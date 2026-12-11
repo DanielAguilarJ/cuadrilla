@@ -859,9 +859,9 @@
     }).join('');
     const pag = e.tareas.find((t) => t.rol === 'pagina');
     const publicada = pag && (pag.estado === 'lista' || pag.estado === 'revisando');
-    $('#f-tranquila').textContent = publicada
-      ? 'Tu página sí quedó publicada. Si lo intentas otra vez, usamos el mismo texto y la misma foto.'
-      : 'No se publicó nada a tu nombre. Si lo intentas otra vez, usamos el mismo texto y la misma foto.';
+    // «Intentar otra vez» manda la foto guardada en este navegador: sin ella, no se promete la misma foto.
+    const gf = leer(e.id), mismo = gf && gf.foto ? 'el mismo texto y la misma foto' : 'el mismo texto';
+    $('#f-tranquila').textContent = (publicada ? 'Tu página sí quedó publicada.' : 'No se publicó nada a tu nombre.') + ` Si lo intentas otra vez, usamos ${mismo}.`;
     $('#f-cambiar').href = '#/pedir?texto=' + encodeURIComponent(e.texto);
     const errorF = $('#errorFallo');
     decirError(errorF, '');
