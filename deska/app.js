@@ -57,6 +57,8 @@ const sigueEnviada = (firma, d) => firma !== undefined && firma !== '' && firma 
 const opcionesVisibles = (opciones) => (opciones || []).filter((o) => !/^otro precio$/i.test(String(o).trim()))
 // sin_cuota (núcleo 590be26): a Kiro se le acabaron los turnos. El encargo no estaba mal: es una pausa, no un fallo.
 const esPausa = (d) => !!d && d.estado === 'fallo' && d.sin_cuota === true
+// La tarea cortada por la pausa se pinta como una en espera, sin el borde ni el icono rojos de una falla (la App, cuadrilla.js:852).
+const estadoTarea = (d, t) => (esPausa(d) && t.estado === 'fallo' ? 'pausa' : t.estado)
 // Núcleo r9 (2e9e84e): el puente sube negocio.tipo. Con él la página dice citas o pedidos, como la App
 // (cuadrilla.js:722); sin él (puente viejo, o antes del plan) queda el texto que sirve para los dos.
 const textoPagina = (d) => { const tipo = d && d.negocio && d.negocio.tipo; return tipo === 'servicio' ? 'Mándala a tus clientes. Desde ahí ven tus servicios y te piden cita por WhatsApp.' : tipo === 'comida' ? 'Mándala a tus clientes. Desde ahí ven lo que vendes y te piden por WhatsApp.' : 'Mándala a tus clientes. Desde ahí ven lo que ofreces y te escriben por WhatsApp.' }
@@ -97,6 +99,19 @@ function repartirPruebas(comp) {
 
 // El precio de una fila «Precio: X» del núcleo, sin el punto que cierra la frase («Tú confirmaste $22.» da «$22»).
 const precioDe = (evidencia) => (String(evidencia || '').match(/\$\s?\d+(?:[.,]\d+)*/) || [''])[0]
+
+// La línea sobre los precios releídos nombra la foto solo si el encargo la trae. El puente no sube la foto ni si la
+// hay; lo dice el propio revisor, que nombra lo que leyó (app/backend/motor.py, _fuente): «tu mensaje» sin foto,
+// «tu menú» o «tu lista de precios» con foto. Se busca en su detalle y en las filas de precio. Sin su frase, no se
+// dice dónde leyó.
+function lineaPrecios(d) {
+  const rev = ((d && d.tareas) || []).find((t) => t.id === 'revisor')
+  const filas = ((d && d.entrega && d.entrega.comprobante) || []).filter(esPrecio)
+  const dijo = [rev && rev.detalle, ...filas.map((f) => f.evidencia)].join(' ')
+  if (/\btu (menú|lista de precios)/.test(dijo)) return 'El revisor volvió a leer cada precio en tu mensaje y tu foto:'
+  if (/\btu mensaje\b/.test(dijo)) return 'El revisor volvió a leer cada precio en tu mensaje:'
+  return 'El revisor volvió a leer cada precio:'
+}
 // --- fin de las pruebas en palabras ---------------------------------------------
 
 function h(tag, props = {}, ...hijos) {
@@ -498,7 +513,7 @@ const refrescar = {
 
     // Lo que hace cada quien
     $('d-hueco').hidden = !(tareas.length <= 1 && ACTIVOS.has(d.estado))
-    $('d-tareas').replaceChildren(...tareas.map((t) => h('li', { class: 'tarea', 'data-estado': t.estado },
+    $('d-tareas').replaceChildren(...tareas.map((t) => h('li', { class: 'tarea', 'data-estado': estadoTarea(d, t) },
       h('div', { class: 'tarea-cabeza' },
         h('span', { class: 'icono-caja' }, icono(iconoRol(t))),
         h('span', { class: 'tarea-rol' }, nombreRol(t)),
@@ -579,10 +594,11 @@ function pintarComprobante(d) {
   $('c-resultado').textContent = `${ok} de ${pruebas.length} pruebas bien`
   // Una fila por prueba, como el recibo de la App: círculo con palomita o equis, nombre en palabras, resultado y evidencia.
   const { arriba, tecnicas } = repartirPruebas(pruebas)
-  $('c-pruebas').replaceChildren(...arriba.map(filaPrueba))
+  const linea = lineaPrecios(d)
+  $('c-pruebas').replaceChildren(...arriba.map((f) => filaPrueba(f, linea)))
   $('c-tecnicas').hidden = !tecnicas.length
   $('c-tecnicas-titulo').textContent = `Pruebas técnicas (${tecnicas.length}) · todas bien`
-  $('c-tecnicas-lista').replaceChildren(...tecnicas.map(filaPrueba))
+  $('c-tecnicas-lista').replaceChildren(...tecnicas.map((f) => filaPrueba(f, linea)))
   const sello = $('c-sello')
   sello.hidden = malas > 0
   if (!malas) {
@@ -593,7 +609,7 @@ function pintarComprobante(d) {
   }
 }
 
-function filaPrueba(f) {
+function filaPrueba(f, linea) {
   const bien = f.resultado === 'ok'
   return h('li', { 'data-resultado': bien ? 'ok' : 'fallo' },
     h('span', { class: 'marca-prueba', 'aria-hidden': 'true' }, icono(bien ? 'check' : 'x')),
@@ -601,7 +617,7 @@ function filaPrueba(f) {
     h('p', { class: 'prueba-resultado' }, bien ? 'Bien' : 'No funciona'),
     f.evidencia ? h('p', { class: 'prueba-evidencia' }, conDirecciones(f.evidencia)) : null,
     f.precios.length ? h('div', { class: 'precios' },
-      h('p', { class: 'terciario' }, 'El revisor volvió a leer cada precio en tu mensaje y tu foto:'),
+      h('p', { class: 'terciario' }, linea),
       h('ul', {}, f.precios.map(filaPrecio))) : null)
 }
 

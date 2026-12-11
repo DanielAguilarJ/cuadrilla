@@ -252,7 +252,7 @@ button.fila-encargo:hover { border-color: var(--anil); }
 .tarea-detalle { margin-top: 2px; color: var(--deska-text-secondary); }
 .tarea[data-estado="trabajando"], .tarea[data-estado="revisando"] { border-color: var(--anil); }
 .tarea[data-estado="trabajando"] .tarea-detalle, .tarea[data-estado="revisando"] .tarea-detalle { color: var(--deska-text); }
-.tarea[data-estado="pendiente"] .icono-caja { background: transparent; box-shadow: inset 0 0 0 1.5px var(--deska-border); color: var(--deska-text-secondary); }
+.tarea[data-estado="pendiente"] .icono-caja, .tarea[data-estado="pausa"] .icono-caja { background: transparent; box-shadow: inset 0 0 0 1.5px var(--deska-border); color: var(--deska-text-secondary); }
 .tarea[data-estado="lista"] .icono-caja { background: var(--tinte-ok); color: var(--ok); }
 .tarea[data-estado="fallo"] { border-color: var(--fallo); }
 .tarea[data-estado="fallo"] .icono-caja { background: var(--tinte-fallo); color: var(--fallo); }
