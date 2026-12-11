@@ -120,6 +120,37 @@ def leer_precio(valor: Any) -> tuple[Decimal | None, str]:
     return d.quantize(Decimal("0.01")), "ok"
 
 
+# Un teléfono escrito: «55 0000 0000», «(55) 0000-0000», «5500000000», «+52 1 55 0000 0000». Sin saltos de
+# línea entre las partes, y la lada de país solo con «+», para no comerse un precio que va antes («$25 55 …»).
+_TELEFONO = re.compile(r"(?<!\d)(?:\+\d{1,3}[ -]?(?:1[ -]?)?)?\(?\d{2,3}\)?[ -]?\d{3,4}[ -]?\d{4}(?!\d)")
+
+
+def precios_escritos(escrito: str) -> set[Decimal]:
+    """Los precios que aparecen escritos en un texto de la persona, cada número con el lector de M-2.
+
+    Antes se quitan los teléfonos (8 cifras o más, con espacios o guiones): del «55 0000 0000»
+    del WhatsApp no sale un precio de $55.
+    """
+    sin_telefonos = _TELEFONO.sub(" ", escrito or "")
+    vistos = set()
+    for t in _NUMERO_PRECIO.findall(sin_telefonos):
+        d = _decimal_de(t)
+        if d is not None and d > 0:
+            vistos.add(d.quantize(Decimal("0.01")))
+    return vistos
+
+
+def precios_sin_fuente(productos: list[dict[str, Any]], fuentes: list[str]) -> list[dict[str, Any]]:
+    """Núcleo r6: sin foto, los productos del plan cuyo precio no escribió la persona en *fuentes*."""
+    escritos = precios_escritos("\n".join(str(f or "") for f in fuentes))
+    faltan = []
+    for p in productos:
+        d, _ = leer_precio(p.get("precio"))
+        if d is None or d not in escritos:
+            faltan.append(p)
+    return faltan
+
+
 # b2 (revision/r5-plan-ux.md): frases de relleno que hacen que una página parezca hecha en serie.
 RELLENO = ("con cariño", "como en casa", "calidad", "el mejor sabor", "experiencia")
 

@@ -47,6 +47,13 @@ DEMO_ELEGIDA = "tamales"
 NEG: dict = {}
 
 
+def texto_encargo() -> str:
+    """Lo que escribe la persona: su encargo y su lista con precios. Sin foto, el jefe solo puede
+    guardar precios que ella escribió (núcleo r6, parte 1)."""
+    lista = "; ".join(f"{p['nombre']} ${p['precio']}" for p in NEG["productos"])
+    return f"{DEMOS[DEMO_ELEGIDA][1]}. Vendo: {lista}."
+
+
 def cargar_demo(nombre: str) -> None:
     global NEG, DEMO_ELEGIDA
     DEMO_ELEGIDA = nombre
@@ -160,7 +167,7 @@ async def principal(puerto: int, datos: Path, quedarse: int = 0) -> int:
             revisar(r.status == 400, f"sin texto se rechaza (400): {r.status}")
 
             t0 = time.monotonic()
-            r = await s.post(f"{base}/api/encargos", json={"texto": DEMOS[DEMO_ELEGIDA][1]})
+            r = await s.post(f"{base}/api/encargos", json={"texto": texto_encargo()})
             cuerpo = await r.json()
             revisar(r.status == 201 and cuerpo.get("estado") == "recibido", f"POST /api/encargos -> 201 recibido: {r.status} {cuerpo}")
             eid = cuerpo["id"]

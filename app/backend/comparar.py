@@ -14,7 +14,7 @@ import re
 from decimal import Decimal
 from typing import Any
 
-from .validar import _NUMERO_PRECIO, _decimal_de, _sin_acentos, leer_precio
+from .validar import _sin_acentos, leer_precio, precios_escritos
 
 # Parecido mínimo entre dos nombres para tomarlos como el mismo producto
 # («Champurrado, vaso de medio litro» y «Champurrado (vaso de medio litro)»).
@@ -166,16 +166,6 @@ def frase(cot: dict[str, Any], fuente: str = "tu menú") -> str:
     if dudas:
         texto += f". Falta aclarar {dudas}" if dudas > 1 else ". Falta aclarar 1"
     return texto + "."
-
-
-def precios_escritos(escrito: str) -> set[Decimal]:
-    """Los precios que aparecen escritos en el texto de la persona (cada número, con el parser estricto)."""
-    vistos = set()
-    for t in _NUMERO_PRECIO.findall(escrito or ""):
-        d = _decimal_de(t)
-        if d is not None and d > 0:
-            vistos.add(d.quantize(Decimal("0.01")))
-    return vistos
 
 
 def _origen(valor: Decimal, quien: str, otro: Decimal | None, escritos: set[Decimal], hay_foto: bool) -> str:

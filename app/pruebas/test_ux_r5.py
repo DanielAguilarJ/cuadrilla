@@ -40,7 +40,8 @@ def guardar_plan(texto, descripcion, eslogan="", desc_producto=""):
     m = nuevo_motor()
 
     async def correr():
-        e = await m.almacen.crear(texto, "5500000000", None)
+        # Sin foto el precio tiene que estar escrito (núcleo r6, parte 1): va al final del texto.
+        e = await m.almacen.crear(f"{texto}. Tamal verde a $25.", "5500000000", None)
         await m.almacen.cambiar(e["id"], lambda e: e.__setitem__("estado", "planeando"))
         r = await m.herramienta_agente("cuadrilla_guardar_plan", {
             "encargo_id": e["id"], "nombre": "Tamales Doña Chayo", "eslogan": eslogan, "descripcion": descripcion,

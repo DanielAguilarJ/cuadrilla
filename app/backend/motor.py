@@ -762,6 +762,14 @@ class Motor:
                 negocio[k] = a[k].strip()
         if not negocio["nombre"]:
             return {"ok": False, "error": "falta el nombre del negocio"}
+        # Núcleo r6, parte 1: sin foto, cada precio sale de lo que la persona escribió o respondió.
+        if not e.get("foto"):
+            faltan = validar.precios_sin_fuente(productos, fuentes)
+            if faltan:
+                lista = ", ".join(f"{p['nombre']} a {comparar.pesos(validar.leer_precio(p['precio'])[0])}" for p in faltan)
+                return {"ok": False, "error": f"estos precios no los escribió la persona y no hay foto: {lista}. "
+                                              "No los inventes: pregúntale con cuadrilla_preguntar sus productos con "
+                                              "su precio."}
         # b2 (r5-plan-ux): ni el eslogan ni las descripciones llevan relleno que la persona no dijo.
         # shortcut: solo se mira lo que escribió; si la frase está en su foto, también se rechaza.
         campos = [("el eslogan", negocio["eslogan"]), ("la descripción", negocio["descripcion"])] + [
