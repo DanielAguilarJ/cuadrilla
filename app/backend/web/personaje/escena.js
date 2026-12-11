@@ -156,6 +156,18 @@ export const MARGEN_FOCO = 1.15;
 // En el celular, mientras Don Beto camina por el pasillo de atrás, la cámara mira más desde arriba para que
 // las muñecas de adelante no lo tapen (r4). Solo esa cámara cambia: ni su ruta ni el lugar de nadie.
 export const ELEV_RUTA = 0.9;
+// r8: en el celular, el reparto se ve más desde arriba (la plaquita de Chuy, atrás, queda sobre el atril de Lupe)
+export const ELEV_REPARTO = 0.8;
+// r8: al sellar en el celular el cuadro tiene a toda la cuadrilla y no sigue a Don Beto pieza por pieza
+export const SELLO_ENTERO = true;
+// r8: plaquitas y sellos (las usa _sonda): una plaquita está tapada si algo más cerca cubre más de este tanto
+export const TAPA_PLACA = 0.2;
+// r8: al devolver, Don Beto se para delante de la pieza y a su derecha, sin tapar su sello (antes se quedaba atrás, tapado por Toño)
+export const JUNTO_X = 0.62, JUNTO_Z = 0.5;
+export function juntoDe(D, p) {
+  const [x, z] = D.pieza[p], lado = x + JUNTO_X + 0.3 < D.mesa.w / 2 ? 1 : -1; // a la derecha, o a la izquierda si no cabe en la mesa
+  return { x: x + lado * JUNTO_X, z: z + JUNTO_Z };
+}
 // Reglas de encuadre (r5), en coordenadas de pantalla de -1 a 1; las usan _sonda() y las pruebas.
 // Una cabeza «en cuadro» (su centro dentro) no puede salirse por la orilla.
 export function cabezaCortada(c) {
@@ -328,7 +340,7 @@ function texPlaca(nombre, oficio) {
 }
 
 // ---- la escena -----------------------------------------------------------------------------------
-const DISPOSICION = {
+export const DISPOSICION = {
   // Cada trabajador tiene su pieza a la derecha, para que no la tape: así se ve quién hace qué.
   ancho: {
     casa: { jefe: [-3.6, -0.25], pagina: [-2.18, -0.3], cartel: [-0.38, -0.3], posts: [1.42, -0.3], revisor: [3.6, -0.25] },
@@ -358,7 +370,7 @@ const DURA = {
 
 function modeloVacio() {
   return {
-    hojaJefe: 0, hojaRevisor: 0, libreta: 0, mano: null, final: null, revisorEn: null, notas: [], guirnalda: 0,
+    hojaJefe: 0, hojaRevisor: 0, libreta: 0, mano: null, final: null, revisorEn: null, revisorJunto: null, notas: [], guirnalda: 0,
     letrero: '', prenda: 'sombrero',
     pagina: { bloques: 0, subida: 0, marca: null, devuelta: 0 },
     cartel: { salido: 0, marca: null, devuelta: 0 },
@@ -604,6 +616,8 @@ export function crear(caja, opciones) {
   // El revisor sella desde atrás de cada pieza, de frente a quien mira; camina por el pasillo de atrás.
   function puesto(p) { const [x, z] = D.pieza[p]; return { x: x + (D.lado || 0), z: z - D.atras }; }
   function carril(p) { const [x] = D.pieza[p]; return { x: x + (D.lado || 0), z: D.pasillo }; }
+  // r8: al devolver una pieza, Don Beto se para delante de ella y a su derecha: nadie queda entre él y la cámara
+  function junto(p) { return juntoDe(D, p); }
   function aplicarDisposicion() {
     const w = caja.clientWidth || 640, h = caja.clientHeight || 300;
     const nuevo = w / h < 2.1 ? 'angosto' : 'ancho';
@@ -641,6 +655,7 @@ export function crear(caja, opciones) {
   const cam = { x: 0, y: 0, z: 0, d: 10, elev: 0.4, lista: false };
   let camObj = null, foco = null, alzar = false; // alzar: Don Beto va por el pasillo de atrás (r4)
   let trabajan = []; // r7: las muñecas que trabajan en la acción de ahora; quedan enteras en cuadro
+  let elevFoco = null; // r8: en el reparto la cámara mira más desde arriba, para que el atril no tape la plaquita de Chuy
   const fueraDe = (b) => b.x0 < -1 || b.x1 > 1 || b.y0 < -1 || b.y1 > 1;
   const GENERAL = ['repartir', 'listo', 'fallo', 'rechazo', 'pausa', 'nuevo', 'esperar'];
   function cajaDe(quienes) {
@@ -650,6 +665,7 @@ export function crear(caja, opciones) {
       const c = casa(k); meter(c.x, c.z);
       if (PIEZAS.includes(k)) { const [x, z] = D.pieza[k]; meter(x, z); }
       if (k === 'revisor' && M.revisorEn) { const s = puesto(M.revisorEn); meter(s.x, s.z); }
+      if (k === 'revisor' && M.revisorJunto) { const s = junto(M.revisorJunto); meter(s.x, s.z); }
     });
     if (alzar && obj.revisor && Number.isFinite(obj.revisor.x)) meter(obj.revisor.x, obj.revisor.z); // Don Beto donde va ahora
     // r5: quien quede en ese tramo de la mesa entra entero al cuadro, para que ninguna cabeza quede cortada
@@ -668,7 +684,7 @@ export function crear(caja, opciones) {
       const c = casa('jefe');
       caj = [c.x - 0.62, c.x + 0.62, 0.0, 1.85, c.z - 0.45, c.z + 0.45]; mira = [c.x, 0.95, c.z]; elev = 0.14;
     } else if (modo === 'angosto' && foco && foco.length) {
-      const b = cajaDe(foco); caj = b.caj; mira = b.mira; elev = alzar ? ELEV_RUTA : 0.4;
+      const b = cajaDe(foco); caj = b.caj; mira = b.mira; elev = alzar ? ELEV_RUTA : elevFoco || 0.4;
     }
     camObj = encajar(caj, mira, elev);
     // r6: con la cámara ya asentada, ninguna cabeza en cuadro queda cortada (con sombrero): quien quede en la
@@ -725,6 +741,9 @@ export function crear(caja, opciones) {
     let q = (a.actores || []).filter((k) => QUIENES.includes(k));
     // el revisor recorre las piezas: se encuadran él y todas las que va a sellar
     if (a.tipo === 'sellar' || a.tipo === 'marcar') q = ['revisor', ...((a.datos && a.datos.piezas) || PIEZAS)];
+    // r8: al sellar, el cuadro tiene a toda la cuadrilla y no se corre (antes seguía a Don Beto y cortaba a Chuy y Lupe)
+    if (SELLO_ENTERO && (a.tipo === 'sellar' || a.tipo === 'marcar')) q = QUIENES.slice();
+    elevFoco = null;
     foco = GENERAL.includes(a.tipo) || !q.length ? null : q; alzar = a.tipo === 'sellar' || a.tipo === 'marcar';
     encuadrar(true);
   }
@@ -734,6 +753,7 @@ export function crear(caja, opciones) {
     const c = casa(k);
     o.x = c.x; o.z = c.z; o.giro = 0; o.cabX = k === 'jefe' || k === 'revisor' ? 0.04 : 0.16;
     if (k === 'revisor' && M.revisorEn) { const s = puesto(M.revisorEn); o.x = s.x; o.z = s.z; o.giro = 0; }
+    if (k === 'revisor' && M.revisorJunto) { const s = junto(M.revisorJunto); o.x = s.x; o.z = s.z; o.giro = 0; }
     if (M.mano === k) { o.bDz = 2.7; o.bDx = -0.15; o.cabX = -0.08; }
     if (M.final === 'fallo') {
       if (k === 'jefe') { o.bIz = -1.0; o.bDz = 1.0; o.bIx = -0.6; o.bDx = -0.6; o.hombro = 0.06; o.cabZ = 0.26; o.cabX = 0.14; }
@@ -756,7 +776,7 @@ export function crear(caja, opciones) {
   function hacer(a) {
     const d = a.datos || {};
     const A = { dur: DURA[a.tipo] || 1.2, inicio() {}, paso() {}, fin() {} };
-    const limpiar = (x) => { if (x !== 'revisor') M.revisorEn = null; M.mano = null; if (a.tipo !== 'listo') M.guirnalda = 0; M.final = null; };
+    const limpiar = (x) => { if (x !== 'revisor') M.revisorEn = null; M.revisorJunto = null; M.mano = null; if (a.tipo !== 'listo') M.guirnalda = 0; M.final = null; };
     const quitarNota = (p) => { M.notas = M.notas.filter((n) => n !== p); };
     A.inicio = () => limpiar();
     switch (a.tipo) {
@@ -794,7 +814,7 @@ export function crear(caja, opciones) {
             const a0 = 0.12 + i * 0.25, a1 = a0 + 0.3;
             const n = notas[PIEZAS.indexOf(p)];
             // en el celular la cámara pasa de muñeca en muñeca con cada nota (r7, c1)
-            if (modo === 'angosto' && u >= a0 && u < a1 + 0.1 && enCuadro !== p) { enCuadro = p; foco = ['jefe', p]; encuadrar(true); }
+            if (modo === 'angosto' && u >= a0 && u < a1 + 0.1 && enCuadro !== p) { enCuadro = p; foco = ['jefe', p]; elevFoco = ELEV_REPARTO; encuadrar(true); }
             if (u >= a0 && u < a1) { n.vuelo = (u - a0) / (a1 - a0); obj.jefe.bDx = -1.3 * Math.sin(n.vuelo * Math.PI); obj.jefe.giro = 0.35; }
             else if (u >= a1) { n.vuelo = -1; if (!M.notas.includes(p)) M.notas.push(p); obj[p].bDz = 1.6 * ventana(u, a1 - 0.06, a1 + 0.14, 0.05); }
           });
@@ -887,11 +907,11 @@ export function crear(caja, opciones) {
           const k = b0.t > a0.t ? clamp((seg - a0.t) / (b0.t - a0.t)) : 1;
           const r = obj.revisor;
           r.x = a0.p.x + (b0.p.x - a0.p.x) * k; r.z = a0.p.z + (b0.p.z - a0.p.z) * k;
-          if (modo === 'angosto' && !quieto) encuadrar(true); // la cámara lo sigue para que no se salga del cuadro (r5)
+          if (modo === 'angosto' && !quieto && !SELLO_ENTERO) encuadrar(true); // la cámara lo sigue para que no se salga del cuadro (r5)
           const parado = a0.pieza && !a0.sale;
           // en el celular la cámara va con él, a la pieza que va a sellar
           const va = b0.pieza || a0.pieza;
-          if (modo === 'angosto' && va && va !== enCuadro) { enCuadro = va; foco = [va]; alzar = true; encuadrar(true); }
+          if (modo === 'angosto' && !SELLO_ENTERO && va && va !== enCuadro) { enCuadro = va; foco = [va]; alzar = true; encuadrar(true); }
           if (!parado) { const dx = b0.p.x - a0.p.x, dz = b0.p.z - a0.p.z; if (Math.abs(dx) > Math.abs(dz) + 0.01) r.giro = Math.atan2(dx, dz); else r.giro = 0; } // al entrar y salir, de frente
           else {
             r.giro = 0;
@@ -911,7 +931,7 @@ export function crear(caja, opciones) {
       case 'devolver': {
         const ps = (d.piezas || []).filter((p) => PIEZAS.includes(p));
         const deJefe = d.origen === 'persona', delRevisor = d.origen === 'revisor';
-        A.inicio = () => { limpiar(); };
+        A.inicio = () => { limpiar(); if (delRevisor && ps.length) M.revisorJunto = ps[0]; };
         A.paso = (u) => {
           ps.forEach((p, i) => {
             const a0 = 0.1 + i * 0.22, a1 = a0 + 0.35;
@@ -1338,7 +1358,39 @@ export function crear(caja, opciones) {
       // r6: ¿la cámara sigue yendo a su encuadre? (las cabezas se cuentan aparte en movimiento y asentada)
       const mueve = !!camObj && ['x', 'y', 'z', 'elev'].some((c) => Math.abs(cam[c] - camObj[c]) > 0.02) || (!!camObj && Math.abs(cam.d - camObj.d) > 0.05);
       const fuera = trabajan.filter((k) => fueraDe(cajaCuerpo(k))); // r7: quien trabaja, entero en cuadro
-      return { modo, mueve, cortadas, tapadas, fuera, trabajan: trabajan.slice(), foco: foco ? foco.join('+') : 'general', d: +cam.d.toFixed(2), centro, tapado: { parte: +parte.toFixed(2), quien, x: +F.revisor.raiz.position.x.toFixed(2), z: +F.revisor.raiz.position.z.toFixed(2), elev: +cam.elev.toFixed(2) } };
+      // r8: quién no está entero en cuadro (cualquiera), y cuánta mesa queda vacía a cada lado del cuadro
+      const cuerposFuera = QUIENES.filter((k) => fueraDe(cajaCuerpo(k)));
+      const bm = mesa.geometry.boundingBox || (mesa.geometry.computeBoundingBox(), mesa.geometry.boundingBox);
+      const rm = enPantalla([0, 1, 2, 3].map((i) => new Vector3(...[i & 1 ? bm.max.x : bm.min.x, bm.max.y, i & 2 ? bm.max.z : bm.min.z]).applyMatrix4(mesa.matrixWorld)));
+      const mesaPantalla = { x0: +rm.x0.toFixed(2), x1: +rm.x1.toFixed(2) };
+      // r8: plaquitas tapadas por una pieza, una nota u otra cosa más cerca de la cámara
+      const placas = [];
+      QUIENES.forEach((k) => {
+        const pm = F[k].placa; if (!pm.geometry.boundingBox) pm.geometry.computeBoundingBox();
+        const b = pm.geometry.boundingBox.clone().applyMatrix4(pm.matrixWorld);
+        const pr = enPantalla([0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z)));
+        pr.d = b.getCenter(new Vector3()).applyMatrix4(camara.matrixWorldInverse).z * -1;
+        cosas.forEach(([nombre, m]) => {
+          let vis = m.visible; m.traverseAncestors((a) => { if (!a.visible) vis = false; }); if (!vis) return;
+          const bb = m.geometry.boundingBox; if (!bb) return;
+          const w0 = bb.clone().applyMatrix4(m.matrixWorld);
+          if (w0.max.x - w0.min.x < 0.01 && w0.max.y - w0.min.y < 0.01) return;
+          const r2 = enPantalla([0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(i & 1 ? w0.max.x : w0.min.x, i & 2 ? w0.max.y : w0.min.y, i & 4 ? w0.max.z : w0.min.z)));
+          if (!(r2.d < pr.d - 0.05)) return;
+          const w = Math.min(pr.x1, r2.x1) - Math.max(pr.x0, r2.x0), h = Math.min(pr.y1, r2.y1) - Math.max(pr.y0, r2.y0);
+          if (w > 0 && h > 0 && (w * h) / ((pr.x1 - pr.x0) * (pr.y1 - pr.y0)) > TAPA_PLACA && !placas.some((t) => t.quien === k && t.cosa === nombre)) placas.push({ quien: k, cosa: nombre });
+        });
+      });
+      // r8: el diámetro en pantalla (px de CSS) de cada sello puesto
+      const sellos = {}, anchoCss = (renderer.domElement.clientWidth || 640);
+      PIEZAS.forEach((p) => {
+        const mk = marcas[p], m = mk.vMal > 0.9 ? mk.mal : mk.vOk > 0.9 ? mk.ok : null; if (!m) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        const w0 = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld);
+        const r2 = enPantalla([0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(i & 1 ? w0.max.x : w0.min.x, i & 2 ? w0.max.y : w0.min.y, i & 4 ? w0.max.z : w0.min.z)));
+        sellos[p] = { tipo: m === mk.mal ? 'no_pasa' : 'revisado', px: Math.round(((r2.x1 - r2.x0) / 2) * anchoCss) };
+      });
+      return { modo, mueve, cortadas, tapadas, fuera, cuerposFuera, mesa: mesaPantalla, placas, sellos, trabajan: trabajan.slice(), foco: foco ? foco.join('+') : 'general', d: +cam.d.toFixed(2), centro, tapado: { parte: +parte.toFixed(2), quien, x: +F.revisor.raiz.position.x.toFixed(2), z: +F.revisor.raiz.position.z.toFixed(2), elev: +cam.elev.toFixed(2) } };
     },
     destruir() {
       vivo = false;

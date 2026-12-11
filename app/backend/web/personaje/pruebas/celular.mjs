@@ -54,13 +54,22 @@ async function correr(base, salida) {
   { // 1) reparto: el encargo desde el principio, como lo ve la persona
     const { ctx, pg, errores } = await pagina();
     await pg.goto(base + 'demo.html?caso=preguntas');
-    const muestras = []; let previo = '', n = 0;
+    const muestras = []; let previo = '', n = 0; const placasReparto = {};
     const t0 = Date.now();
     while (Date.now() - t0 < 16000) {
       const s = await sonda(pg).catch(() => null);
       if (s && s.foco) {
         s.t = Date.now() - t0; muestras.push(s);
         await vigilar(pg, s, 'reparto', s.t);
+        // r8: en el acercamiento, con la cámara asentada, ni la plaquita de Chuy ni la de quien recibe quedan tapadas
+        if (/^jefe\+/.test(s.foco) && !s.mueve) {
+          const p = s.foco.replace('jefe+', '');
+          (s.placas || []).filter((t) => t.quien === 'jefe' || t.quien === p).forEach((t) => {
+            const c = `plaquita de ${t.quien} tapada por ${t.cosa}`;
+            if (!placasReparto[c]) pg.locator('.cp-escena').screenshot({ path: path.join(salida, `falla-placa-${t.quien}.png`) }).catch(() => {});
+            placasReparto[c] = (placasReparto[c] || 0) + 1;
+          });
+        }
         if (s.foco !== previo && /^jefe\+/.test(s.foco)) { await pg.locator('.cp-escena').screenshot({ path: path.join(salida, `reparto-${++n}-${s.foco.replace('jefe+', '')}.png`) }); }
         previo = s.foco;
         if (/se ponen? a trabajar/.test(s.linea)) break;
@@ -74,7 +83,8 @@ async function correr(base, salida) {
     ['pagina', 'cartel', 'posts'].forEach((p) => {
       cerca[p] = muestras.some((s) => s.foco === 'jefe+' + p && Math.abs(s.centro[p]) < 0.8 && s.d < general * 0.9);
     });
-    r.reparto = { orden, cerca, distanciaGeneral: general, muestras: muestras.length, errores };
+    r.reparto = { orden, cerca, distanciaGeneral: general, muestras: muestras.length, placas: placasReparto, errores };
+    Object.entries(placasReparto).forEach(([c, k]) => fallas.push(`reparto: ${c} en ${k} muestras`));
     if (orden.join() !== 'pagina,cartel,posts') fallas.push('reparto: orden de la cámara ' + (orden.join() || 'ninguno'));
     Object.entries(cerca).forEach(([p, ok]) => { if (!ok) fallas.push('reparto: la cámara no se acercó a ' + p); });
     await ctx.close();
@@ -82,7 +92,7 @@ async function correr(base, salida) {
   { // 2) Don Beto sella las tres piezas (montada justo en ese paso del rastro)
     const { ctx, pg, errores } = await pagina();
     await pg.goto(base + 'demo.html?caso=preguntas&hasta=17');
-    let peor = { parte: 0 }, n = 0, ultima = 0, vistas = 0;
+    let peor = { parte: 0 }, n = 0, ultima = 0, vistas = 0, asentadas = 0; const sello = { fuera: {}, corrida: 0 };
     const t0 = Date.now();
     while (Date.now() - t0 < 9000) {
       const s = await sonda(pg).catch(() => null);
@@ -90,11 +100,21 @@ async function correr(base, salida) {
         vistas++;
         await vigilar(pg, s, 'sellar', Date.now() - t0);
         if (s.tapado.parte > peor.parte) peor = Object.assign({ t: Date.now() - t0, foco: s.foco }, s.tapado);
+        // r8: con la cámara asentada, toda la cuadrilla entera en cuadro y sin mesa vacía de un solo lado
+        if (!s.mueve) {
+          asentadas++;
+          s.cuerposFuera.forEach((k) => { sello.fuera[k] = (sello.fuera[k] || 0) + 1; });
+          const corrida = (s.mesa.x1 < 0.9 && s.mesa.x0 < -1) || (s.mesa.x0 > -0.9 && s.mesa.x1 > 1);
+          if (corrida) { sello.corrida++; sello.mesa = s.mesa; }
+        }
         if (Date.now() - ultima > 650) { ultima = Date.now(); await pg.locator('.cp-escena').screenshot({ path: path.join(salida, `don-beto-${String(++n).padStart(2, '0')}.png`) }); }
       }
       await pg.waitForTimeout(60);
     }
-    r.donBeto = { peor, muestras: vistas, capturas: n, errores };
+    r.donBeto = { peor, muestras: vistas, capturas: n, asentadas, sello, errores };
+    if (!asentadas) fallas.push('donBeto: la cámara nunca se asentó al sellar');
+    Object.entries(sello.fuera).forEach(([k, c]) => fallas.push(`sellar: ${k} no queda entero en cuadro en ${c} muestras`));
+    if (sello.corrida) fallas.push(`sellar: el cuadro se corre y sobra mesa de un lado en ${sello.corrida} muestras (${JSON.stringify(sello.mesa)})`);
     if (!vistas) fallas.push('donBeto: no llegó el paso de sellar');
     if (peor.parte > TAPADO_MAX) fallas.push(`donBeto: ${peor.quien} le tapa ${Math.round(peor.parte * 100)} %`);
     await ctx.close();
@@ -122,6 +142,15 @@ async function correr(base, salida) {
     const ctx = await nav.newContext({ viewport: { width: 1280, height: 760 } }); const pg = await ctx.newPage();
     await pg.goto(base + "demo.html?caso=preguntas&hasta=3"); await pg.waitForFunction(() => /reparte/.test(document.querySelector(".cp-linea").textContent), null, { timeout: 15000 }).catch(() => {});
     await pg.waitForTimeout(900); await pg.screenshot({ path: path.join(salida, "control-1280-reparto.png") });
+    { // r8, con veredicto: la nota de Lupe ya posada a 1280 no tapa su plaquita
+      let s = null; const t0 = Date.now();
+      while (Date.now() - t0 < 8000) { s = await sonda(pg).catch(() => null); if (s && !s.mueve && !/reparte/.test(s.linea)) break; if (s && !s.mueve && Date.now() - t0 > 3500) break; await pg.waitForTimeout(120); }
+      await pg.screenshot({ path: path.join(salida, 'nota-lupe-posada-1280.png') });
+      const tapa = s ? s.placas.filter((t) => t.quien === 'pagina' && /^nota:/.test(t.cosa)) : null;
+      r.notaLupe1280 = { linea: s && s.linea, mueve: s && s.mueve, placas: s && s.placas };
+      if (!s) fallas.push('1280: sin sonda para la nota de Lupe');
+      else if (tapa.length) fallas.push('1280: la nota posada tapa la plaquita de Lupe');
+    }
     await pg.goto(base + "demo.html?caso=preguntas&hasta=18"); await pg.waitForTimeout(1200); await pg.screenshot({ path: path.join(salida, "control-1280-sellado.png") });
     // r7 (r8 A-F1), con veredicto: a 1280, en la demo y en una caja como la de la App (más angosta, 16:9),
     // quien trabaja queda entero en cuadro con la cámara asentada, en todo el recorrido.
@@ -142,6 +171,28 @@ async function correr(base, salida) {
       r['trabaja-1280-' + nombre] = { fuera, llegoAlFinal: fin };
       if (!fin) fallas.push(`1280 ${nombre}: no llegó a «¡Listo!»`);
       Object.entries(fuera).forEach(([k, c]) => fallas.push(`1280 ${nombre}: ${k} trabaja fuera del cuadro en ${c} muestras`));
+    }
+    // r8, con veredicto: a 1280, en la devolución, nadie tapa a Don Beto más de 10 % y el «No pasa» se ve
+    // del tamaño de los «Revisado» (en la demo y en la caja de la App, que mide unos 604 px)
+    for (const [nombre, estilo] of [['demo', ''], ['caja-app', '.cp { max-width: 604px; }']]) {
+      await pg.goto(base + 'demo.html?caso=devolucion');
+      if (estilo) await pg.addStyleTag({ content: estilo });
+      const t0 = Date.now(); let peor = { parte: 0 }, n = 0, vio = false; const px = { revisado: 0, no_pasa: 0 };
+      while (Date.now() - t0 < 70000) {
+        const s = await sonda(pg).catch(() => null);
+        if (s && !s.mueve) Object.values(s.sellos || {}).forEach((x) => { px[x.tipo] = Math.max(px[x.tipo], x.px); });
+        if (s && /le devuelve|Marca «No pasa»/.test(s.linea)) {
+          vio = true;
+          if (!s.mueve && s.tapado.parte > peor.parte) peor = Object.assign({ foco: s.foco }, s.tapado);
+          if (n < 2 && !s.mueve) { n++; await pg.locator('.cp-escena').screenshot({ path: path.join(salida, `devolucion-1280-${nombre}-${n}.png`) }); await pg.waitForTimeout(700); }
+        } else if (vio && s && !/le devuelve|Marca «No pasa»/.test(s.linea)) break;
+        await pg.waitForTimeout(90);
+      }
+      r['devolucion-1280-' + nombre] = { peor, px, vio };
+      if (!vio) fallas.push(`1280 ${nombre}: no llegó la devolución`);
+      if (peor.parte > TAPADO_MAX) fallas.push(`1280 ${nombre}: en la devolución ${peor.quien} le tapa ${Math.round(peor.parte * 100)} % a Don Beto`);
+      if (px.revisado && px.no_pasa < 0.85 * px.revisado) fallas.push(`1280 ${nombre}: «No pasa» mide ${px.no_pasa} px y «Revisado» ${px.revisado} px`);
+      if (!px.no_pasa) fallas.push(`1280 ${nombre}: no se vio el «No pasa»`);
     }
     await ctx.close();
   }

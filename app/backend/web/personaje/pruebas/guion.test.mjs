@@ -301,6 +301,31 @@ test('r7 (de r6): a 1280 la nota se corre lo que crece la plaquita, para no tapa
   assert.ok(Math.abs((xb - 1 - 0.5 * E.PLACA_ANCHO) - (xa - 1 - 0.5)) < 1e-9, `${xa} ${xb}`);
 });
 
+test('r8: en el reparto del celular la cámara mira por encima del atril de Lupe hasta la plaquita de Chuy', () => {
+  const D = E.DISPOSICION.angosto;
+  const placa = { y: 0.12, z: D.casa.jefe[1] + 0.38 }; // la plaquita va en la base, 0.38 adelante
+  const atril = { y: 1.0, z: D.pieza.pagina[1] };      // lo alto de la tablita de la página
+  const necesaria = Math.atan2(atril.y - placa.y, atril.z - placa.z);
+  assert.ok(E.ELEV_REPARTO > necesaria + 0.1, `${E.ELEV_REPARTO} > ${necesaria.toFixed(2)} + 0.1`);
+  assert.ok(0.4 < necesaria, 'con la elevación de antes (0.4) el atril sí la tapaba');
+});
+
+test('r8: al devolver, Don Beto queda delante de la pieza, sin nadie entre él y la cámara y sin tapar el sello', () => {
+  ['angosto', 'ancho'].forEach((m) => {
+    const D = E.DISPOSICION[m];
+    ['pagina', 'cartel', 'posts'].forEach((p) => {
+      const j = E.juntoDe(D, p);
+      Object.entries(D.casa).forEach(([k, [x, z]]) => {
+        if (k === 'revisor') return;
+        assert.ok(z < j.z || Math.abs(x - j.x) > 0.56, `${m} ${p}: ${k} queda delante de Don Beto`);
+      });
+      assert.ok(Math.abs(j.x - D.pieza[p][0]) - 0.28 > 0.26, `${m} ${p}: tapa el sello`); // el sello mide 0.26 de radio
+      assert.ok(Math.abs(j.x) + 0.28 < D.mesa.w / 2 && j.z < D.mesa.z + D.mesa.d / 2, `${m} ${p}: fuera de la mesa`);
+    });
+  });
+  assert.equal(E.SELLO_ENTERO, true);
+});
+
 test('r7 c3: la caja del acercamiento crece un 15 % y no se mueve de centro', () => {
   assert.equal(E.MARGEN_FOCO, 1.15);
   const c = E.agrandarCaja([0, 2, 0, 1, -1, 1], E.MARGEN_FOCO);
