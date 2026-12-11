@@ -57,6 +57,9 @@ const sigueEnviada = (firma, d) => firma !== undefined && firma !== '' && firma 
 const opcionesVisibles = (opciones) => (opciones || []).filter((o) => !/^otro precio$/i.test(String(o).trim()))
 // sin_cuota (núcleo 590be26): a Kiro se le acabaron los turnos. El encargo no estaba mal: es una pausa, no un fallo.
 const esPausa = (d) => !!d && d.estado === 'fallo' && d.sin_cuota === true
+// Núcleo r9 (2e9e84e): el puente sube negocio.tipo. Con él la página dice citas o pedidos, como la App
+// (cuadrilla.js:722); sin él (puente viejo, o antes del plan) queda el texto que sirve para los dos.
+const textoPagina = (d) => { const tipo = d && d.negocio && d.negocio.tipo; return tipo === 'servicio' ? 'Mándala a tus clientes. Desde ahí ven tus servicios y te piden cita por WhatsApp.' : tipo === 'comida' ? 'Mándala a tus clientes. Desde ahí ven lo que vendes y te piden por WhatsApp.' : 'Mándala a tus clientes. Desde ahí ven lo que ofreces y te escriben por WhatsApp.' }
 
 // --- pruebas en palabras -------------------------------------------------------
 // Nombres del revisor (herramientas/comprobar/index.mjs) dichos como la App (app/backend/web/cuadrilla.js:416-423).
@@ -629,8 +632,7 @@ function pintarEntrega(d) {
     ...(e.enlaces || []).map((l) => h('div', { class: 'pieza' },
       cabezaPieza('pagina', l.titulo || 'Tu página'),
       h('p', {}, h('code', {}, l.url)),
-      // La API no dice si el negocio es de comida o de servicio con cita: el texto sirve para los dos.
-      h('p', { class: 'secundario' }, 'Mándala a tus clientes. Desde ahí ven lo que ofreces y te escriben por WhatsApp.'),
+      h('p', { class: 'secundario' }, textoPagina(d)),
       botonAbrir('Abrir mi página', l.url, 'principal', 'abrir'),
       h('p', { class: 'terciario' }, 'Tu página es pública: cualquiera con el enlace la puede ver.'))),
     ...carteles.map((a) => h('div', { class: 'pieza' },
