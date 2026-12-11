@@ -6,7 +6,7 @@ import { mkdirSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join, extname, relative } from 'node:path';
 import {
   correr, exigir, texto, validarNegocio, enlaceWhatsapp, enlaceMapa, mensajePedido, precioTexto, esc, abrirChrome,
-  palabras, traerPublica, rutaLocal, leerArchivo, escribirArchivo, paleta, papelPicado, numeroLegible, escHora, barrio, direccionConDetalle,
+  palabras, traerPublica, rutaLocal, leerArchivo, escribirArchivo, paleta, numeroLegible, escHora, barrio, direccionConDetalle,
 } from '../lib/comun.mjs';
 
 const TIPOS_FOTO = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
@@ -71,6 +71,8 @@ function filaProducto(n, w, p, foto) {
       </li>`;
 }
 
+// r8-impeccable P-F1 y P-F3: el encabezado va sobre el color pleno de la paleta (campo), sin filete doble ni papel
+// picado, que va solo en el cartel. Sin comentarios dentro del CSS: la página de un servicio no dice «papel picado».
 function htmlPagina(n, fotos) {
   const w = palabras(n);
   const p = paleta(n);
@@ -90,7 +92,7 @@ function htmlPagina(n, fotos) {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(n.nombre)}${n.eslogan ? ' · ' + esc(n.eslogan) : ''}</title>
 <meta name="description" content="${esc(descripcionMeta)}">
-<meta name="theme-color" content="${p.hoja}">
+<meta name="theme-color" content="${p.campo}">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="es_MX">
 <meta property="og:title" content="${esc(n.nombre)}">
@@ -103,26 +105,27 @@ function htmlPagina(n, fotos) {
 <meta name="twitter:image" content="og.png">
 <link rel="icon" href="${favicon(n, p)}">
 <style>
-:root{--fondo:${p.fondo};--hoja:${p.hoja};--tinta:${p.tinta};--suave:${p.suave};--precio:${p.precio};--accion:${p.accion};--accion-honda:${p.accionHonda};--sobre-accion:${p.sobreAccion};--linea:${p.linea};--titulo:${p.titulo};--producto:${p.producto};--letra:${p.letra}}
+:root{--fondo:${p.fondo};--hoja:${p.hoja};--tinta:${p.tinta};--suave:${p.suave};--precio:${p.precio};--accion:${p.accion};--accion-honda:${p.accionHonda};--sobre-accion:${p.sobreAccion};--linea:${p.linea};--campo:${p.campo};--sobre-campo:${p.sobreCampo};--titulo:${p.titulo};--producto:${p.producto};--letra:${p.letra}}
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
 body{font-family:var(--letra);color:var(--tinta);background:var(--fondo);line-height:1.5;font-size:17px;padding-bottom:96px}
 a{color:inherit}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .envoltura{width:100%;max-width:1040px;margin:0 auto;padding:0 22px}
-${p.picado ? `.picado{height:34px;background:${papelPicado(p, 34)};background-color:var(--hoja)}\n` : ''}header.portada{background:var(--hoja);padding:${p.picado ? 26 : 44}px 0 34px;border-bottom:1px solid var(--linea)}
+header.portada{background:var(--campo);color:var(--sobre-campo);padding:44px 0 38px}
 .nombre{font-family:var(--titulo);font-weight:${p.pesoTitulo};font-size:${tamNombre(n.nombre)};line-height:.98;letter-spacing:-.012em;text-wrap:balance;max-width:12em}
-.filete{display:block;width:88px;height:8px;margin-top:20px;border-top:2px solid var(--precio);border-bottom:2px solid var(--precio)}
-.eslogan{font-family:var(--titulo);font-style:italic;font-size:clamp(20px,5.6vw,28px);line-height:1.25;margin-top:14px;text-wrap:balance}
-.descripcion{margin-top:12px;max-width:34em;color:var(--suave)}
-.hechos{list-style:none;margin-top:20px;display:grid;gap:8px;color:var(--tinta);font-size:16px}
+.eslogan{font-family:var(--titulo);font-style:italic;font-size:clamp(20px,5.6vw,28px);line-height:1.25;margin-top:16px;text-wrap:balance}
+.descripcion{margin-top:12px;max-width:34em}
+.hechos{list-style:none;margin-top:20px;display:grid;gap:8px;font-size:16px}
 .hechos li{display:flex;gap:10px;align-items:flex-start}
-.hechos svg{flex:none;margin-top:3px;color:var(--precio)}
-.enlace-mapa{font-weight:700;color:var(--precio);text-underline-offset:3px;white-space:nowrap}
+.hechos svg{flex:none;margin-top:3px}
+.enlace-mapa{font-weight:700;text-underline-offset:3px;white-space:nowrap}
 .boton{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:54px;padding:14px 26px;border-radius:12px;font-weight:700;font-size:17px;text-decoration:none;background:var(--accion);color:var(--sobre-accion)}
 .boton:hover{background:var(--accion-honda)}
 a:focus-visible{outline:3px solid var(--precio);outline-offset:3px;border-radius:6px}
-.portada .boton{display:none;margin-top:26px}
+.portada .boton{display:none;margin-top:26px;background:var(--sobre-campo);color:var(--accion)}
+.portada .boton:hover{background:var(--hoja)}
+.portada a:focus-visible{outline-color:var(--sobre-campo)}
 section.lista{padding:30px 0 12px}
 h2{font-family:var(--titulo);font-weight:${p.pesoTitulo};font-size:clamp(28px,7vw,40px);line-height:1.1}
 .indicacion{color:var(--suave);font-size:15px;margin-top:6px}
@@ -147,7 +150,7 @@ footer p+p{margin-top:4px}
 @media (min-width:900px){
   body{padding-bottom:0}
   .barra{display:none}
-  header.portada{padding:${p.picado ? 40 : 72}px 0 56px}
+  header.portada{padding:72px 0 56px}
   .portada-rejilla>div{max-width:760px}
   .portada-rejilla>div+div{margin-top:28px}
   .portada .boton{display:inline-flex}
@@ -158,8 +161,8 @@ footer p+p{margin-top:4px}
 @media (prefers-reduced-motion:no-preference){.boton,.pedir{transition:background-color .15s ease,color .15s ease}}
 @media print{
   body{background:#fff;padding:0;font-size:12pt}
-  .barra,.portada .boton,.pedir,.picado{display:none}
-  header.portada{background:none;border:0;padding:0 0 12pt}
+  .barra,.portada .boton,.pedir{display:none}
+  header.portada{background:none;color:var(--tinta);padding:0 0 12pt}
   .producto{break-inside:avoid}
   .enlace-mapa{display:none}
 }
@@ -167,11 +170,10 @@ footer p+p{margin-top:4px}
 </head>
 <body>
 ${/* r6-paginas 9: en escritorio, una sola columna de 760 px como una portada impresa; los datos y el botón van
-debajo del eslogan. El comentario va fuera del HTML: la página de un servicio no puede decir esa palabra. */ ''}${p.picado ? '<div class="picado" aria-hidden="true"></div>\n' : ''}<header class="portada">
+debajo del eslogan. El comentario va fuera del HTML: la página de un servicio no puede decir esa palabra. */ ''}<header class="portada">
   <div class="envoltura portada-rejilla">
     <div>
       <h1 class="nombre">${esc(n.nombre)}</h1>
-      <span class="filete" aria-hidden="true"></span>
       ${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
       ${n.descripcion ? `<p class="descripcion">${esc(n.descripcion)}</p>` : ''}
     </div>
@@ -205,15 +207,13 @@ function htmlOg(n) {
   const datos = [n.horario, n.direccion].filter(Boolean).map((d) => `<p>${escHora(d)}</p>`).join('');
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>
 *{margin:0;padding:0;box-sizing:border-box}
-body{width:1200px;height:630px;background:${p.hoja};font-family:${p.letra};color:${p.tinta};display:flex;flex-direction:column;overflow:hidden}
-.picado{height:52px;flex:none;background:${papelPicado(p, 52)}}
-.cuerpo{flex:1;display:flex;flex-direction:column;justify-content:center;padding:${p.picado ? '30px' : '64px'} 88px 64px}
+body{width:1200px;height:630px;background:${p.campo};font-family:${p.letra};color:${p.sobreCampo};display:flex;flex-direction:column;overflow:hidden}
+.cuerpo{flex:1;display:flex;flex-direction:column;justify-content:center;padding:64px 88px}
 h1{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:${n.nombre.length > 24 ? 84 : 112}px;line-height:.98;letter-spacing:-.012em;max-width:1000px}
-.filete{width:120px;height:11px;margin-top:28px;border-top:3px solid ${p.precio};border-bottom:3px solid ${p.precio}}
-.eslogan{font-family:${p.titulo};font-style:italic;font-size:40px;margin-top:22px}
-.pie{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:40px;font-size:26px;color:${p.suave}}
-.pie b{color:${p.accion};font-size:28px}
-</style></head><body>${p.picado ? '<div class="picado"></div>' : ''}<div class="cuerpo"><h1>${esc(n.nombre)}</h1><div class="filete"></div>${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
+.eslogan{font-family:${p.titulo};font-style:italic;font-size:40px;margin-top:26px}
+.pie{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:40px;font-size:26px}
+.pie b{font-size:28px}
+</style></head><body><div class="cuerpo"><h1>${esc(n.nombre)}</h1>${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
 <div class="pie"><div>${datos}</div><b>${w.marca}</b></div></div></body></html>`;
 }
 

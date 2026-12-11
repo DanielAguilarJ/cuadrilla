@@ -523,6 +523,38 @@ test('r8 P-F1, P-F3 y P-F7: los posts sin papel picado, el post 1 sobre el color
   }
 });
 
+test('r8 P-F1 y P-F3: la página y su vista al compartir van sobre el color pleno de la paleta, sin filete ni papel picado', async () => {
+  const { PALETAS } = await import('../lib/comun.mjs');
+  for (const f of ['armar_pagina', 'cartel_qr', 'posts']) assert.doesNotMatch(readFileSync(join(RAIZ, f, 'index.mjs'), 'utf8'), /class="filete"|\.filete\{/, `${f}: sin filete doble`);
+  const css = (h) => `rgb(${rgb(h).join(', ')})`;
+  const navegador = await abrirChrome();
+  try {
+    for (const [caso, negocio, pal] of [['Tamales', DEMO, PALETAS.comida], ['estética', ESTETICA, PALETAS.belleza]]) {
+      const a = await herramienta('armar_pagina', { negocio, carpeta_salida: join(tmp, `sitio-r8-1-${caso.replace(/\W/g, '')}`) });
+      assert.equal(a.codigo, 0, JSON.stringify(a.json));
+      const html = readFileSync(join(a.json.carpeta, 'index.html'), 'utf8');
+      assert.ok(!html.includes('class="picado"'), `${caso}: la página sin papel picado`);
+      const p = await navegador.newPage({ viewport: { width: 1280, height: 800 } });
+      await p.goto(`file://${join(a.json.carpeta, 'index.html')}`);
+      const m = await p.evaluate(() => {
+        const h = getComputedStyle(document.querySelector('header.portada'));
+        const b = getComputedStyle(document.querySelector('.portada .boton'));
+        return { fondo: h.backgroundColor, color: h.color, boton: b.backgroundColor, textoBoton: b.color };
+      });
+      await p.close();
+      assert.deepEqual(m, { fondo: css(pal.campo), color: css(pal.sobreCampo), boton: css(pal.sobreCampo), textoBoton: css(pal.accion) }, `${caso}: el encabezado sobre su campo, con el botón al revés`);
+      // La vista al compartir: del mismo campo y sin la tira de arriba.
+      const { png, color } = pixeles(join(a.json.carpeta, 'og.png'));
+      assert.equal(color(0, 0), pal.campo, `${caso}: la vista al compartir sobre el campo`);
+      let distintos = 0;
+      for (let y = 0; y < 50; y++) for (let x = 0; x < png.width; x += 3) if (color(x, y) !== pal.campo) distintos++;
+      assert.equal(distintos, 0, `${caso}: la vista al compartir sin papel picado`);
+    }
+  } finally {
+    await navegador.close();
+  }
+});
+
 test('r8 P-F3 y P-F5: el cartel conserva su papel picado y el punteado de cada precio se imprime', async () => {
   const { PALETAS } = await import('../lib/comun.mjs');
   // Nombres cortos y sin eslogan, para que el punteado sea lo único que cruza la hoja entre el nombre y el precio.
@@ -589,7 +621,7 @@ test('b1: cada tipo y rubro tiene su paleta cerrada, y el papel picado es solo d
   for (const [k, p] of Object.entries(PALETAS)) {
     const pares = [];
     for (const t of ['tinta', 'suave', 'precio', 'accion']) for (const f of ['fondo', 'hoja']) pares.push([`${t}/${f}`, p[t], p[f]]);
-    pares.push(['sobreCampo/campo', p.sobreCampo, p.campo], ['sobreAccion/accion', p.sobreAccion, p.accion], ['sobreAccion/accionHonda', p.sobreAccion, p.accionHonda], ['hoja/tinta', p.hoja, p.tinta], ['precio/blanco', p.precio, '#FFFFFF']);
+    pares.push(['sobreCampo/campo', p.sobreCampo, p.campo], ['accion/sobreCampo (botón del encabezado)', p.accion, p.sobreCampo], ['sobreAccion/accion', p.sobreAccion, p.accion], ['sobreAccion/accionHonda', p.sobreAccion, p.accionHonda], ['hoja/tinta', p.hoja, p.tinta], ['precio/blanco', p.precio, '#FFFFFF']);
     for (const [par, a, b] of pares) assert.ok(razon(a, b) >= 5, `${k} ${par}: ${razon(a, b).toFixed(2)}:1`);
   }
   // El papel picado de cada variante lleva sus colores, no los de maíz.
