@@ -165,7 +165,7 @@ button.fila-encargo:hover { border-color: var(--anil); }
 .pregunta { font: 600 21px/1.25 var(--letra-titulo); text-wrap: balance; margin: 0 0 6px; }
 .opciones { display: grid; gap: 8px; margin: 12px 0 4px; }
 .opcion {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 54px; padding: 10px 14px;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; width: 100%; min-height: 54px; padding: 10px 14px;
   text-align: left; color: var(--deska-text); background: var(--deska-bg);
   border: 1.5px solid var(--deska-border); border-radius: var(--radio-chico); font: 650 17px/1.25 var(--letra);
 }
@@ -200,7 +200,7 @@ button.fila-encargo:hover { border-color: var(--anil); }
 [data-resultado="ok"] .marca-prueba { background: var(--ok); color: var(--deska-surface); }
 [data-resultado="fallo"] .marca-prueba { background: var(--fallo); color: var(--deska-surface); }
 .prueba-nombre { font: 650 var(--t-cuerpo)/1.3 var(--letra); padding-top: 4px; }
-.prueba-resultado { font: 700 var(--t-chico)/1.2 var(--letra); padding-top: 6px; }
+.prueba-resultado { font: 700 var(--t-chico)/1.2 var(--letra); padding-top: 6px; margin: 0; } /* sin el margen de «p + p»: va a la altura del nombre */
 [data-resultado="ok"] .prueba-resultado { color: var(--ok); }
 [data-resultado="fallo"] .prueba-resultado { color: var(--fallo); }
 .prueba-evidencia { grid-column: 2 / -1; color: var(--deska-text-secondary); font-size: var(--t-chico); margin: 2px 0 0; }
