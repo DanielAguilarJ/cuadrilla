@@ -78,6 +78,9 @@ def crear_app(motor: Any, puerto: int) -> web.Application:
         whatsapp = datos.get("whatsapp")
         if whatsapp is not None and (not isinstance(whatsapp, str) or len(whatsapp) > 32):
             return web.json_response({"error": "whatsapp debe ser texto de hasta 32 caracteres"}, status=400)
+        negocio, motivo = validar.negocio_dado(datos.get("negocio"))
+        if motivo:
+            return web.json_response({"error": motivo}, status=400)
         foto = None
         if datos.get("foto") is not None:
             b, ext, motivo = validar.foto(datos["foto"])
@@ -88,7 +91,7 @@ def crear_app(motor: Any, puerto: int) -> web.Application:
             except fotos.FotoIlegible:
                 return web.json_response({"error": "No pude abrir esa foto. ¿Me la mandas otra vez como JPG o PNG?"},
                                          status=400)
-        e = await almacen.crear(texto.strip(), (whatsapp or "").strip() or None, foto)
+        e = await almacen.crear(texto.strip(), (whatsapp or "").strip() or None, foto, negocio_dado=negocio)
         motor.encolar(e["id"])
         return web.json_response({"id": e["id"], "estado": e["estado"]}, status=201)
 

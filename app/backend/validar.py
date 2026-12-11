@@ -280,6 +280,61 @@ def argumentos(esquema: dict[str, Any], args: Any) -> str:
     return ""
 
 
+NOMBRE_MAX = 80
+PRODUCTOS_MAX = 40
+
+
+def negocio_dado(valor: Any) -> tuple[dict[str, Any] | None, str]:
+    """El `negocio` opcional de POST /api/encargos (núcleo r6, parte 8): lo que la App ya sabe.
+
+    Devuelve (None, "") si no vino o viene vacío, (negocio, "") si pasa, o (None, motivo) para un 400.
+    Los precios se leen con el mismo lector estricto de M-2; uno ambiguo no se adivina.
+    """
+    if valor is None:
+        return None, ""
+    if not isinstance(valor, dict):
+        return None, "negocio debe ser un objeto {nombre, tipo, productos}"
+    limpio: dict[str, Any] = {}
+    nombre = valor.get("nombre")
+    if nombre is not None:
+        if not isinstance(nombre, str) or len(nombre.strip()) > NOMBRE_MAX:
+            return None, f"negocio.nombre debe ser texto de hasta {NOMBRE_MAX} caracteres"
+        if nombre.strip():
+            limpio["nombre"] = nombre.strip()
+    if valor.get("tipo") is not None:
+        if valor["tipo"] not in TIPOS:
+            return None, "negocio.tipo debe ser comida o servicio"
+        limpio["tipo"] = valor["tipo"]
+    lista = valor.get("productos")
+    if lista is not None:
+        if not isinstance(lista, list) or len(lista) > PRODUCTOS_MAX:
+            return None, f"negocio.productos debe ser una lista de hasta {PRODUCTOS_MAX} productos"
+        limpios: list[dict[str, Any]] = []
+        for i, p in enumerate(lista, 1):
+            n = p.get("nombre") if isinstance(p, dict) else None
+            if not isinstance(n, str) or not n.strip() or len(n.strip()) > NOMBRE_MAX:
+                return None, f"el producto {i} de negocio.productos necesita un nombre de hasta {NOMBRE_MAX} caracteres"
+            n = n.strip()
+            if any(normalizar_nombre(n) == normalizar_nombre(x["nombre"]) for x in limpios):
+                return None, f"«{n}» está dos veces en negocio.productos"
+            d, resultado = leer_precio(p.get("precio"))
+            if d is None:
+                if resultado == "ambiguo":
+                    return None, f"el precio de «{n}» no es un solo precio claro: escríbelo como 25 o 25.50"
+                return None, f"falta el precio de «{n}» (un número, como 25 o 25.50)"
+            limpios.append({"nombre": n, "precio": numero_precio(d)})
+        if limpios:
+            limpio["productos"] = limpios
+    return limpio or None, ""
+
+
+def texto_negocio_dado(n: dict[str, Any] | None) -> str:
+    """El negocio dado como texto, para contar sus precios como escritos por la persona."""
+    if not n:
+        return ""
+    return "\n".join([n.get("nombre", "")] + [f"{p['nombre']}: {p['precio']}" for p in n.get("productos", [])])
+
+
 def tipo(valor: Any) -> tuple[str | None, str]:
     """El tipo de negocio: «comida» (por omisión) o «servicio»."""
     t = str(valor or "").strip().lower()

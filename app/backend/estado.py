@@ -86,7 +86,8 @@ class Almacen:
         os.replace(tmp, carpeta / "estado.json")
         self._cache[e["id"]] = e
 
-    async def crear(self, texto: str, whatsapp: str | None, foto: tuple[bytes, str] | None) -> dict[str, Any]:
+    async def crear(self, texto: str, whatsapp: str | None, foto: tuple[bytes, str] | None,
+                    negocio_dado: dict[str, Any] | None = None) -> dict[str, Any]:
         async with self._lock:
             # B3: 64 bits al azar; si el id ya existe (casi imposible), se saca otro.
             while True:
@@ -104,6 +105,8 @@ class Almacen:
                 "id": eid,
                 "texto": texto,
                 "whatsapp_dado": whatsapp or None,
+                # Núcleo r6, parte 8: lo que la App ya sabía del negocio (validar.negocio_dado), o None.
+                "negocio_dado": negocio_dado or None,
                 "foto": ruta_foto,
                 "estado": "recibido",
                 "tareas": [nueva_tarea("jefe", "Recibió tu encargo y va a empezar.")],
