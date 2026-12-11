@@ -1,15 +1,14 @@
 // posts: imágenes PNG de 1080x1080 para redes, cada una con su texto listo para copiar.
 // Entrada: {"negocio", "url", "carpeta_salida", "cantidad"}  Salida: {"posts": [{"png", "texto"}], "portada_productos"}
 // Qué productos lleva cada texto lo decide productosDelPost (lib/comun.mjs), la misma regla con la que comprobar los
-// revisa. 1: presentación, con el número de WhatsApp en grande. 2: la lista con precios. 3: horario y dónde (si la
-// persona los dio) con el QR; si no, cómo pedir con el QR. Del 4 en adelante, un producto por post.
+// revisa. 1: presentación, con el número de WhatsApp en grande. 2: la lista con precios. 3: horario y dónde, si la
+// persona los dio, sin QR; si no, ya es el primer producto. Después, un producto por post.
 // Nada se dibuja como botón: un post no se puede tocar (r5-plan-ux, b12). Sin emojis.
 import { mkdirSync, existsSync } from 'node:fs';
 import { join, extname } from 'node:path';
-import QRCode from 'qrcode';
 import {
   correr, exigir, texto, validarNegocio, esc, precioTexto, abrirChrome, palabras, rutaLocal, leerArchivo, escribirArchivo,
-  paleta, papelPicado, numeroLegible, productosDelPost, escHora, barrio,
+  paleta, papelPicado, numeroLegible, productosDelPost, postDeLugar, escHora, barrio,
 } from '../lib/comun.mjs';
 
 const ICONO_MAPA = `<svg aria-hidden="true" viewBox="0 0 24 24" width="40" height="40"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 21s-6.5-6.6-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 14.4 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
@@ -56,8 +55,9 @@ h1{font-size:${tamNombre(n.nombre, 150)}px;line-height:.96;letter-spacing:-.012e
 .lugar svg{flex:none;color:${p.precio}}
 .abajo{margin-top:auto;border-top:2px solid ${p.tinta};padding-top:30px}
 .lugar+.abajo{margin-top:30px}
-.numero{font-size:76px;font-weight:800;letter-spacing:.01em;color:${p.accion};font-variant-numeric:tabular-nums;line-height:1.1;margin-top:6px}</style>
-${p.picado ? '<div class="picado"></div>' : ''}<div class="c"><h1 class="t">${esc(n.nombre)}</h1><div class="filete"></div>${n.eslogan ? `<p class="es">${esc(n.eslogan)}</p>` : ''}${n.descripcion ? `<p class="d">${esc(n.descripcion)}</p>` : ''}
+.numero{font-size:76px;font-weight:800;letter-spacing:.01em;color:${p.accion};font-variant-numeric:tabular-nums;line-height:1.1;margin-top:6px}
+.solo{justify-content:center}.solo .abajo{margin-top:84px}</style>
+${p.picado ? '<div class="picado"></div>' : ''}<div class="c${n.eslogan || n.descripcion || lugar ? '' : ' solo'}"><h1 class="t">${esc(n.nombre)}</h1><div class="filete"></div>${n.eslogan ? `<p class="es">${esc(n.eslogan)}</p>` : ''}${n.descripcion ? `<p class="d">${esc(n.descripcion)}</p>` : ''}
 ${lugar ? `<p class="lugar">${ICONO_MAPA}<span>${esc(lugar)}</span></p>` : ''}<div class="abajo"><p class="chico">${w.marca}</p><p class="numero">${esc(numeroLegible(n.whatsapp))}</p><p class="url">${esc(url)}</p></div></div>`;
 }
 
@@ -81,14 +81,15 @@ ${p.picado ? '<div class="picado"></div>' : ''}<div class="c"><p class="marca">$
 <div class="pie"><p class="chico">${w.llamado}</p><p class="url">${esc(url)}</p></div></div>`;
 }
 
-// Colores al revés (fondo de tinta) para que el tercero no se parezca a los otros dos.
-function diseñoDonde(n, url, svgQr) {
+// Colores al revés (fondo de tinta) para que el tercero no se parezca a los otros dos. Solo se hace si la persona dio
+// horario o dirección (postDeLugar). Sin QR (r6-paginas 4): quien ve el post lo ve en el mismo celular con el que
+// tendría que escanearlo; el QR va en el cartel. Abajo, el número en grande.
+function diseñoDonde(n, url) {
   const p = paleta(n);
   const w = palabras(n);
   const datos = [];
   if (n.horario) datos.push(`<div><p class="et">Horario</p><p class="dato">${escHora(n.horario)}</p></div>`);
   if (n.direccion) datos.push(`<div><p class="et">Dónde estamos</p><p class="dato">${esc(n.direccion)}</p></div>`);
-  const cuerpo = datos.length ? datos.join('') : `<div><p class="et">${w.marca}</p><p class="dato grande">${esc(numeroLegible(n.whatsapp))}</p></div>`;
   return `<style>${base(p, p.tinta)}
 body{color:${p.hoja}}
 .picado{background:${papelPicado({ ...p, hoja: p.tinta, tinta: p.hoja }, 66)}}
@@ -96,14 +97,12 @@ body{color:${p.hoja}}
 .datos{display:grid;gap:40px;margin-top:56px}
 .et{font-size:28px;color:${p.hoja};opacity:.78}
 .dato{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:${datos.length > 1 ? 54 : 66}px;line-height:1.12;margin-top:8px;text-wrap:balance}
-.dato.grande{font-family:${p.letra};font-weight:800;font-size:84px}
-.abajo{margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;gap:48px}
-.abajo p{font-size:30px;line-height:1.35}
-.abajo b{display:block;font-size:30px;font-weight:600;word-break:break-all}
-.qr{flex:none;width:270px;height:270px;background:#fff;padding:14px;border-radius:12px}
-.qr svg{display:block;width:100%;height:100%}</style>
-${p.picado ? '<div class="picado"></div>' : ''}<div class="c"><p class="marca">${esc(n.nombre)}</p><div class="datos">${cuerpo}</div>
-<div class="abajo"><p>Escanea o entra a<b>${esc(url)}</b></p><div class="qr">${svgQr}</div></div></div>`;
+.abajo{margin-top:auto;border-top:2px solid ${p.hoja};padding-top:28px}
+.abajo .et{opacity:.78}
+.numero{font-size:80px;font-weight:800;letter-spacing:.01em;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:4px}
+.abajo b{display:block;font-size:28px;font-weight:600;opacity:.86;word-break:break-all}</style>
+${p.picado ? '<div class="picado"></div>' : ''}<div class="c"><p class="marca">${esc(n.nombre)}</p><div class="datos">${datos.join('')}</div>
+<div class="abajo"><p class="et">${w.marca}</p><p class="numero">${esc(numeroLegible(n.whatsapp))}</p><b>${esc(url)}</b></div></div>`;
 }
 
 function diseñoProducto(n, url, x) {
@@ -161,15 +160,14 @@ correr(async (entrada) => {
   mkdirSync(carpeta, { recursive: true });
 
   const urlCorta = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
-  const svgQr = await QRCode.toString(url, { type: 'svg', errorCorrectionLevel: 'M', margin: 1 });
   // Campo opcional agregado al contrato: negocio.etiquetas = ["Tamales", "CDMX"] para los hashtags.
   const extra = Array.isArray(entrada.negocio?.etiquetas) ? entrada.negocio.etiquetas.filter((e) => typeof e === 'string').slice(0, 6) : [];
   const t = textos(negocio, url, extra);
   const pieza = (i) => {
     if (i === 0) return { html: diseñoPresentacion(negocio, urlCorta), texto: t.presentacion };
     if (i === 1) return { html: diseñoLista(negocio, urlCorta), texto: t.lista };
-    if (i === 2) return { html: diseñoDonde(negocio, urlCorta, svgQr), texto: t.donde };
-    const [x] = productosDelPost(negocio, i); // del 4 en adelante; si hay más posts que productos, se repiten en orden
+    if (i === 2 && postDeLugar(negocio)) return { html: diseñoDonde(negocio, urlCorta), texto: t.donde };
+    const [x] = productosDelPost(negocio, i); // un producto por post; si hay más posts que productos, se repiten en orden
     return { html: diseñoProducto(negocio, urlCorta, x), texto: t.producto(x) };
   };
 

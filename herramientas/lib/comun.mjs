@@ -313,11 +313,16 @@ export function mensajePedido(negocio, producto) {
 }
 
 // Los productos que el TEXTO del post i (desde 0) lleva con su precio. posts arma los textos con esta regla y
-// comprobar la usa para revisarlos (M-3): 1 presentación y 3 cómo pedir, sin precios; 2 la lista; del 4 en adelante,
-// un producto cada uno, y si hay más posts que productos se repiten en orden.
+// comprobar la usa para revisarlos (M-3): 1 presentación, sin precios; 2 la lista; 3 horario y dónde, sin precios;
+// del 4 en adelante, un producto cada uno, y si hay más posts que productos se repiten en orden. Sin horario ni
+// dirección no hay post 3 de lugar (repetiría el número del 1, r6-paginas 4): el 3 ya es el primer producto.
+export function postDeLugar(n) {
+  return Boolean(n.horario || n.direccion);
+}
 export function productosDelPost(n, i) {
   if (i === 1) return n.productos.slice(0, 6);
-  if (i >= 3) return [n.productos[(i - 3) % n.productos.length]];
+  const primero = postDeLugar(n) ? 3 : 2;
+  if (i >= primero) return [n.productos[(i - primero) % n.productos.length]];
   return [];
 }
 

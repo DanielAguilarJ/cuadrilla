@@ -127,7 +127,7 @@ test('posts: 3 PNG de 1080x1080 con texto que lleva la URL', async () => {
     assert.deepEqual(tamanoPng(p.png), { ancho: 1080, alto: 1080 });
     assert.ok(p.texto.includes(url));
   }
-  assert.equal(leerQr(json.posts[2].png), url, 'el post «Así de fácil pides» lleva el QR');
+  assert.equal(leerQr(json.posts[2].png), null, 'el post 3 ya no lleva QR: se ve en el mismo celular con el que habría que escanearlo (r6-4)');
   const mal = await herramienta('posts', { negocio: DEMO, url, carpeta_salida: join(tmp, 'posts'), cantidad: 0 });
   assert.equal(mal.codigo, 1);
 });
@@ -145,10 +145,11 @@ test('posts (b12): sin emojis, la presentación no repite el menú y el tercero 
   assert.doesNotMatch(p.json.posts[0].texto, /\$/, 'y ningún precio: la lista va en el segundo');
   assert.match(p.json.posts[2].texto, /^Horario: Lunes a sábado.*\nDónde estamos: Calle de los Tamales 123/);
   assert.match(p.json.posts[3].texto, /^Tamal verde de pollo: \$25\. Salsa de tomate verde/);
-  // Sin horario ni dirección, el tercero no inventa nada: da el número y la página.
+  // Sin horario ni dirección, el tercero no inventa nada ni repite el número del primero: es el primer producto (r6-4).
   const sin = await herramienta('posts', { negocio: { ...DEMO, horario: '', direccion: '' }, url, carpeta_salida: join(tmp, 'posts-b12-sin'), cantidad: 3 });
   assert.doesNotMatch(sin.json.posts[2].texto, /Horario|Dónde/);
-  assert.equal(leerQr(sin.json.posts[2].png), url);
+  assert.match(sin.json.posts[2].texto, /^Tamal verde de pollo: \$25\./);
+  assert.equal(leerQr(sin.json.posts[2].png), null);
 });
 
 test('lib: el barrio se copia de la dirección, nunca se adivina', () => {
@@ -226,6 +227,39 @@ test('Sin relleno: fuera de los datos de la persona, la página y los posts solo
   } finally {
     await navegador.close();
   }
+});
+
+// La franja más alta de renglones sin nada dibujado entre lo primero y lo último del post, sin el papel picado.
+function huecoMayor(ruta) {
+  const png = PNG.sync.read(readFileSync(ruta));
+  const k = (1075 * png.width + 540) * 4;
+  const fondo = [png.data[k], png.data[k + 1], png.data[k + 2]];
+  let mayor = 0, corrida = 0, empezo = false;
+  for (let y = 80; y < png.height; y++) {
+    let hay = false;
+    for (let x = 0; x < png.width && !hay; x += 2) {
+      const i = (y * png.width + x) * 4;
+      hay = Math.abs(png.data[i] - fondo[0]) + Math.abs(png.data[i + 1] - fondo[1]) + Math.abs(png.data[i + 2] - fondo[2]) > 30;
+    }
+    if (hay) { if (empezo) mayor = Math.max(mayor, corrida); empezo = true; corrida = 0; } else corrida++;
+  }
+  return mayor;
+}
+
+test('r6-4: sin horario ni dirección el post 3 es un producto, ningún post lleva QR y el post 1 sin eslogan no deja hueco', async () => {
+  const url = 'https://cuadrilla-demo.pages.dev/';
+  const minimo = { nombre: 'Gorditas La Güera', productos: [{ nombre: 'Gordita de chicharrón', precio: 20 }, { nombre: 'Agua de jamaica', precio: 15 }], whatsapp: '55 0000 0002' };
+  const p = await herramienta('posts', { negocio: minimo, url, carpeta_salida: join(tmp, 'posts-r6-4'), cantidad: 4 });
+  assert.equal(p.codigo, 0, JSON.stringify(p.json));
+  const [uno, , tres, cuatro] = p.json.posts;
+  assert.match(tres.texto, /^Gordita de chicharrón: \$20\./, 'el 3 es el primer producto, no el número otra vez');
+  assert.match(cuatro.texto, /^Agua de jamaica: \$15\./, 'y el 4 el siguiente');
+  assert.notEqual(tres.texto, uno.texto);
+  for (const x of p.json.posts) assert.equal(leerQr(x.png), null, 'un post se ve en el mismo celular: sin QR');
+  // Antes había 344 px vacíos entre el nombre y el número; el bloque se centra.
+  assert.ok(huecoMayor(uno.png) < 200, `hueco de ${huecoMayor(uno.png)} px en el post 1`);
+  const c = await herramienta('comprobar', { negocio: minimo, url, posts: p.json.posts, piezas: ['posts'] });
+  assert.equal(c.json.todo_ok, true, JSON.stringify(c.json.comprobante));
 });
 
 test('B1: con CUADRILLA_RAIZ_ARCHIVOS ninguna ruta de entrada o salida sale de la carpeta de los encargos', async () => {
@@ -413,7 +447,7 @@ test('servicio: cartel, posts y comprobar en verde con la estética', async () =
   const p = await herramienta('posts', { negocio: ESTETICA, url, carpeta_salida: join(tmp, 'estetica', 'posts'), cantidad: 4 });
   assert.equal(p.codigo, 0, JSON.stringify(p.json));
   assert.equal(p.json.posts.length, 4);
-  assert.equal(leerQr(p.json.posts[2].png), url);
+  assert.equal(leerQr(p.json.posts[2].png), null, 'el post 3 ya no lleva QR (r6-4)');
   assert.match(p.json.posts[0].texto, /Agenda tu cita por WhatsApp al 55 0000 0001/);
   assert.match(p.json.posts[1].texto, /^Servicios y precios de Estética Lupita:/);
   assert.match(p.json.posts[1].texto, /• Corte de dama \(45 min\): \$180/);
