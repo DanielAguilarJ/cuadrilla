@@ -346,6 +346,15 @@ test('r8: al devolver, Don Beto queda delante de la pieza, sin nadie entre él y
   assert.equal(E.SELLO_ENTERO, true);
 });
 
+test('r9: en la escena ancha, al sellar, la línea de vista pasa por encima de quien está delante del pasillo', () => {
+  const D = E.DISPOSICION.ancho, ALTO = 1.4; // lo alto de una muñeca, con peinado
+  const z = Math.max(...['pagina', 'cartel', 'posts'].map((k) => D.casa[k][1]));
+  const libre = (z - D.pasillo) * Math.tan(E.ELEV_SELLO_ANCHO); // lo que sube la línea de vista entre el pasillo y la muñeca
+  assert.ok(libre >= ALTO * 0.9, `${libre.toFixed(2)} >= ${ALTO * 0.9}`); // a lo más un 10 % de Don Beto queda detrás
+  assert.ok(D.pasillo - 0.28 > D.mesa.z - D.mesa.d / 2, 'el pasillo queda sobre la mesa');
+  assert.ok((z - -0.9) * Math.tan(D.elev) < ALTO * 0.9, 'con el pasillo y la cámara de antes sí lo tapaban');
+});
+
 test('r7 c3: la caja del acercamiento crece un 15 % y no se mueve de centro', () => {
   assert.equal(E.MARGEN_FOCO, 1.15);
   const c = E.agrandarCaja([0, 2, 0, 1, -1, 1], E.MARGEN_FOCO);

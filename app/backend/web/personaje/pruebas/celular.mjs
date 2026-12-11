@@ -62,9 +62,9 @@ async function correr(base, salida) {
         s.t = Date.now() - t0; muestras.push(s);
         await vigilar(pg, s, 'reparto', s.t);
         // r8: en el acercamiento, con la cámara asentada, ni la plaquita de Chuy ni la de quien recibe quedan tapadas
-        if (/^jefe\+/.test(s.foco) && !s.mueve) {
+        if (/^jefe\+/.test(s.foco)) { // r9: con la cámara en movimiento, se mide donde va a quedar (placasDestino)
           const p = s.foco.replace('jefe+', '');
-          (s.placas || []).filter((t) => t.quien === 'jefe' || t.quien === p).forEach((t) => {
+          ((s.mueve ? s.placasDestino : s.placas) || []).filter((t) => t.quien === 'jefe' || t.quien === p).forEach((t) => {
             const c = `plaquita de ${t.quien} tapada por ${t.cosa}`;
             if (!placasReparto[c]) pg.locator('.cp-escena').screenshot({ path: path.join(salida, `falla-placa-${t.quien}.png`) }).catch(() => {});
             placasReparto[c] = (placasReparto[c] || 0) + 1;
@@ -174,8 +174,8 @@ async function correr(base, salida) {
     }
     // r8, con veredicto: a 1280, en la devolución, nadie tapa a Don Beto más de 10 % y el «No pasa» se ve
     // del tamaño de los «Revisado» (en la demo y en la caja de la App, que mide unos 604 px)
-    for (const [nombre, estilo] of [['demo', ''], ['caja-app', '.cp { max-width: 604px; }']]) {
-      await pg.goto(base + 'demo.html?caso=devolucion');
+    for (const [nombre, estilo, ancho] of [['demo', '', 1280], ['caja-app', '.cp { max-width: 604px; }', 1280], ['demo-1440', '', 1440], ['demo-1920', '', 1920]]) {
+      await pg.setViewportSize({ width: ancho, height: ancho === 1280 ? 760 : 1000 }); await pg.goto(base + 'demo.html?caso=devolucion');
       if (estilo) await pg.addStyleTag({ content: estilo });
       const t0 = Date.now(); let peor = { parte: 0 }, n = 0, vio = false; const px = { revisado: 0, no_pasa: 0 };
       while (Date.now() - t0 < 70000) {
