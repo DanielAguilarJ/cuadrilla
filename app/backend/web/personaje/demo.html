@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cuadrilla · tu cuadrilla trabajando (demo)</title>
+  <link rel="stylesheet" href="../estilos.css">
+  <style>
+    body { margin: 0; background: var(--papel, #F6F1E7); color: var(--tinta, #1C1917); font-family: var(--letra, system-ui, sans-serif); }
+    main { max-width: 1240px; margin: 0 auto; padding: 20px 16px 40px; }
+    .cabeza { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .cabeza h1 { margin: 0; font-family: var(--letra-titulo, ui-serif, Georgia, serif); font-size: var(--t-titulo, 1.3125rem); }
+    .cabeza p { margin: 2px 0 0; color: var(--tinta-suave, #5B544C); font-size: var(--t-chico, 0.9375rem); }
+    .mandos { display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; }
+    .mandos select { max-width: 100%; min-width: 0; }
+    .mandos button, .mandos select { font: inherit; min-height: 44px; padding: 0 14px; border-radius: var(--radio-chico, 12px); border: 1px solid var(--linea-fuerte, #8A8172); background: var(--hoja, #FFFDF8); color: inherit; cursor: pointer; }
+    .mandos .principal { background: var(--anil, #1F43A0); color: var(--sobre-anil, #FFF); border-color: transparent; }
+    .nota { margin-top: 18px; color: var(--tinta-suave, #5B544C); font-size: var(--t-chico, 0.9375rem); }
+  </style>
+</head>
+<body>
+<main>
+  <div class="cabeza">
+    <div>
+      <h1>Tu cuadrilla trabajando</h1>
+      <p id="caso-titulo">Repetición de un encargo real</p>
+    </div>
+    <div class="mandos">
+      <label class="cp-oculto" for="caso">Encargo</label>
+      <select id="caso">
+        <option value="preguntas">Tamales: dos preguntas y un cambio</option>
+        <option value="devolucion">Tamales: el revisor devuelve el cartel</option>
+        <option value="error">Encargo que no se pudo terminar</option>
+      </select>
+      <button type="button" id="otra">Otra vez</button>
+      <button type="button" class="principal" id="vestidor">Tu cuadrilla</button>
+    </div>
+  </div>
+  <div id="escenario"></div>
+  <p class="nota">Cada movimiento sale de un paso real del rastro de un encargo de Cuadrilla, en el mismo orden. Los datos están saneados: sin direcciones propias, números ni ids.</p>
+</main>
+<script>
+  // ?sinwebgl=1 prueba la imagen fija: el navegador dice que no tiene WebGL.
+  if (/[?&]sinwebgl=1/.test(location.search)) {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (t, ...r) { return /webgl/.test(t) ? null : orig.call(this, t, ...r); };
+    window.WebGLRenderingContext = undefined;
+  }
+</script>
+<script type="module" src="personaje.js"></script>
+<script type="module" src="demo.js"></script>
+</body>
+</html>

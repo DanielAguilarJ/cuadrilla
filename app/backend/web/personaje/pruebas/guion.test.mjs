@@ -1,0 +1,269 @@
+// Pruebas del guion (rastro -> acciones). Corren con Node 24, sin dependencias:
+//   node --test app/backend/web/personaje/pruebas/guion.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { Guion, limpiarAjuste, prendaPara, piezaDePrueba, COLORES } from '../guion.js';
+
+const fixture = (n) => JSON.parse(fs.readFileSync(new URL(`../fixtures/${n}.json`, import.meta.url)));
+const nuevo = () => new Guion({ nombreJefe: () => 'Chuy' });
+const ms = (iso) => Date.parse(iso);
+
+// Reproduce un fixture como la App: un sondeo por cada hora del rastro, con el rastro hasta esa hora.
+function sondeos(f) {
+  const r = f.rastro, ts = new Set();
+  r.herramientas.forEach((h) => ts.add(ms(h.inicio)));
+  r.devoluciones.forEach((d) => ts.add(ms(d.cuando)));
+  r.historial.forEach((h) => ts.add(ms(h.cuando)));
+  return [...ts].sort((a, b) => a - b).map((t) => {
+    const hist = r.historial.filter((h) => ms(h.cuando) <= t);
+    const estado = hist[hist.length - 1].estado;
+    const fin = estado === 'listo' || estado === 'fallo';
+    return {
+      encargo: { id: f.encargo.id, estado, texto: f.encargo.texto, tipo: f.encargo.tipo, rechazado: f.encargo.rechazado, tareas: [], actualizado: hist[hist.length - 1].cuando },
+      rastro: fin ? null : { id: f.encargo.id, herramientas: r.herramientas.filter((h) => ms(h.inicio) <= t), devoluciones: r.devoluciones.filter((d) => ms(d.cuando) <= t), comprobantes: r.comprobantes.filter((c) => ms(c.cuando) <= t), historial: hist, motivo_fallo: r.motivo_fallo },
+    };
+  });
+}
+const correr = (f, g = nuevo()) => sondeos(f).flatMap((s) => g.recibir(s));
+
+test('el encargo con dos preguntas da cada paso real, en orden', () => {
+  const tipos = correr(fixture('preguntas')).map((a) => a.tipo);
+  assert.deepEqual(tipos, [
+    'recibir', 'leer_foto', 'preguntar', 'leer_respuesta', 'repartir', 'trabajar', 'armar_pagina', 'publicar_pagina',
+    'imprimir_cartel', 'escribir_posts', 'revisar', 'leer_menu', 'preguntar', 'devolver', 'trabajar', 'armar_pagina',
+    'publicar_pagina', 'imprimir_cartel', 'escribir_posts', 'revisar', 'sellar', 'subir_piezas', 'listo',
+  ]);
+});
+
+test('la segunda pregunta es del revisor y la devolución viene de la respuesta de la persona', () => {
+  const acc = correr(fixture('preguntas'));
+  const preguntas = acc.filter((a) => a.tipo === 'preguntar');
+  assert.deepEqual(preguntas.map((a) => a.datos.quien), ['jefe', 'revisor']);
+  const dev = acc.find((a) => a.tipo === 'devolver');
+  assert.equal(dev.datos.origen, 'persona');
+  assert.deepEqual(dev.datos.piezas, ['pagina', 'cartel', 'posts']);
+  const rehechas = acc.filter((a) => a.datos.rehacer).map((a) => a.tipo);
+  assert.deepEqual(rehechas, ['armar_pagina', 'imprimir_cartel', 'escribir_posts']);
+});
+
+test('con devolución del revisor: marca en rojo el cartel, lo devuelve y se rehace solo el cartel', () => {
+  const acc = correr(fixture('devolucion'));
+  const tipos = acc.map((a) => a.tipo);
+  const iMarca = tipos.indexOf('marcar'), iDev = tipos.indexOf('devolver');
+  assert.ok(iMarca > 0 && iDev === iMarca + 1, tipos.join(','));
+  assert.equal(acc[iMarca].datos.marcas.cartel, 'fallo');
+  assert.equal(acc[iMarca].datos.marcas.pagina, 'ok');
+  assert.deepEqual(acc[iDev].datos.piezas, ['cartel']);
+  assert.equal(acc[iDev].datos.origen, 'revisor');
+  const despues = acc.slice(iDev + 1);
+  assert.ok(despues.some((a) => a.tipo === 'imprimir_cartel' && a.datos.rehacer));
+  assert.ok(!despues.some((a) => a.tipo === 'armar_pagina'), 'la página no se rehace');
+  // las dos herramientas con error del rastro real son tropiezos, no avances
+  assert.equal(tipos.filter((t) => t === 'tropiezo').length, 2);
+  assert.equal(tipos[tipos.length - 1], 'listo');
+});
+
+test('un encargo que falla termina con el jefe encogiéndose de hombros', () => {
+  const acc = correr(fixture('error'));
+  assert.deepEqual(acc.map((a) => a.tipo), ['recibir', 'leer_foto', 'fallo']);
+});
+
+test('un rechazo es distinto de un fallo', () => {
+  const g = nuevo();
+  g.recibir({ encargo: { id: 'r1', estado: 'planeando', tareas: [] } });
+  const [a] = g.recibir({ encargo: { id: 'r1', estado: 'fallo', rechazado: true, tareas: [] } });
+  assert.equal(a.tipo, 'rechazo');
+});
+
+test('eventos repetidos no actúan dos veces', () => {
+  const f = fixture('preguntas'), g = nuevo();
+  const s = sondeos(f);
+  const primera = s.flatMap((x) => g.recibir(x)).length;
+  const otraVez = s.flatMap((x) => g.recibir(x)).length;
+  assert.ok(primera > 10);
+  assert.equal(otraVez, 0);
+});
+
+test('eventos desconocidos no mueven a nadie', () => {
+  const g = nuevo();
+  assert.deepEqual(g.recibir(null), []);
+  assert.deepEqual(g.recibir('hola'), []);
+  assert.deepEqual(g.recibir({ tipo: 'algo_nuevo' }), []);
+  g.recibir({ encargo: { id: 'x', estado: 'trabajando', tareas: [] } });
+  const acc = g.recibir({ rastro: { id: 'x', herramientas: [{ n: 1, rol: 'trabajador', tarea: 'pagina', herramienta: 'cuadrilla_herramienta_nueva', inicio: '2026-12-11T06:00:00Z', resultado: 'ok' }], historial: [] } });
+  assert.deepEqual(acc, []);
+  const raro = g.recibir({ encargo: { id: 'x', estado: 'estado_raro', tareas: [] } });
+  assert.deepEqual(raro, []);
+  assert.ok(g.desconocidos >= 5);
+});
+
+test('montada a mitad: lo que ya pasó llega como «pasado» y solo el paso actual se actúa', () => {
+  const f = fixture('preguntas'), s = sondeos(f);
+  const g = nuevo();
+  const acc = g.recibir(s[11]); // el sondeo 12: el revisor pregunta
+  assert.ok(acc.length > 5);
+  assert.ok(acc.slice(0, -1).every((a) => a.pasada));
+  const ultima = acc[acc.length - 1];
+  assert.equal(ultima.tipo, 'preguntar');
+  assert.ok(!ultima.pasada);
+});
+
+test('un encargo nuevo limpia la mesa', () => {
+  const g = nuevo();
+  g.recibir({ encargo: { id: 'a', estado: 'listo', tareas: [] } });
+  const acc = g.recibir({ encargo: { id: 'b', estado: 'recibido', tareas: [] } });
+  assert.equal(acc[0].tipo, 'nuevo');
+  assert.equal(acc[1].tipo, 'recibir');
+});
+
+test('el estado que llega por el historial y por el encargo actúa una sola vez', () => {
+  const g = nuevo();
+  g.recibir({ encargo: { id: 'z', estado: 'recibido', tareas: [] } });
+  const a = g.recibir({ encargo: { id: 'z', estado: 'revisando', tareas: [] }, rastro: { id: 'z', herramientas: [], historial: [{ estado: 'revisando', cuando: '2026-12-11T06:00:00Z' }] } });
+  assert.deepEqual(a.map((x) => x.tipo), ['revisar']);
+});
+
+test('la línea no muestra direcciones de máquina', () => {
+  const acc = correr(fixture('devolucion'));
+  acc.forEach((a) => assert.ok(!/https?:|127\.0|\/Users/.test(a.texto), a.texto));
+});
+
+test('ajustes de «Tu cuadrilla»: se limpian y el jefe se viste según el negocio', () => {
+  assert.deepEqual(limpiarAjuste({ nombre: '  <b>Lupita</b> con un nombre larguísimo  ', color: 'morado', prenda: 'casco' }), { nombre: 'bLupita/b con un n', quien: 'jefe', color: 'anil', peinado: 'corto', prenda: 'auto' });
+  assert.deepEqual(limpiarAjuste({ nombre: 'Doña Chayo', quien: 'jefa', color: 'turquesa', peinado: 'trenzas', prenda: 'gorra' }), { nombre: 'Doña Chayo', quien: 'jefa', color: 'turquesa', peinado: 'trenzas', prenda: 'gorra' });
+  // Los colores que ya llevan Lupe, Toño, Rosa y Don Beto no se ofrecen (r6, punto 8): un ajuste viejo vuelve a añil.
+  ['nopal', 'grana', 'rosa'].forEach((c) => assert.equal(limpiarAjuste({ color: c }).color, 'anil'));
+  const usados = ['#3C7A4A', '#B0302A', '#D23A78', '#2B2622'];
+  Object.values(COLORES).forEach(([, hex]) => assert.ok(!usados.includes(hex.toUpperCase()), hex));
+  assert.equal(prendaPara({ prenda: 'auto' }, 'comida'), 'paliacate');
+  assert.equal(prendaPara({ prenda: 'auto' }, 'servicio'), 'gorra');
+  assert.equal(prendaPara({ prenda: 'auto' }, null), 'sombrero');
+  assert.equal(prendaPara({ prenda: 'gorra' }, 'comida'), 'gorra');
+});
+
+test('cada prueba del comprobante va a su pieza', () => {
+  assert.equal(piezaDePrueba('QR del cartel'), 'cartel');
+  assert.equal(piezaDePrueba('Posts para redes'), 'posts');
+  assert.equal(piezaDePrueba('Botones de WhatsApp'), 'pagina');
+  assert.equal(piezaDePrueba('Precio: Tamal de dulce'), 'pagina');
+});
+
+// ---- r2 (revision/r6-personaje.md) ----------------------------------------------------------------
+
+test('punto 1: cada frase nombra a su muñeca en tercera persona, sin «Página:» ni «bloque por bloque»', () => {
+  const acc = correr(fixture('preguntas'));
+  const de = (t) => acc.find((a) => a.tipo === t).texto;
+  assert.equal(de('armar_pagina'), 'Lupe arma tu página.');
+  assert.equal(de('imprimir_cartel'), 'Toño imprime tu cartel con el código QR.');
+  assert.equal(de('escribir_posts'), 'Rosa escribe 3 publicaciones para tus redes.');
+  assert.match(de('repartir'), /tu página a Lupe, tu cartel a Toño y tus posts a Rosa/);
+  acc.forEach((a) => assert.ok(!/^(Página|Cartel|Posts|Revisor):|bloque por bloque/.test(a.texto), a.texto));
+  const dev = correr(fixture('devolucion')).find((a) => a.tipo === 'devolver');
+  assert.equal(dev.texto, 'Don Beto le devuelve tu cartel a Toño para que lo rehaga.');
+});
+
+test('punto 3: «trabajar» mueve solo a quien tiene una pieza pendiente o devuelta', () => {
+  const tr = correr(fixture('devolucion')).filter((a) => a.tipo === 'trabajar');
+  assert.deepEqual(tr.map((a) => a.actores), [['pagina', 'cartel', 'posts'], ['cartel']]);
+  const g = nuevo();
+  g.recibir({ encargo: { id: 's', estado: 'planeando', tareas: [] }, rastro: { id: 's', historial: [{ estado: 'planeando', cuando: '2026-12-11T06:00:00Z' }], herramientas: [{ n: 1, rol: 'jefe', tarea: 'jefe', herramienta: 'cuadrilla_guardar_plan', inicio: '2026-12-11T06:00:01Z', resultado: 'ok', salida: '{"piezas": ["pagina"]}' }] } });
+  const [t] = g.recibir({ encargo: { id: 's', estado: 'trabajando', tareas: [] } });
+  assert.deepEqual(t.actores, ['pagina']);
+});
+
+test('punto 3: «listo» y el sello solo llevan las piezas del plan', () => {
+  const g = nuevo();
+  const h = (n, herramienta, extra) => Object.assign({ n, rol: 'trabajador', tarea: 'pagina', herramienta, inicio: `2026-12-11T06:00:0${n}Z`, fin: `2026-12-11T06:00:0${n}Z`, resultado: 'ok' }, extra);
+  const herramientas = [
+    h(1, 'cuadrilla_guardar_plan', { rol: 'jefe', tarea: 'jefe', salida: '{"piezas": ["pagina"]}' }),
+    h(2, 'cuadrilla_armar_pagina'),
+    h(3, 'cuadrilla_comprobar', { rol: 'revisor', tarea: 'revisor', salida: '{"todo_ok": true, "pruebas": 6, "fallas": []}' }),
+  ];
+  const acc = g.recibir({ encargo: { id: 'p', estado: 'recibido', tareas: [] }, rastro: { id: 'p', herramientas: [], historial: [] } })
+    .concat(g.recibir({ encargo: { id: 'p', estado: 'revisando', tareas: [] }, rastro: { id: 'p', herramientas, historial: [] } }))
+    .concat(g.recibir({ encargo: { id: 'p', estado: 'listo', tareas: [] } }));
+  assert.deepEqual(acc.find((a) => a.tipo === 'sellar').datos.marcas, { pagina: 'ok' });
+  assert.deepEqual(acc.find((a) => a.tipo === 'listo').datos.piezas, ['pagina']);
+});
+
+test('punto 7: el fallo dice el motivo real, y sin cuota es una pausa', () => {
+  const g = nuevo();
+  g.recibir({ encargo: { id: 'f', estado: 'planeando', tareas: [] } });
+  const [a] = g.recibir({ encargo: { id: 'f', estado: 'fallo', rechazado: false, tareas: [{ id: 'jefe', rol: 'jefe', estado: 'fallo', detalle: 'No encontré precios en tu foto.' }] } });
+  assert.equal(a.tipo, 'fallo');
+  assert.match(a.texto, /no encontré precios en tu foto\./);
+  const g2 = nuevo();
+  g2.recibir({ encargo: { id: 'q', estado: 'trabajando', tareas: [] } });
+  const [b] = g2.recibir({ encargo: { id: 'q', estado: 'fallo', sin_cuota: true, tareas: [{ id: 'jefe', rol: 'jefe', estado: 'fallo', detalle: 'Cuadrilla se quedó sin turnos de Kiro por ahora. Tu encargo está bien: vuelve a intentarlo en un rato.' }] } });
+  assert.equal(b.tipo, 'pausa');
+  // r7, c5: sin jerga; el texto largo lo pone la pantalla de la App
+  assert.equal(b.texto, 'Chuy y la cuadrilla hacen una pausa: llegaron a su límite de trabajo por ahora.');
+  assert.ok(!/Kiro|turno/i.test(b.texto));
+  assert.ok(!/encoge/.test(b.texto));
+});
+
+test('los avisos sueltos de la App (cuadrilla.js) también actúan, en orden y sin inventar resultados', () => {
+  const g = nuevo();
+  const r = (e) => g.recibir(e);
+  const acc = [
+    r({ tipo: 'encargo', estado: 'planeando' }),
+    r({ tipo: 'tarea', id: 'pagina', rol: 'pagina', estado: 'pendiente' }), r({ tipo: 'tarea', id: 'posts', rol: 'redes', estado: 'pendiente' }),
+    r({ tipo: 'paso', tarea: 'jefe', rol: 'jefe', hecho: 'Repartió el trabajo', resultado: 'ok' }),
+    r({ tipo: 'encargo', estado: 'trabajando' }),
+    r({ tipo: 'paso', tarea: 'pagina', rol: 'pagina', hecho: 'Armó tu página', resultado: 'ok' }),
+    r({ tipo: 'paso', tarea: 'posts', rol: 'redes', hecho: 'Hizo tus publicaciones', resultado: 'ok' }),
+    r({ tipo: 'encargo', estado: 'revisando' }),
+    r({ tipo: 'paso', tarea: 'revisor', rol: 'revisor', hecho: 'Comprobó cada pieza', resultado: 'ok' }),
+    r({ tipo: 'devuelta', tarea: 'posts', rol: 'redes' }),
+    r({ tipo: 'paso', tarea: 'raro', rol: 'raro', hecho: 'Algo que no existe', resultado: 'ok' }),
+    r({ tipo: 'encargo', estado: 'listo' }),
+    r({ tipo: 'encargo', estado: 'listo' }),
+  ].flat();
+  assert.deepEqual(acc.map((a) => a.tipo), ['leer_foto', 'repartir', 'trabajar', 'armar_pagina', 'escribir_posts', 'revisar', 'sellar', 'devolver', 'listo']);
+  assert.deepEqual(acc[1].datos.piezas, ['pagina', 'posts']);
+  assert.deepEqual(acc[2].actores, ['pagina', 'posts']);
+  assert.deepEqual(acc[6].datos.marcas, {}); // sin comprobante no se sella nada
+  assert.equal(acc[7].datos.origen, null);
+  assert.deepEqual(acc[8].datos.piezas, ['pagina', 'posts']);
+  assert.equal(g.desconocidos, 1);
+});
+
+// ---- r3 (revision/r7-personaje.md) ----------------------------------------------------------------
+// escena.js se puede importar en Node: sus medidas sin DOM se prueban aquí; lo que se ve, en navegador.mjs.
+const E = await import('../escena.js');
+
+test('r7 c1: la nota del reparto es unas 2.5 veces la de antes y queda adelante de su muñeca', () => {
+  assert.ok(E.NOTA.lado / E.NOTA.antes >= 2.4, `${E.NOTA.lado} / ${E.NOTA.antes}`);
+  const [x, , z] = E.puestoNota({ x: 1, z: -0.3 });
+  assert.ok(z > -0.3 + 0.38 + 0.2, 'delante de la plaquita'); // la plaquita está a 0.38 del centro
+  assert.ok(Math.abs(x - 1) <= 0.7 && Math.abs(x - 1) >= 0.6, 'junto a su plaquita, sin taparla (media plaquita mide 0.5 en escritorio)');
+});
+
+test('r7 c3: la caja del acercamiento crece un 15 % y no se mueve de centro', () => {
+  assert.equal(E.MARGEN_FOCO, 1.15);
+  const c = E.agrandarCaja([0, 2, 0, 1, -1, 1], E.MARGEN_FOCO);
+  assert.ok(Math.abs((c[1] - c[0]) - 2.3) < 1e-9);
+  assert.ok(Math.abs((c[0] + c[1]) / 2 - 1) < 1e-9);
+  assert.ok(Math.abs((c[5] - c[4]) - 2.3) < 1e-9);
+});
+
+test('r7 c4: en escritorio las plaquitas un 40 % más grandes', () => {
+  assert.equal(E.PLACA_ANCHO, 1.4);
+});
+
+// ---- r5: reglas de encuadre a 390 px (las usa _sonda(); celular.mjs las aplica en todo el recorrido) ----
+test('r5: una cabeza en cuadro no se sale por la orilla; una fuera del cuadro no cuenta', () => {
+  assert.equal(E.cabezaCortada({ x0: -0.2, x1: 0.2, y0: 0.5, y1: 0.9 }), false);
+  assert.equal(E.cabezaCortada({ x0: -0.2, x1: 0.2, y0: 0.8, y1: 1.1 }), true); // Chuy, cortado arriba
+  assert.equal(E.cabezaCortada({ x0: 0.85, x1: 1.05, y0: 0, y1: 0.2 }), true); // en la orilla derecha
+  assert.equal(E.cabezaCortada({ x0: 1.1, x1: 1.4, y0: 0, y1: 0.2 }), false); // fuera del cuadro
+});
+
+test('r5: una pieza delante de una cara la tapa, aunque sea un asta delgada; detrás no', () => {
+  const cara = { x0: -0.1, x1: 0.1, y0: 0.3, y1: 0.5, d: 6 };
+  assert.equal(E.tapaCara(cara, { x0: -0.01, x1: 0.01, y0: 0, y1: 0.6, d: 5.5 }), true); // la banderita sobre Don Beto
+  assert.equal(E.tapaCara(cara, { x0: -0.01, x1: 0.01, y0: 0, y1: 0.6, d: 6.5 }), false); // detrás de él
+  assert.equal(E.tapaCara(cara, { x0: 0.2, x1: 0.4, y0: 0, y1: 0.6, d: 5 }), false); // a un lado
+  assert.equal(E.tapaCara(cara, { x0: -0.1, x1: 0.1, y0: 0.0, y1: 0.302, d: 5 }), false); // apenas roza la barbilla
+});

@@ -1,0 +1,50 @@
+{
+ "caso": "error",
+ "titulo": "Encargo que no se pudo terminar",
+ "nota": "Rastro real de Cuadrilla, saneado con pruebas/sanear-fixture.mjs: sin rutas, enlaces propios, correos, ids ni números reales.",
+ "encargo": {
+  "id": "demo-error",
+  "texto": "Quiero vender mis tamales en línea. Vendo en Santa María la Ribera, de lunes a sábado de 7 a 11 de la mañana. Aquí va la foto de mi menú.",
+  "tipo": null,
+  "rechazado": false,
+  "creado": "2026-12-10T22:57:22Z"
+ },
+ "ficha": null,
+ "rastro": {
+  "id": "demo-error",
+  "herramientas": [],
+  "devoluciones": [],
+  "comprobantes": [],
+  "historial": [
+   {
+    "estado": "recibido",
+    "cuando": "2026-12-10T22:57:22Z"
+   },
+   {
+    "estado": "planeando",
+    "cuando": "2026-12-10T22:57:22Z"
+   },
+   {
+    "estado": "fallo",
+    "cuando": "2026-12-10T22:57:51Z"
+   }
+  ],
+  "turnos": [
+   {
+    "rol": "jefe",
+    "tarea": "jefe",
+    "inicio": "2026-12-10T22:57:22Z",
+    "fin": "2026-12-10T22:57:39Z",
+    "error": ""
+   },
+   {
+    "rol": "jefe",
+    "tarea": "jefe",
+    "inicio": "2026-12-10T22:57:39Z",
+    "fin": "2026-12-10T22:57:51Z",
+    "error": ""
+   }
+  ],
+  "motivo_fallo": "El jefe no logró armar un plan con tu encargo."
+ }
+}
