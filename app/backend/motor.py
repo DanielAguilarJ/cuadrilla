@@ -97,7 +97,7 @@ def _unir(partes: list[str], foto: str = "") -> str:
 DETALLE_INICIO = {
     "pagina": "Está poniendo tus {n} {cosas} con su precio y el botón de WhatsApp.",
     "cartel": "Está haciendo un cartel tamaño carta para pegar en tu puesto.",
-    "posts": "Está escribiendo 3 publicaciones para tu estado de WhatsApp y para Facebook.",  # B17, como la entrega
+    "posts": "Está escribiendo 3 publicaciones para Facebook, Instagram y WhatsApp.",  # B17 y N14, como la entrega
 }
 DETALLE_PENDIENTE = {
     "pagina": "Espera a que el jefe termine de repartir el trabajo.",

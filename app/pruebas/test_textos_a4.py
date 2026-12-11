@@ -142,9 +142,11 @@ class PruebasMotor(unittest.TestCase):
         self.assertIn("respondió 404", json.dumps(e["devoluciones"], ensure_ascii=False))
 
     def test_b17_las_publicaciones_dicen_donde_van(self):
-        # revision/r7-uso.md, B17: la misma frase que la entrega («Sirven para tu estado de WhatsApp y para Facebook.»).
+        # revision/r7-uso.md, B17, y r9-impeccable N14: la misma frase que la entrega («Sirven para Facebook,
+        # Instagram y WhatsApp.»). Los posts son cuadrados: en el estado de WhatsApp salen con franjas negras.
         self.assertEqual(motor_mod.DETALLE_INICIO["posts"],
-                         "Está escribiendo 3 publicaciones para tu estado de WhatsApp y para Facebook.")
+                         "Está escribiendo 3 publicaciones para Facebook, Instagram y WhatsApp.")
+        self.assertNotIn("estado", motor_mod.DETALLE_INICIO["posts"])
 
     def test_m5_en_plural(self):
         self.assertEqual(motor_mod.encontro(2), "Encontró 2 cosas que no funcionan y se las regresa a quien "

@@ -116,7 +116,7 @@ const PASOS = [
     }
     poner(e, 'pagina', 'revisando', 'El revisor la está abriendo para ver que funcione.')
     poner(e, 'cartel', 'trabajando', 'Está haciendo un cartel tamaño carta para pegar en tu puesto.')
-    poner(e, 'posts', 'trabajando', 'Está escribiendo 3 publicaciones para tu estado de WhatsApp y para Facebook.')
+    poner(e, 'posts', 'trabajando', 'Está escribiendo 3 publicaciones para Facebook, Instagram y WhatsApp.')
   },
   (e) => {
     poner(e, 'pagina', 'lista', 'Ya está en internet y abre bien.')
