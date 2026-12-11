@@ -55,5 +55,31 @@ class PruebasValidar(unittest.TestCase):
         self.assertEqual(validar.nombre_sitio("Tamales Doña Chayo", "abc123"), "cuadrilla-tamales-dona-chayo-abc123")
 
 
+class PruebasIds(unittest.TestCase):
+    def test_ids_de_64_bits_y_reintento_si_choca(self):
+        # B3: fecha + 16 letras hexadecimales (64 bits al azar); si el id ya existe, se saca otro.
+        import asyncio
+        import re
+        import tempfile
+        from unittest import mock
+
+        from backend import estado
+
+        with tempfile.TemporaryDirectory() as d:
+            almacen = estado.Almacen(Path(d))
+            e = asyncio.run(almacen.crear("hola", None, None))
+            self.assertRegex(e["id"], r"^\d{8}-[0-9a-f]{16}$")
+            fijo = e["id"].split("-")[1]
+            otro = "0123456789abcdef"
+            real, cola = estado.secrets.token_hex, [fijo, otro]
+
+            def falso(n=None):
+                return cola.pop(0) if n == 8 and cola else real(n)
+            with mock.patch.object(estado.secrets, "token_hex", side_effect=falso):
+                e2 = asyncio.run(almacen.crear("hola otra vez", None, None))
+            self.assertEqual(e2["id"].split("-")[1], otro)
+            self.assertTrue(re.match(r"^\d{8}-", e2["id"]))
+
+
 if __name__ == "__main__":
     unittest.main()

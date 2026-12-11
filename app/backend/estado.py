@@ -88,8 +88,12 @@ class Almacen:
 
     async def crear(self, texto: str, whatsapp: str | None, foto: tuple[bytes, str] | None) -> dict[str, Any]:
         async with self._lock:
-            eid = time.strftime("%Y%m%d") + "-" + secrets.token_hex(3)
-            carpeta = self.carpeta(eid)
+            # B3: 64 bits al azar; si el id ya existe (casi imposible), se saca otro.
+            while True:
+                eid = time.strftime("%Y%m%d") + "-" + secrets.token_hex(8)
+                carpeta = self.carpeta(eid)
+                if eid not in self._cache and not carpeta.exists():
+                    break
             carpeta.mkdir(parents=True, exist_ok=False)
             ruta_foto = None
             if foto is not None:
