@@ -94,6 +94,9 @@ function repartirPruebas(comp) {
   }
   return { arriba, tecnicas }
 }
+
+// El precio de una fila «Precio: X» del núcleo, sin el punto que cierra la frase («Tú confirmaste $22.» da «$22»).
+const precioDe = (evidencia) => (String(evidencia || '').match(/\$\s?\d+(?:[.,]\d+)*/) || [''])[0]
 // --- fin de las pruebas en palabras ---------------------------------------------
 
 function h(tag, props = {}, ...hijos) {
@@ -605,7 +608,7 @@ function filaPrueba(f) {
 // Un producto dentro de «Tus productos están con su precio»: nombre y precio, o lo que no cuadró.
 function filaPrecio(f) {
   const bien = f.resultado === 'ok'
-  const precio = (String(f.evidencia || '').match(/\$\s?\d[\d.,]*/) || [''])[0]
+  const precio = precioDe(f.evidencia)
   return h('li', { 'data-resultado': bien ? 'ok' : 'fallo' },
     icono(bien ? 'check' : 'x'),
     h('span', { class: 'precio-nombre' }, f.prueba.replace(/^(Precio|Producto): /, ''), bien ? null : h('span', { class: 'precio-mal' }, f.evidencia)),

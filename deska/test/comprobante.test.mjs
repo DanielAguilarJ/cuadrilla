@@ -79,3 +79,16 @@ test('el recibo pinta los nombres en palabras y el pliegue «Pruebas técnicas (
   assert.match(app, /`Pruebas técnicas \(\$\{tecnicas\.length\}\) · todas bien`/)
   assert.match(html, /<details id="c-tecnicas" class="tecnicas" hidden>[^]*?id="c-tecnicas-titulo"[^]*?id="c-tecnicas-lista"/)
 })
+
+test('el precio de cada producto sale sin el punto que cierra la frase del núcleo', () => {
+  const { precioDe } = new Function(`${bloque[1]}\nreturn { precioDe }`)()
+  // Las frases de app/backend/comparar.py que terminan justo en el precio.
+  const comparar = leer('../../app/backend/comparar.py')
+  assert.match(comparar, /"evidencia": f"Tú confirmaste \{pesos\(pp\)\}\."/)
+  assert.equal(precioDe('Tú confirmaste $22.'), '$22')
+  assert.equal(precioDe('Tú confirmaste $22.50.'), '$22.50')
+  assert.equal(precioDe('El revisor leyó $25 en tu mensaje: es el mismo precio de tu página.'), '$25')
+  assert.equal(precioDe('El revisor leyó $1,200 en tu foto.'), '$1,200')
+  assert.equal(precioDe('sin precio'), '')
+  assert.match(app, /const precio = precioDe\(f\.evidencia\)/)
+})
