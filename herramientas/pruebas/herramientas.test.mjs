@@ -9,7 +9,7 @@ import { join, extname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PNG } from 'pngjs';
 import jsQR from 'jsqr';
-import { RAIZ, nombreSitio, numeroWhatsapp, tamanoPng, validarNegocio, esRedLocal, leerPrecio, precioTexto, abrirChrome, barrio, numeroLegible, mensajePedido } from '../lib/comun.mjs';
+import { RAIZ, nombreSitio, numeroWhatsapp, tamanoPng, validarNegocio, esRedLocal, leerPrecio, precioTexto, abrirChrome, barrio, numeroLegible, mensajePedido, direccionConDetalle } from '../lib/comun.mjs';
 
 const DEMO = JSON.parse(readFileSync(join(RAIZ, 'pruebas', 'demo-tamales.json'), 'utf8'));
 const ESTETICA = JSON.parse(readFileSync(join(RAIZ, 'pruebas', 'demo-estetica.json'), 'utf8'));
@@ -158,6 +158,15 @@ test('lib: el barrio se copia de la dirección, nunca se adivina', () => {
   assert.equal(barrio('Mercado de Jamaica, local 45, CDMX'), 'Mercado de Jamaica');
   // Sin un pedazo que sea claramente el barrio, no hay barrio: una calle, una seña o la ciudad sola no cuentan.
   for (const d of ['Calle Hidalgo, esquina Morelos, Puebla', 'Frente a la iglesia, San Juan', 'Av. Juárez 10, CDMX', 'Ciudad de México', '', undefined]) assert.equal(barrio(d), '', String(d));
+});
+
+test('r6-2: «Ver en el mapa» solo sale si la dirección trae algo más que el barrio y la ciudad', async () => {
+  for (const d of ['Calle de los Tamales 123, Col. Centro, Ciudad de México', 'Mercado de Jamaica, local 45, CDMX', 'Frente a la iglesia, San Juan', 'Av. Juárez 10']) assert.equal(direccionConDetalle(d), true, d);
+  for (const d of ['Santa María la Ribera, Ciudad de México', 'Coyoacán, CDMX', 'Col. Doctores, Ciudad de México', 'Ciudad de México', 'Tepito', '']) assert.equal(direccionConDetalle(d), false, d);
+  const solo = await herramienta('armar_pagina', { negocio: { ...DEMO, direccion: 'Santa María la Ribera, Ciudad de México' }, carpeta_salida: join(tmp, 'sitio-r6-2') });
+  const html = readFileSync(join(solo.json.carpeta, 'index.html'), 'utf8');
+  assert.match(html, /Santa María la Ribera, Ciudad de México<\/span>/, 'la dirección se escribe igual');
+  assert.doesNotMatch(html, /google\.com\/maps|Ver en el mapa/, 'sin enlace que mande a toda la colonia');
 });
 
 // Todo lo que la página y los posts dicen por su cuenta, con los datos de la persona como {marcas}. Si una plantilla

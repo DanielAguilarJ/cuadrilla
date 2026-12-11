@@ -197,6 +197,15 @@ export function barrio(direccion) {
   return candidatos.find((x) => !/\d/.test(x) && !PREFIJO_CALLE.test(x + ' ') && x.length <= 40) || '';
 }
 
+// r6-paginas 2: «Ver en el mapa» solo sirve si la dirección dice algo más que el barrio y la ciudad (una calle, un
+// número, un mercado o una seña). «Santa María la Ribera, Ciudad de México» manda a toda la colonia: sin enlace.
+export function direccionConDetalle(direccion) {
+  const partes = String(direccion || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (partes.length === 1) return /\d/.test(partes[0]) || PREFIJO_CALLE.test(partes[0] + ' ');
+  const lugar = barrio(direccion);
+  return partes.slice(0, -1).some((x) => x !== lugar);
+}
+
 // 52 55 0000 0000 se lee «55 0000 0000»; otro país, con su lada.
 export function numeroLegible(n) {
   if (n.startsWith('52') && n.length === 12) return `${n.slice(2, 4)} ${n.slice(4, 8)} ${n.slice(8)}`;

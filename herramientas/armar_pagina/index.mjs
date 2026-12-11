@@ -6,7 +6,7 @@ import { mkdirSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join, extname, relative } from 'node:path';
 import {
   correr, exigir, texto, validarNegocio, enlaceWhatsapp, enlaceMapa, mensajePedido, precioTexto, esc, abrirChrome,
-  palabras, traerPublica, rutaLocal, leerArchivo, escribirArchivo, paleta, papelPicado, numeroLegible, escHora, barrio,
+  palabras, traerPublica, rutaLocal, leerArchivo, escribirArchivo, paleta, papelPicado, numeroLegible, escHora, barrio, direccionConDetalle,
 } from '../lib/comun.mjs';
 
 const TIPOS_FOTO = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
@@ -79,7 +79,8 @@ function htmlPagina(n, fotos) {
   const filas = n.productos.map((x, i) => filaProducto(n, w, x, fotos[i])).join('');
   const hechos = [];
   if (n.horario) hechos.push(`<li>${ICONO_RELOJ}<span><span class="sr">Horario: </span>${escHora(n.horario)}</span></li>`);
-  if (n.direccion) hechos.push(`<li>${ICONO_MAPA}<span><span class="sr">Dirección: </span>${esc(n.direccion)} · <a class="enlace-mapa" href="${esc(enlaceMapa(n.direccion))}" target="_blank" rel="noopener">Ver en el mapa</a></span></li>`);
+  const mapa = direccionConDetalle(n.direccion) ? ` · <a class="enlace-mapa" href="${esc(enlaceMapa(n.direccion))}" target="_blank" rel="noopener">Ver en el mapa</a>` : '';
+  if (n.direccion) hechos.push(`<li>${ICONO_MAPA}<span><span class="sr">Dirección: </span>${esc(n.direccion)}${mapa}</span></li>`);
   const boton = `<a class="boton boton-wa" href="${esc(general)}" target="_blank" rel="noopener">${ICONO_WA}<span>${w.boton}</span></a>`;
 
   return `<!doctype html>
