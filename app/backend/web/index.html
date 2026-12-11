@@ -26,6 +26,7 @@
   <!-- (a) Pedir -->
   <main class="pedir" id="s-pedir" hidden>
     <div class="pedir-cabeza">
+      <p class="saludo" id="saludo" hidden>Hola otra vez, <b></b></p>
       <h1 class="titulo-grande" tabindex="-1">¿Qué necesitas que hagamos por ti?</h1>
       <p>Dilo con tus palabras o manda una foto de tu menú. Una cuadrilla lo hace, lo revisa y te lo entrega terminado.</p>
     </div>
@@ -50,6 +51,13 @@
             <button type="button" class="boton-texto" id="quitarFoto">Quitar</button>
           </div>
           <p class="foto-ayuda chico" id="fotoAyuda">Puede ser tu menú escrito a mano o una foto de lo que vendes.</p>
+        </div>
+        <!-- Lo que este navegador recuerda del negocio. Solo va con el encargo mientras se ve aquí. -->
+        <div class="recuerdo" id="recuerdo" hidden>
+          <p class="recuerdo-titulo"><svg class="i i-chico"><use href="#i-check"/></svg>Va con tu encargo lo que ya sabemos</p>
+          <p class="recuerdo-datos" id="recuerdoTexto"></p>
+          <p class="chico suave">Así no te lo volvemos a preguntar.</p>
+          <button type="button" class="boton-texto" id="empezarCero">Empezar de cero</button>
         </div>
         <div class="encargo-pie">
           <button type="submit" class="boton boton-principal" id="enviar">Hacer mi encargo</button>
@@ -104,20 +112,41 @@
   <!-- (b) La cuadrilla trabajando -->
   <main class="trabajo" id="s-trabajo" hidden>
     <div class="trabajo-lado">
-      <p class="antetitulo">Tu encargo</p>
-      <div class="encargo-cita">
-        <img class="foto-mini" alt="Tu foto" hidden>
-        <q class="cita-texto"></q>
-      </div>
+      <p class="para-quien" id="paraQuien" hidden>Tu cuadrilla para <b></b></p>
       <div class="resumen-estado">
         <h1 class="titulo-grande" id="titular" tabindex="-1"></h1>
         <p id="subtitulo"></p>
         <div class="tramos" id="tramos" aria-hidden="true"></div>
         <p class="ahora" id="ahora"></p>
       </div>
+      <!-- Lo que entendió el jefe: solo datos del plan (GET .../negocio). Sin plan, no hay ficha. -->
+      <section class="ficha" id="ficha" aria-labelledby="t-ficha" hidden>
+        <h2 class="antetitulo" id="t-ficha"><svg class="i i-chico"><use href="#i-jefe"/></svg>Lo que entendió el jefe</h2>
+        <dl class="ficha-datos">
+          <div><dt>Tu página recibe</dt><dd id="fichaModo"></dd></div>
+          <div id="fichaFilaWhats"><dt>Tu WhatsApp</dt><dd id="fichaWhats"></dd></div>
+        </dl>
+        <h3 class="ficha-sub" id="fichaSub"></h3>
+        <ul class="ficha-productos plegada" id="fichaProductos"></ul>
+        <button type="button" class="boton-texto ficha-mas" id="fichaMas" aria-expanded="false" aria-controls="fichaProductos" hidden></button>
+        <p class="chico suave">Antes de entregarte, el revisor vuelve a leer cada precio en lo que nos mandaste.</p>
+      </section>
+      <div class="tu-encargo">
+        <p class="antetitulo">Tu encargo</p>
+        <div class="encargo-cita">
+          <img class="foto-mini" alt="Tu foto" hidden>
+          <q class="cita-texto"></q>
+        </div>
+      </div>
       <p class="nota-salir chico"><svg class="i i-chico"><use href="#i-reloj"/></svg><span>Tarda unos minutos. Puedes cerrar esta pantalla: la cuadrilla sigue trabajando y tu encargo queda en «Tus encargos», al inicio.</span></p>
     </div>
     <div class="relevo" id="relevo">
+      <!-- Personaje 3D (app/backend/web/personaje/, de otro chat). Sin el módulo no se ve; la lista de pasos de abajo
+           es la que se lee con lector de pantalla. -->
+      <div class="personaje" id="personaje" hidden>
+        <div class="personaje-escena" id="personajeEscena"></div>
+        <button type="button" class="boton boton-secundario" id="vestidor"><svg class="i"><use href="#i-marca"/></svg>Tu cuadrilla</button>
+      </div>
       <section class="etapa" data-etapa="jefe" aria-labelledby="et-jefe">
         <h2 class="etapa-nombre" id="et-jefe"><span class="etapa-num" aria-hidden="true">1</span>El jefe reparte</h2>
         <ol class="tareas"></ol>

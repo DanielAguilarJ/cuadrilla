@@ -65,6 +65,18 @@
   }
 }
 
+/* Acento por tipo de negocio: en cuanto el jefe sabe si es comida (pedidos) o servicio (citas), o este navegador lo
+   recuerda, «anil» toma su color. Contraste WCAG 2 medido (app/pruebas/pantallas.mjs, «el acento… contraste»):
+   comida claro #9A3B0C barro: 6.9:1 sobre hoja, blanco encima 7.0:1, sobre su tinte 5.7:1; oscuro #F4A574: 8.5, 8.8, 7.4.
+   servicio claro #9B1B5A rosa mexicano: 7.7, 7.8, 6.3; oscuro #F29AC4: 8.2, 8.6, 7.5.
+   El tinte de comida tira a ámbar para no confundirse con el de una falla (--tinte-fallo). */
+:root[data-tipo="comida"] { --anil: #9A3B0C; --anil-hondo: #7A2E08; --sobre-anil: #FFFFFF; --tinte-anil: #F8E5D1; }
+:root[data-tipo="servicio"] { --anil: #9B1B5A; --anil-hondo: #7C1447; --sobre-anil: #FFFFFF; --tinte-anil: #F8E1EC; }
+@media (prefers-color-scheme: dark) {
+  :root[data-tipo="comida"] { --anil: #F4A574; --anil-hondo: #F8C19D; --sobre-anil: #2A1205; --tinte-anil: #3A2214; }
+  :root[data-tipo="servicio"] { --anil: #F29AC4; --anil-hondo: #F7BCD8; --sobre-anil: #2E0B1C; --tinte-anil: #3A1A2A; }
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
@@ -192,12 +204,22 @@ svg.i-chico { width: 18px; height: 18px; }
   background: var(--tinte-ok); color: var(--tinta); }
 .foto-lista img { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; flex: none; }
 .foto-icono { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 8px; flex: none; background: var(--tinte-anil); color: var(--anil); }
-.foto-lista span.chico { overflow-wrap: anywhere; }
 .foto-lista b { display: block; font-weight: 650; }
-.foto-lista span.chico { display: block; color: var(--tinta-suave); }
+.foto-lista span.chico { display: block; color: var(--tinta-suave); overflow-wrap: anywhere; }
 .foto-lista .boton-texto { margin-left: auto; font-size: var(--t-chico); }
 .con-foto .foto-lista { display: flex; }
 .con-foto .foto-boton, .con-foto .foto-ayuda { display: none; }
+/* Lo que este navegador recuerda: se ve justo arriba del botón porque va con el encargo. */
+.saludo { margin-bottom: 8px; font: 600 var(--t-titulo)/1.3 var(--letra-titulo); color: var(--tinta); }
+.saludo b { color: var(--anil); font-weight: 650; }
+.recuerdo { display: grid; gap: 4px; margin: 0 20px 16px; padding: 12px 16px 4px; border-radius: var(--radio-chico);
+  background: var(--tinte-anil); color: var(--tinta); }
+.recuerdo-titulo { display: flex; align-items: center; gap: 8px; font: 650 var(--t-chico)/1.3 var(--letra); }
+.recuerdo-titulo svg { color: var(--anil); }
+.recuerdo-datos { font-weight: 650; }
+.recuerdo-datos .dato { display: inline-block; } /* «WhatsApp 55 0000 0000» no se parte */
+.recuerdo-datos .sep { color: var(--tinta-suave); font-weight: 400; }
+.recuerdo .boton-texto { justify-self: start; margin-left: -4px; font-size: var(--t-chico); }
 .encargo-pie { display: grid; gap: 12px; padding: 16px 20px 20px; border-top: 1px dashed var(--linea-fuerte); }
 .encargo-pie .error-caja { margin-top: 0; }
 
@@ -268,10 +290,42 @@ svg.i-chico { width: 18px; height: 18px; }
 /* =========================================================
    (b) TRABAJANDO
    ========================================================= */
+/* «Tu cuadrilla para <negocio>» y la ficha de lo que entendió el jefe. */
+.para-quien { margin-bottom: 8px; font: 600 var(--t-titulo)/1.3 var(--letra-titulo); color: var(--tinta); }
+.para-quien b, .saludo b { display: inline-block; } /* el nombre no se parte si cabe en su propia línea */
+.para-quien b { color: var(--anil); font-weight: 650; }
+.ficha { margin-top: 24px; padding: 16px 18px 18px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--hoja); }
+.ficha-datos { display: grid; gap: 10px; margin: 12px 0 0; }
+.ficha-datos > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; }
+.ficha-datos dt { color: var(--tinta-suave); font-size: var(--t-chico); }
+.ficha-datos dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.ficha-sub { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--linea-fuerte); font: 600 var(--t-chico)/1.3 var(--letra); color: var(--tinta-suave); }
+.ficha-productos { margin-top: 6px; }
+.ficha-productos li { display: flex; align-items: baseline; gap: 12px; padding: 6px 0; }
+.ficha-productos li + li { border-top: 1px solid var(--linea); }
+.ficha-productos span { flex: 1 1 auto; min-width: 0; }
+.ficha-productos b { flex: none; font-weight: 650; font-variant-numeric: tabular-nums; }
+.ficha > .chico { margin-top: 12px; }
+/* En el celular la ficha enseña 3 productos y un botón para ver todos: los pasos de la cuadrilla quedan cerca. */
+.ficha-mas { margin-top: 2px; font-size: var(--t-chico); }
+@media (max-width: 899px) { .ficha-productos.plegada li:nth-child(n+4) { display: none; } }
+@media (min-width: 900px) { .ficha-mas { display: none !important; } }
+.tu-encargo { margin-top: 24px; }
+/* En el celular, después del estado y la ficha vienen los pasos (y el personaje); lo que pediste y la nota, al final. */
+@media (max-width: 899px) {
+  .trabajo { display: flex; flex-direction: column; }
+  .trabajo-lado { display: contents; }
+  .trabajo .tu-encargo { order: 2; }
+  .trabajo .nota-salir { order: 3; }
+}
+/* Lugar del personaje 3D: lo llena su módulo; arriba del relevo, con su botón. */
+.personaje { display: grid; gap: 12px; margin-bottom: 24px; }
+.personaje-escena { min-height: 220px; border-radius: var(--radio); border: 1px solid var(--linea); background: var(--hoja); overflow: hidden; }
+.personaje .boton { justify-self: start; }
 .encargo-cita { display: flex; gap: 14px; align-items: flex-start; margin-top: 6px; }
 .encargo-cita q { font: 500 1.125rem/1.4 var(--letra-titulo); quotes: "«" "»"; }
 .encargo-cita .foto-mini { width: 52px; height: 52px; border-radius: 8px; flex: none; border: 1px solid var(--linea); object-fit: cover; }
-.resumen-estado { margin-top: 24px; }
+.resumen-estado { margin-top: 0; }
 .resumen-estado .titulo-grande { font-size: clamp(1.75rem, 1.2rem + 2.4vw, 2.5rem); }
 .resumen-estado > p { margin-top: 8px; color: var(--tinta-suave); }
 .tramos { display: flex; gap: 6px; margin-top: 16px; }
@@ -336,11 +390,13 @@ svg.i-chico { width: 18px; height: 18px; }
 
 @media (min-width: 900px) {
   .trabajo { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 56px; align-items: start; }
-  .trabajo-lado { position: sticky; top: 24px; }
   .relevo { margin-top: 0; }
+  .personaje-escena { min-height: 280px; }
   .etapa[data-etapa="ayudantes"] .tareas { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; }
   .tarea { padding: 16px 16px 18px; }
 }
+/* El lado se queda a la vista al bajar por los pasos, solo si cabe completo. */
+@media (min-width: 900px) and (min-height: 1000px) { .trabajo-lado { position: sticky; top: 24px; } }
 
 /* =========================================================
    (c) NECESITAMOS ALGO DE TI

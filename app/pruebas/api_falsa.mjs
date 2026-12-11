@@ -59,9 +59,15 @@ const archivos = (id) => [
     texto: n === 1 ? 'Ya hay tamales de rajas con queso. Pide por WhatsApp: ' + URL_PAG : n === 2 ? 'Atole y champurrado calientitos desde las 7. ' + URL_PAG : '¿Fiesta? Pide un día antes, desde 20 piezas. ' + URL_PAG })),
 ];
 
+// «negocio» de GET /api/encargos/{id} (núcleo, SHA de las 06:00 del 11-dic): el plan tal como lo guardó el jefe.
+export const NEGOCIO = { nombre: 'Tamales Doña Chayo', tipo: 'comida', productos: PRODUCTOS.map(([nombre, precio]) => ({ nombre, precio })), whatsapp: '525500000000' };
+export const NEGOCIO_ESTETICA = { nombre: 'Estética Lupita', tipo: 'servicio', whatsapp: '525500000001',
+  productos: [{ nombre: 'Corte de cabello', precio: 150 }, { nombre: 'Tinte', precio: 450 }, { nombre: 'Manicure', precio: 180.5 }] };
 function encargo(id, estado, tareas, extra = {}) {
-  return { id, texto: TEXTO, estado, tareas, pregunta: null, entrega: null, rechazado: false, tipo: estado === 'planeando' ? null : 'comida',
+  const e = { id, texto: TEXTO, estado, tareas, pregunta: null, entrega: null, rechazado: false, tipo: estado === 'planeando' ? null : 'comida',
     creado: t(0), actualizado: t(300), ...extra };
+  if (!('negocio' in extra)) e.negocio = e.tipo ? NEGOCIO : null;
+  return e;
 }
 const PREGUNTA_TEL = { texto: '¿A qué número de WhatsApp te escriben tus clientes? Lo necesitamos para que el botón de tu página te mande los pedidos a ti.', opciones: [], de: 'jefe' };
 // Como comparar.pregunta desde 8a92ef9: cada opción dice de dónde sale el precio.
@@ -78,6 +84,12 @@ export function encargos() {
   pon('pregunta-tel', encargo('pregunta-tel', 'necesita_tu_ayuda', [tarea('jefe', 'jefe', 'Entender tu encargo', 'trabajando', 'Te hizo una pregunta y espera tu respuesta.', 40)], { pregunta: PREGUNTA_TEL, tipo: null }));
   pon('trabajando', encargo('trabajando', 'trabajando', [JEFE_LISTO, PAG.trabajando, CAR.pendiente, POS.pendiente, REV.pendiente]),
     { herramientas: [herr('jefe', 'cuadrilla_guardar_plan', 66), herr('pagina', 'cuadrilla_armar_pagina', 82)] });
+  // Un motor de antes del campo «negocio»: con tipo, sin plan a la vista. No debe haber ficha.
+  pon('trabajando-sin-negocio', encargo('trabajando-sin-negocio', 'trabajando', [JEFE_LISTO, PAG.trabajando, CAR.pendiente, POS.pendiente, REV.pendiente], { negocio: null }));
+  pon('servicio', encargo('servicio', 'trabajando', [
+    tarea('jefe', 'jefe', 'Entender tu encargo', 'lista', 'Entendió tu encargo: 3 servicios con precio. Repartió el trabajo entre 3 ayudantes y el revisor.', 70),
+    tarea('pagina', 'pagina', 'Tu página', 'trabajando', 'Está poniendo tus 3 servicios con su precio y el botón para pedir cita.', 80), CAR.pendiente, POS.pendiente, REV.pendiente],
+  { tipo: 'servicio', negocio: NEGOCIO_ESTETICA, texto: 'Tengo una estética y quiero que mis clientas me encuentren y me escriban para hacer su cita. Corte $150, tinte $450, manicure $180.50' }));
   pon('trabajando-mas', encargo('trabajando-mas', 'trabajando', [JEFE_LISTO, PAG.lista, CAR.trabajando, POS.trabajando, REV.pendiente]),
     { herramientas: [herr('jefe', 'cuadrilla_guardar_plan', 66), herr('pagina', 'cuadrilla_armar_pagina', 82), herr('pagina', 'cuadrilla_publicar_pagina', 95), herr('cartel', 'cuadrilla_cartel_qr', 162, 'error')] });
   pon('revisando', encargo('revisando', 'revisando', [JEFE_LISTO, PAG.lista, CAR.lista, POS.lista, REV.trabajando]),

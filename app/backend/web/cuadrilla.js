@@ -225,8 +225,75 @@
     }).join('');
   }
 
+  // ---- Lo que este navegador recuerda del negocio (localStorage), sin cuentas ni servidor nuevo ---------------
+  // Sale del plan que guardó el jefe («negocio» en GET /api/encargos/{id}) o del WhatsApp que la persona respondió.
+  // Solo se manda con un encargo mientras se ve en Pedir («Va con tu encargo lo que ya sabemos…»); «Empezar de cero»
+  // lo olvida, y lo de encargos anteriores a ese momento ya no vuelve.
+  const NEGOCIO = 'cuadrilla:negocio';
+  const corto = (t, n) => (typeof t === 'string' ? t.trim().slice(0, n) : '');
+  function limpiarNegocio(n) {
+    if (!n || typeof n !== 'object') return null;
+    const productos = (Array.isArray(n.productos) ? n.productos : []).slice(0, 40)
+      .map((p) => ({ nombre: corto(p && p.nombre, 80), precio: p && (typeof p.precio === 'number' || typeof p.precio === 'string') ? p.precio : '' }))
+      .filter((p) => p.nombre && p.precio !== '');
+    const r = { nombre: corto(n.nombre, 80), tipo: ['comida', 'servicio'].includes(n.tipo) ? n.tipo : '', productos,
+      whatsapp: /^\d{11,15}$/.test(String(n.whatsapp || '')) ? String(n.whatsapp) : '' };
+    return r.nombre || r.whatsapp ? r : null;
+  }
+  const memoria = () => { try { return JSON.parse(localStorage.getItem(NEGOCIO) || 'null') || {}; } catch (_) { return {}; } };
+  const recordado = () => limpiarNegocio(memoria());
+  // *parte*: lo nuevo que se supo del encargo creado a las *creado* (se junta con lo que ya se recordaba).
+  function recordar(parte, creado) {
+    const m = memoria();
+    if (m.desde && creado && Date.parse(creado) < Date.parse(m.desde)) return; // de antes de «Empezar de cero»
+    const nuevo = limpiarNegocio({ ...(limpiarNegocio(m) || {}), ...parte });
+    if (!nuevo) return;
+    const s = JSON.stringify({ ...nuevo, desde: m.desde || '' });
+    try { if (localStorage.getItem(NEGOCIO) !== s) localStorage.setItem(NEGOCIO, s); } catch (_) { /* sin espacio: no se recuerda */ }
+  }
+  const cosas = (n, k) => (n.tipo === 'servicio' ? (k === 1 ? 'servicio' : 'servicios') : (k === 1 ? 'producto' : 'productos'));
+  const verTel = (w) => (/^52\d{10}$/.test(w) ? `${w.slice(2, 4)} ${w.slice(4, 8)} ${w.slice(8)}` : w ? '+' + w : '');
+  const verPrecio = (p) => (typeof p === 'number' ? '$' + (Number.isInteger(p) ? p : p.toFixed(2)) : /^\$/.test(p) ? p : '$' + p);
+  // El acento toma el color del tipo de negocio (estilos.css, «Acento por tipo de negocio»); sin tipo, el azul.
+  function tono(tipo) {
+    const t = ['comida', 'servicio'].includes(tipo) ? tipo : '';
+    if ((document.documentElement.dataset.tipo || '') !== t) document.documentElement.dataset.tipo = t;
+  }
+
   // ---- (a) Pedir -------------------------------------------------------------------
   const form = $('#form'), texto = $('#texto'), inputFoto = $('#foto'), errorPedir = $('#errorPedir');
+  const AVISO = 'Tarda unos minutos. Solo te vamos a preguntar lo que únicamente tú sabes, como tu número de WhatsApp.';
+  function pintarRecuerdo() {
+    const n = recordado();
+    $('#recuerdo').hidden = !n;
+    $('#saludo').hidden = !(n && n.nombre);
+    if (n && n.nombre) $('#saludo b').textContent = n.nombre;
+    if (n) {
+      const partes = [];
+      if (n.nombre) partes.push(`Para ${n.nombre}`);
+      if (n.productos.length) partes.push(`${n.productos.length} ${cosas(n, n.productos.length)}`);
+      if (n.whatsapp) partes.push(`WhatsApp ${verTel(n.whatsapp)}`);
+      $('#recuerdoTexto').innerHTML = partes.map((x) => `<span class="dato">${esc(x)}</span>`).join('<span class="sep"> · </span>');
+    }
+    // Quien ya vino sabe cómo funciona: los ejemplos son para la primera vez.
+    $('.ejemplos').hidden = !!n;
+    $('#aviso').textContent = n && n.whatsapp ? 'Tarda unos minutos. Si nos falta algo que solo tú sabes, te lo preguntamos.' : AVISO;
+    tono(n && n.tipo);
+  }
+  // Nada recordado se usa sin que se vea: solo lo que está a la vista en «Va con tu encargo…».
+  function loQueSeVe() {
+    const n = recordado(), x = {};
+    if (!n || $('#recuerdo').hidden) return x;
+    if (n.whatsapp) x.whatsapp = n.whatsapp;
+    if (n.nombre) x.negocio = { nombre: n.nombre, ...(n.tipo ? { tipo: n.tipo } : {}), productos: n.productos.map(({ nombre, precio }) => ({ nombre, precio })) };
+    return x;
+  }
+  $('#empezarCero').addEventListener('click', () => {
+    try { localStorage.setItem(NEGOCIO, JSON.stringify({ desde: new Date().toISOString() })); } catch (_) { /* sin almacenamiento */ }
+    pintarRecuerdo();
+    texto.focus();
+    anunciar('Listo, empezamos de cero. Ya no recordamos tu negocio en este navegador.');
+  });
   let fotoDatos = null, ejemploConFoto = false, avisoFoto = '';
   montarDictado($('[data-dictado="texto"]'), texto);
   const conFoto = (si) => form.classList.toggle('con-foto', si);
@@ -281,11 +348,12 @@
     }
   });
   $('#quitarFoto').addEventListener('click', () => { inputFoto.value = ''; fotoDatos = null; conFoto(false); inputFoto.focus(); anunciar('Quitaste la foto.'); });
-  async function mandar(textoEncargo, foto) {
-    const cuerpo = { texto: textoEncargo.trim() || 'Te mando una foto.' };
+  // *extra*: el whatsapp y el negocio que la persona vio en Pedir (loQueSeVe), o los mismos del encargo que se repite.
+  async function mandar(textoEncargo, foto, extra = {}) {
+    const cuerpo = { texto: textoEncargo.trim() || 'Te mando una foto.', ...extra };
     if (foto) cuerpo.foto = foto;
     const d = await api('/api/encargos', cuerpo);
-    guardar(d.id, { texto: cuerpo.texto, foto: foto || null });
+    guardar(d.id, { texto: cuerpo.texto, foto: foto || null, extra });
     misAgregar(d.id, cuerpo.texto, new Date().toISOString());
     location.hash = '#/e/' + d.id;
   }
@@ -306,7 +374,7 @@
     const boton = $('#enviar');
     boton.disabled = true; boton.textContent = 'Mandando tu encargo…';
     decirError(errorPedir, '');
-    try { await mandar(texto.value, fotoDatos); }
+    try { await mandar(texto.value, fotoDatos, loQueSeVe()); }
     catch (e) { decirError(errorPedir, humano(e, 'encargo')); }
     finally { boton.disabled = false; boton.textContent = 'Hacer mi encargo'; }
   });
@@ -314,6 +382,7 @@
     mostrar('s-pedir');
     decirError(errorPedir, '');
     if (params.get('texto') !== null) texto.value = params.get('texto');
+    pintarRecuerdo();
     pintarMis();
   }
 
@@ -389,11 +458,35 @@
     if (subPrecios && !puso) arriba = filaPrueba({ prueba: 'Productos y precios', resultado: precios.every((f) => f.resultado === 'ok') ? 'ok' : 'fallo', evidencia: '' }, subPrecios) + arriba;
     return [arriba, tecnicas, n];
   }
+  // «Tu cuadrilla para <negocio>» y la ficha de lo que entendió el jefe: solo con el plan guardado, nunca relleno.
+  const negocioDe = (e) => (e.negocio && e.negocio.nombre ? limpiarNegocio(e.negocio) : null);
+  // Devuelve lo que se anuncia cuando la ficha aparece.
+  function pintarFicha(e) {
+    const n = negocioDe(e), nueva = $('#ficha').hidden && !!n;
+    $('#paraQuien').hidden = $('#ficha').hidden = !n;
+    if (!n) return '';
+    $('#paraQuien b').textContent = n.nombre;
+    $('#fichaModo').textContent = n.tipo === 'servicio' ? 'Citas por WhatsApp' : 'Pedidos por WhatsApp';
+    $('#fichaFilaWhats').hidden = !n.whatsapp;
+    $('#fichaWhats').textContent = verTel(n.whatsapp);
+    const k = n.productos.length;
+    $('#fichaSub').hidden = !k;
+    $('#fichaSub').textContent = `Tus ${cosas(n, 2)} (${k})`;
+    $('#fichaProductos').innerHTML = n.productos.map((p) => `<li><span>${esc(p.nombre)}</span><b>${esc(verPrecio(p.precio))}</b></li>`).join('');
+    const mas = $('#fichaMas'), plegada = $('#fichaProductos').classList.contains('plegada');
+    mas.hidden = k <= 3;
+    mas.textContent = plegada ? `Ver tus ${k} ${cosas(n, k)}` : 'Ver menos';
+    mas.setAttribute('aria-expanded', String(!plegada));
+    return nueva ? `Tu cuadrilla para ${n.nombre}. El jefe entendió tu encargo.` : '';
+  }
+  let ultimaFicha = null;
+  $('#fichaMas').addEventListener('click', () => { $('#fichaProductos').classList.toggle('plegada'); if (ultimaFicha) pintarFicha(ultimaFicha); });
   function pantallaTrabajo(e, rastro) {
-    mostrar('s-trabajo', TITULAR[e.estado]); cita('s-trabajo', e);
+    mostrar('s-trabajo', TITULAR[e.estado]); cita('s-trabajo', e); ultimaFicha = e;
+    const fichaNueva = pintarFicha(e);
     const relevo = $('#relevo');
     if (idPintado !== e.id) { relevo.querySelectorAll('.tareas').forEach((l) => { l.innerHTML = ''; }); antes = {}; idPintado = e.id; $('#titular').dataset.estado = ''; }
-    const avisos = [];
+    const avisos = fichaNueva ? [fichaNueva] : [];
     const listas = e.tareas.filter((t) => t.estado === 'lista').length;
     const titular = $('#titular');
     if (titular.dataset.estado && titular.dataset.estado !== e.estado) avisos.push(TITULAR[e.estado]);
@@ -522,6 +615,7 @@
           ayuda.classList.add('ayuda-error');
           tel.setAttribute('aria-invalid', 'true'); tel.focus(); return;
         }
+        recordar({ whatsapp: '52' + d }, e.creado); // la próxima vez se ve en Pedir y va con el encargo
         responder(d);
       } else {
         const libre = $('#libre'), v = libre.value.trim();
@@ -716,9 +810,50 @@
       const g = leer(e.id) || { texto: e.texto, foto: null };
       const b = $('#f-otra');
       b.disabled = true;
-      try { await mandar(g.texto, g.foto); } catch (err) { decirError(errorF, humano(err, 'encargo')); } finally { b.disabled = false; }
+      try { await mandar(g.texto, g.foto, g.extra || {}); } catch (err) { decirError(errorF, humano(err, 'encargo')); } finally { b.disabled = false; }
     };
   }
+
+  // ---- Personaje 3D (app/backend/web/personaje/, de otro chat), opcional ------------------------------------
+  // Llega como módulo después de este archivo: pone window.CuadrillaPersonaje y lanza «cuadrilla-personaje-listo».
+  // Se monta al verse la pantalla de trabajo; si llega a mitad de un encargo recibe la ficha y el estado de ahora, sin
+  // los eventos pasados. Sin el módulo no hay contenedor ni botón, y un error suyo nunca rompe estas pantallas.
+  // evento(): {tipo:'encargo', estado} | {tipo:'tarea', id, rol, estado} | {tipo:'paso', tarea, rol, hecho, resultado}
+  //           | {tipo:'devuelta', tarea, rol}
+  let pjRoto = false, pjMontado = false, pjVisto = null, pjUltimo = null;
+  function pj(que, ...a) {
+    const P = window.CuadrillaPersonaje;
+    if (pjRoto || !P || typeof P[que] !== 'function') return;
+    try { P[que](...a); } catch (_) { pjRoto = true; $('#personaje').hidden = true; }
+  }
+  const pjEstado = (estado) => (estado === 'necesita_tu_ayuda' ? 'pregunta' : estado === 'listo' ? 'listo' : estado === 'fallo' ? 'error' : 'esperando');
+  function personaje(e, rastro) {
+    pjUltimo = [e, rastro];
+    $('#personaje').hidden = !window.CuadrillaPersonaje || pjRoto;
+    if (!window.CuadrillaPersonaje || pjRoto) return;
+    if (!pjMontado) {
+      if (pantallaActual !== 's-trabajo') return; // se monta donde se ve
+      pjMontado = true;
+      pj('montar', $('#personajeEscena'), { tipo: e.tipo || null });
+    }
+    const n = negocioDe(e), herr = (rastro && rastro.herramientas) || [], dev = (rastro && rastro.devoluciones) || [];
+    const v = pjVisto && pjVisto.id === e.id ? pjVisto : null;
+    const ficha = n ? { nombre: n.nombre, tipo: n.tipo || null, productos: n.productos.map(({ nombre, precio }) => ({ nombre, precio })), whatsapp: n.whatsapp } : null;
+    const ahora = { id: e.id, estado: pjEstado(e.estado), encargo: e.estado, tareas: Object.fromEntries(e.tareas.map((t) => [t.id, t.estado])),
+      pasos: rastro ? herr.length : (v ? v.pasos : 0), devueltas: rastro ? dev.length : (v ? v.devueltas : 0), ficha: JSON.stringify(ficha) };
+    if (v) {
+      const rol = (id) => (e.tareas.find((t) => t.id === id) || {}).rol || null;
+      if (v.encargo !== e.estado) pj('evento', { tipo: 'encargo', estado: e.estado });
+      e.tareas.forEach((t) => { if (v.tareas[t.id] !== t.estado) pj('evento', { tipo: 'tarea', id: t.id, rol: t.rol, estado: t.estado }); });
+      herr.slice(v.pasos).forEach((x) => pj('evento', { tipo: 'paso', tarea: x.tarea, rol: rol(x.tarea), hecho: HECHO[x.herramienta] || 'Trabajó en su parte', resultado: x.resultado }));
+      dev.slice(v.devueltas).forEach((d) => pj('evento', { tipo: 'devuelta', tarea: d.tarea, rol: rol(d.tarea) }));
+    }
+    if (ficha && (!v || v.ficha !== ahora.ficha)) pj('ficha', ficha);
+    if (!v || v.estado !== ahora.estado) pj('estado', ahora.estado);
+    pjVisto = ahora;
+  }
+  window.addEventListener('cuadrilla-personaje-listo', () => { if (pjUltimo) personaje(...pjUltimo); });
+  $('#vestidor').addEventListener('click', () => pj('abrirVestidor'));
 
   // ---- Ruta y sondeo ------------------------------------------------------------------------
   let reloj = null;
@@ -741,10 +876,14 @@
     }
     $('#sinConexion').hidden = true;
     if (!misLeer().some((x) => x.id === e.id)) misAgregar(e.id, e.texto, e.creado);
+    const n = negocioDe(e);
+    if (n) recordar(n, e.creado);
+    tono(e.tipo || (n && n.tipo) || (recordado() || {}).tipo);
     if (e.estado === 'necesita_tu_ayuda') pantallaPregunta(e);
     else if (e.estado === 'listo') (m[2] ? pantallaEntrega : pantallaComprobante)(e);
     else if (e.estado === 'fallo') (e.rechazado === true ? pantallaRechazado : pantallaFallo)(e);
     else pantallaTrabajo(e, rastro);
+    personaje(e, rastro);
     if (!['listo', 'fallo'].includes(e.estado)) reloj = setTimeout(refrescar, 2000);
   }
   window.addEventListener('hashchange', () => { terminarDictado(); preguntaPintada = null; window.scrollTo(0, 0); refrescar(); });

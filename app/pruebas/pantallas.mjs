@@ -7,13 +7,22 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { RAIZ, servirFalsa } from './api_falsa.mjs';
+import { NEGOCIO, RAIZ, servirFalsa } from './api_falsa.mjs';
 
 const { chromium } = createRequire(join(RAIZ, 'herramientas', 'package.json'))('playwright-core');
 const WEB = join(RAIZ, 'app', 'backend', 'web');
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const sinRed = (p, ruta) => p.route(ruta, (r) => (r.request().method() === 'POST' ? r.abort('connectionrefused') : r.continue()));
 const texto = async (p, sel) => ((await p.locator(sel).first().innerText()) || '').replace(/\s+/g, ' ').trim();
+
+// Módulo del personaje falso (la API de app/backend/web/personaje/): anota cada llamada en window.__pj.
+// window.__pjLlega() lo pone y lanza «cuadrilla-personaje-listo», como el módulo real cuando termina de cargar.
+const PERSONAJE_FALSO = () => {
+  window.__pj = [];
+  const P = { montar: (c, o) => window.__pj.push(['montar', c.id, o]), evento: (e) => window.__pj.push(['evento', e]),
+    ficha: (f) => window.__pj.push(['ficha', f]), estado: (s) => window.__pj.push(['estado', s]), abrirVestidor: () => window.__pj.push(['vestidor']) };
+  window.__pjLlega = () => { window.CuadrillaPersonaje = P; window.dispatchEvent(new Event('cuadrilla-personaje-listo')); };
+};
 
 const PANTALLAS_TOQUE = ['#/', '#/e/trabajando-mas', '#/e/devuelto', '#/e/pregunta-tel', '#/e/pregunta-precio', '#/e/listo', '#/e/listo/entrega', '#/e/rechazado', '#/e/fallo'];
 
@@ -198,6 +207,151 @@ const PRUEBAS = {
     await espera(400);
     return p.evaluate(() => document.activeElement && document.activeElement.id === 'titular');
   },
+  'con el plan, trabajo dice «Tu cuadrilla para…» y la ficha trae lo del plan': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando');
+    const productos = (await p.locator('#fichaProductos li').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+    return (await texto(p, '#paraQuien')) === 'Tu cuadrilla para Tamales Doña Chayo' && (await p.locator('#ficha').isVisible())
+      && productos.length === 6 && productos[0] === 'Tamal verde de pollo $25' && (await texto(p, '#fichaWhats')) === '55 0000 0000'
+      && (await texto(p, '#fichaModo')) === 'Pedidos por WhatsApp' && (await texto(p, '#fichaSub')) === 'Tus productos (6)';
+  },
+  'en el celular la ficha enseña 3 productos y un botón para verlos todos': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando');
+    const visibles = () => p.locator('#fichaProductos li').evaluateAll((l) => l.filter((x) => x.checkVisibility()).length);
+    const antes = await visibles();
+    await p.locator('#fichaMas').click();
+    return antes === 3 && (await visibles()) === 6 && (await p.locator('#fichaMas').getAttribute('aria-expanded')) === 'true'
+      && (await texto(p, '#fichaMas')) === 'Ver menos';
+  },
+  'una estética dice citas y servicios, con centavos': async ({ abrir }) => {
+    const p = await abrir('#/e/servicio');
+    const productos = (await p.locator('#fichaProductos li').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+    return (await texto(p, '#fichaModo')) === 'Citas por WhatsApp' && (await texto(p, '#fichaSub')) === 'Tus servicios (3)' && productos[2] === 'Manicure $180.50';
+  },
+  'sin «negocio» en la API no hay ficha ni nombre inventado': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando-sin-negocio');
+    return !(await p.locator('#ficha').isVisible()) && !(await p.locator('#paraQuien').isVisible())
+      && !(await p.locator('#s-trabajo').innerText()).includes('Tu cuadrilla para');
+  },
+  'el acento toma el color del tipo de negocio': async ({ abrir }) => {
+    const color = (p) => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--anil').trim().toUpperCase());
+    const [a, b, c] = [await abrir('#/e/planeando'), await abrir('#/e/trabajando'), await abrir('#/e/servicio')];
+    const boton = await b.evaluate(() => { const x = document.createElement('button'); x.className = 'boton boton-principal'; document.body.append(x); return getComputedStyle(x).backgroundColor; });
+    return (await color(a)) === '#1F43A0' && (await color(b)) === '#9A3B0C' && (await color(c)) === '#9B1B5A' && boton === 'rgb(154, 59, 12)';
+  },
+  'el acento de cada tipo se lee bien en claro y en oscuro (contraste de 4.5 o más)': async ({ abrir }) => {
+    const medir = () => {
+      const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
+      const c = document.createElement('canvas'); c.width = c.height = 1;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      const rgb = (col) => { x.clearRect(0, 0, 1, 1); x.fillStyle = col; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+      const L = (col) => { const [r, g, b] = rgb(col).map((u) => u / 255).map((u) => (u <= 0.04045 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const cr = (a, b) => { const [m, n] = [L(a), L(b)].sort((p, q) => q - p); return (m + 0.05) / (n + 0.05); };
+      return [document.documentElement.dataset.tipo, Math.min(cr(v('--anil'), v('--hoja')), cr(v('--anil'), v('--papel')), cr(v('--sobre-anil'), v('--anil')), cr(v('--anil'), v('--tinte-anil')))];
+    };
+    const medidas = [];
+    for (const [hash, tipo] of [['#/e/trabajando', 'comida'], ['#/e/servicio', 'servicio']]) {
+      for (const oscuro of [false, true]) {
+        const [t, minimo] = await (await abrir(hash, { oscuro })).evaluate(medir);
+        medidas.push(`${tipo}${oscuro ? ' oscuro' : ''} ${minimo.toFixed(2)}`);
+        if (t !== tipo || minimo < 4.5) { console.log('         contraste: ' + medidas.join(', ')); return false; }
+      }
+    }
+    console.log('         contraste mínimo: ' + medidas.join(', '));
+    return true;
+  },
+  'recuerda el negocio: saluda por su nombre y lo manda porque se ve': async ({ abrir, falsa }) => {
+    const p = await abrir('#/e/trabajando');
+    await p.evaluate(() => { location.hash = '#/'; });
+    await espera(400);
+    const saludo = await texto(p, '#saludo'), rec = await texto(p, '#recuerdoTexto');
+    await p.locator('#texto').fill('Quiero un cartel nuevo');
+    await p.locator('#enviar').click();
+    await p.waitForURL(/#\/e\//, { timeout: 3000 }).catch(() => {});
+    const r = (falsa.recibidos.filter((x) => x.ruta === '/api/encargos').at(-1) || {}).cuerpo || {};
+    return saludo === 'Hola otra vez, Tamales Doña Chayo' && rec === 'Para Tamales Doña Chayo · 6 productos · WhatsApp 55 0000 0000'
+      && r.whatsapp === '525500000000' && r.negocio && r.negocio.nombre === 'Tamales Doña Chayo' && r.negocio.tipo === 'comida'
+      && r.negocio.productos.length === 6 && r.negocio.productos[3].precio === 22;
+  },
+  '«Empezar de cero» olvida el negocio y ya no lo manda': async ({ abrir, falsa }) => {
+    const p = await abrir('#/', { almacen: { 'cuadrilla:negocio': JSON.stringify(NEGOCIO) } });
+    const antes = (await p.locator('#recuerdo').isVisible()) && (await p.locator('#empezarCero').isVisible());
+    await p.locator('#empezarCero').click();
+    await espera(150);
+    const sigue = (await p.locator('#recuerdo').isVisible()) || (await p.locator('#saludo').isVisible());
+    await p.locator('#texto').fill('Quiero mi página');
+    await p.locator('#enviar').click();
+    await p.waitForURL(/#\/e\//, { timeout: 3000 }).catch(() => {});
+    const r = (falsa.recibidos.filter((x) => x.ruta === '/api/encargos').at(-1) || {}).cuerpo || {};
+    return antes && !sigue && r.texto === 'Quiero mi página' && !('whatsapp' in r) && !('negocio' in r);
+  },
+  'lo recordado en otra pestaña no va con el encargo si aquí no se ve': async ({ abrir, falsa }) => {
+    const p = await abrir('#/');
+    await p.evaluate((n) => localStorage.setItem('cuadrilla:negocio', JSON.stringify(n)), NEGOCIO); // otra pestaña lo guardó
+    await p.locator('#texto').fill('Quiero mi página de hoy');
+    await p.locator('#enviar').click();
+    await p.waitForURL(/#\/e\//, { timeout: 3000 }).catch(() => {});
+    const r = (falsa.recibidos.filter((x) => x.ruta === '/api/encargos').at(-1) || {}).cuerpo || {};
+    return r.texto === 'Quiero mi página de hoy' && !('whatsapp' in r) && !('negocio' in r);
+  },
+  'después de «Empezar de cero», un encargo de antes no lo vuelve a recordar': async ({ abrir }) => {
+    const p = await abrir('#/', { almacen: { 'cuadrilla:negocio': JSON.stringify(NEGOCIO) } });
+    await p.locator('#empezarCero').click();
+    await p.evaluate(() => { location.hash = '#/e/trabajando'; });
+    await espera(500);
+    await p.evaluate(() => { location.hash = '#/'; });
+    await espera(300);
+    return !(await p.locator('#recuerdo').isVisible()) && (await p.evaluate(() => !JSON.parse(localStorage.getItem('cuadrilla:negocio')).nombre));
+  },
+  'el WhatsApp que respondió se recuerda para la próxima vez': async ({ abrir }) => {
+    const p = await abrir('#/e/pregunta-tel');
+    await p.locator('#tel').fill('55 1234 5678');
+    await p.locator('#formPregunta button[type="submit"]').click();
+    await espera(200);
+    return p.evaluate(() => (JSON.parse(localStorage.getItem('cuadrilla:negocio') || '{}').whatsapp) === '525512345678');
+  },
+  'sin el módulo del personaje no hay contenedor ni botón': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando');
+    return !(await p.locator('#personaje').isVisible()) && !(await p.locator('#vestidor').isVisible()) && p.errores.length === 0;
+  },
+  'el personaje que llega tarde se monta con la ficha y el estado de ahora, sin eventos pasados': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando', { init: PERSONAJE_FALSO });
+    // Desde aquí la App ya no responde: lo que se monte sale solo del evento «cuadrilla-personaje-listo».
+    await p.route(/\/api\/encargos\/trabajando/, (r) => r.abort('connectionrefused'));
+    await p.evaluate(() => window.__pjLlega());
+    await espera(150);
+    const l = await p.evaluate(() => window.__pj);
+    const [m, f, s] = l;
+    return l.length === 3 && m[0] === 'montar' && m[1] === 'personajeEscena' && m[2].tipo === 'comida'
+      && f[0] === 'ficha' && f[1].nombre === 'Tamales Doña Chayo' && f[1].productos.length === 6 && f[1].whatsapp === '525500000000'
+      && s[0] === 'estado' && s[1] === 'esperando' && (await p.locator('#personaje').isVisible());
+  },
+  'el personaje recibe cada evento nuevo del motor, una sola vez': async ({ abrir, falsa }) => {
+    const p = await abrir('#/e/trabajando', { init: PERSONAJE_FALSO, personajeYa: true });
+    const antes = await p.evaluate(() => window.__pj.filter((x) => x[0] === 'evento').length);
+    // El motor avanza: el mismo encargo trae ahora lo de «trabajando-mas».
+    const mas = await (await fetch(falsa.base + '/api/encargos/trabajando-mas')).json();
+    const rastro = await (await fetch(falsa.base + '/api/encargos/trabajando-mas/rastro')).json();
+    await p.route(/\/api\/encargos\/trabajando(\/rastro)?$/, (r) => r.fulfill({ json: r.request().url().endsWith('/rastro') ? rastro : { ...mas, id: 'trabajando' } }));
+    await espera(2600);
+    const ev = await p.evaluate(() => window.__pj.filter((x) => x[0] === 'evento').map((x) => x[1]));
+    await espera(2200);
+    const otra = await p.evaluate(() => window.__pj.filter((x) => x[0] === 'evento').length);
+    const hay = (o) => ev.some((x) => Object.entries(o).every(([k, v]) => x[k] === v));
+    return antes === 0 && hay({ tipo: 'tarea', id: 'pagina', estado: 'lista' }) && hay({ tipo: 'tarea', id: 'cartel', estado: 'trabajando' })
+      && hay({ tipo: 'paso', tarea: 'pagina', rol: 'pagina', hecho: 'La subió a internet', resultado: 'ok' })
+      && hay({ tipo: 'paso', tarea: 'cartel', resultado: 'error' }) && ev.length === 5 && otra === ev.length;
+  },
+  '«Tu cuadrilla» abre el vestidor del personaje': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando', { init: PERSONAJE_FALSO, personajeYa: true });
+    await p.locator('#vestidor').click();
+    return p.evaluate(() => window.__pj.filter((x) => x[0] === 'vestidor').length === 1);
+  },
+  'si el personaje falla, la pantalla sigue y su lugar se esconde': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando', { init: () => { window.CuadrillaPersonaje = { montar() { throw new Error('sin WebGL'); }, estado() {}, ficha() {}, evento() {} }; } });
+    await espera(2300);
+    return p.errores.length === 0 && !(await p.locator('#personaje').isVisible()) && (await p.locator('.tarea').count()) === 5
+      && (await texto(p, '#ahora')).startsWith('Ahora se está haciendo tu página');
+  },
   'con movimiento reducido nada se mueve': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando', { quieto: true });
     return p.evaluate(() => [...document.querySelectorAll('.tarea[data-estado="trabajando"] .avance, .puntos i')]
@@ -232,6 +386,27 @@ const INVERSIONES = [
   ['copiar con permiso dice «Enlace copiado»', 'cuadrilla.js', 's.textContent = listo; nota.hidden = true;', 'nota.hidden = true;'],
   ['si no se puede copiar, dice cómo copiarlo a mano', 'cuadrilla.js', '} else {\n        nota.hidden = false;\n      }', '}'],
   ['al cambiar de pantalla el foco va al título', 'cuadrilla.js', 'if (h) h.focus({ preventScroll: true });', ''],
+  ['con el plan, trabajo dice «Tu cuadrilla para…» y la ficha trae lo del plan', 'cuadrilla.js', "$('#fichaProductos').innerHTML = n.productos.map(", "$('#fichaProductos').innerHTML = [].map("],
+  ['en el celular la ficha enseña 3 productos y un botón para verlos todos', 'cuadrilla.js', "$('#fichaProductos').classList.toggle('plegada');", ''],
+  ['una estética dice citas y servicios, con centavos', 'cuadrilla.js', "'$' + (Number.isInteger(p) ? p : p.toFixed(2))", "'$' + p"],
+  ['sin «negocio» en la API no hay ficha ni nombre inventado', 'cuadrilla.js', 'const negocioDe = (e) => (e.negocio && e.negocio.nombre ? limpiarNegocio(e.negocio) : null);',
+    "const negocioDe = (e) => limpiarNegocio(e.negocio || { nombre: 'Tu negocio', whatsapp: '520000000000' });"],
+  ['el acento toma el color del tipo de negocio', 'cuadrilla.js', 'if ((document.documentElement.dataset.tipo || \'\') !== t) document.documentElement.dataset.tipo = t;', ''],
+  ['el acento de cada tipo se lee bien en claro y en oscuro (contraste de 4.5 o más)', 'estilos.css', ':root[data-tipo="comida"] { --anil: #9A3B0C;', ':root[data-tipo="comida"] { --anil: #E08A50;'],
+  ['el acento de cada tipo se lee bien en claro y en oscuro (contraste de 4.5 o más)', 'estilos.css', ':root[data-tipo="servicio"] { --anil: #F29AC4; --anil-hondo: #F7BCD8; --sobre-anil: #2E0B1C;', ':root[data-tipo="servicio"] { --anil: #F29AC4; --anil-hondo: #F7BCD8; --sobre-anil: #FFFFFF;'],
+  ['recuerda el negocio: saluda por su nombre y lo manda porque se ve', 'cuadrilla.js', 'try { await mandar(texto.value, fotoDatos, loQueSeVe()); }', 'try { await mandar(texto.value, fotoDatos); }'],
+  ['«Empezar de cero» olvida el negocio y ya no lo manda', 'cuadrilla.js', 'try { localStorage.setItem(NEGOCIO, JSON.stringify({ desde: new Date().toISOString() })); }', 'try { localStorage.removeItem(\'otra\'); }'],
+  ['lo recordado en otra pestaña no va con el encargo si aquí no se ve', 'cuadrilla.js', 'if (!n || $(\'#recuerdo\').hidden) return x;', 'if (!n) return x;'],
+  ['después de «Empezar de cero», un encargo de antes no lo vuelve a recordar', 'cuadrilla.js', 'if (m.desde && creado && Date.parse(creado) < Date.parse(m.desde)) return;', ''],
+  ['el WhatsApp que respondió se recuerda para la próxima vez', 'cuadrilla.js', "recordar({ whatsapp: '52' + d }, e.creado);", ''],
+  ['sin el módulo del personaje no hay contenedor ni botón', 'cuadrilla.js', "$('#personaje').hidden = !window.CuadrillaPersonaje || pjRoto;", "$('#personaje').hidden = false;"],
+  ['el personaje que llega tarde se monta con la ficha y el estado de ahora, sin eventos pasados', 'cuadrilla.js', "window.addEventListener('cuadrilla-personaje-listo', () => { if (pjUltimo) personaje(...pjUltimo); });", ''],
+  ['el personaje que llega tarde se monta con la ficha y el estado de ahora, sin eventos pasados', 'cuadrilla.js', 'const v = pjVisto && pjVisto.id === e.id ? pjVisto : null;',
+    "const v = pjVisto && pjVisto.id === e.id ? pjVisto : { id: e.id, encargo: '', tareas: {}, pasos: 0, devueltas: 0 };"],
+  ['el personaje recibe cada evento nuevo del motor, una sola vez', 'cuadrilla.js', '    if (v) {\n      const rol = (id)', '    if (false) {\n      const rol = (id)'],
+  ['el personaje recibe cada evento nuevo del motor, una sola vez', 'cuadrilla.js', '    pjVisto = ahora;\n', '\n'],
+  ['«Tu cuadrilla» abre el vestidor del personaje', 'cuadrilla.js', "$('#vestidor').addEventListener('click', () => pj('abrirVestidor'));", ''],
+  ['si el personaje falla, la pantalla sigue y su lugar se esconde', 'cuadrilla.js', "try { P[que](...a); } catch (_) { pjRoto = true; $('#personaje').hidden = true; }", 'P[que](...a);'],
   ['con movimiento reducido nada se mueve', 'estilos.css', '*, *::before, *::after { animation: none !important; transition: none !important; }', '*, *::before, *::after { transition: none !important; }'],
 ];
 
@@ -243,16 +418,17 @@ async function correr(web, solo = null) {
     for (const [nombre, prueba] of Object.entries(PRUEBAS)) {
       if (solo && nombre !== solo) continue;
       const contextos = [];
-      const abrir = async (hash, { almacen = null, permisos = [], init = null, quieto = false } = {}) => {
+      const abrir = async (hash, { almacen = null, permisos = [], init = null, quieto = false, oscuro = false, personajeYa = false } = {}) => {
         const ctx = await navegador.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'es-MX',
-          timezoneId: 'America/Mexico_City', permissions: permisos, reducedMotion: quieto ? 'reduce' : 'no-preference' });
+          timezoneId: 'America/Mexico_City', permissions: permisos, reducedMotion: quieto ? 'reduce' : 'no-preference', colorScheme: oscuro ? 'dark' : 'light' });
         contextos.push(ctx);
         if (almacen) await ctx.addInitScript((a) => { if (window === window.top) for (const [k, v] of Object.entries(a)) localStorage.setItem(k, v); }, almacen);
         if (init) await ctx.addInitScript(init);
+        if (personajeYa) await ctx.addInitScript(() => { if (window === window.top) window.__pjLlega(); });
         const p = await ctx.newPage();
-        p.dialogos = 0;
+        p.dialogos = 0; p.errores = [];
         p.on('dialog', (d) => { p.dialogos++; d.dismiss(); });
-        p.on('pageerror', (e) => { resultado[nombre + ' (error JS)'] = String(e); });
+        p.on('pageerror', (e) => { p.errores.push(String(e)); resultado[nombre + ' (error JS)'] = String(e); });
         await p.route(/^https:\/\/[\w-]+\.pages\.dev\//, (r) => r.fulfill({ body: '<!doctype html><title>página</title>', contentType: 'text/html' }));
         await p.goto(falsa.base + '/' + hash, { waitUntil: 'load' });
         await espera(500);

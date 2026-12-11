@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve, extname } from 'node:path';
-import { RAIZ, TEXTO, servirFalsa } from './api_falsa.mjs';
+import { NEGOCIO, RAIZ, TEXTO, servirFalsa } from './api_falsa.mjs';
 
 const { chromium } = createRequire(join(RAIZ, 'herramientas', 'package.json'))('playwright-core');
 const args = process.argv.slice(2);
@@ -49,12 +49,18 @@ const ESCENAS = [
   ['pedir-dictando', '#/', async (p) => { const b = p.locator('[data-dictar]').first(); if (await b.count()) { await b.click(); await p.waitForTimeout(500); } }, VOZ_FALSA],
   ['pedir-tus-encargos', '#/', null, null, { 'cuadrilla:mis-encargos': JSON.stringify([
     { id: 'listo', texto: TEXTO, creado: '2026-12-10T23:00:00Z' }, { id: 'trabajando', texto: 'Tengo una estética y quiero que mis clientas me encuentren', creado: '2026-12-10T22:10:00Z' }]) }],
+  ['pedir-foto-heic', '#/', async (p) => { await p.locator('#foto').setInputFiles({ name: 'IMG_2041.heic', mimeType: 'image/heic', buffer: Buffer.from('ftypheic') }); await p.waitForTimeout(600); }],
+  // La segunda vez: este navegador recuerda el negocio (lo que guardó el jefe en el primer encargo).
+  ['pedir-recordado', '#/', null, null, { 'cuadrilla:negocio': JSON.stringify(NEGOCIO), 'cuadrilla:mis-encargos': JSON.stringify([{ id: 'listo', texto: TEXTO, creado: '2026-12-10T23:00:00Z' }]) }],
   ['recibido', '#/e/recibido'],
   ['planeando', '#/e/planeando'],
   ['pregunta-tel', '#/e/pregunta-tel'],
   ['pregunta-tel-error', '#/e/pregunta-tel', async (p) => { await p.locator('#tel').fill('55 12'); await p.locator('#formPregunta button[type="submit"]').click(); }],
   ['trabajando', '#/e/trabajando'],
   ['trabajando-mas', '#/e/trabajando-mas'],
+  ['servicio', '#/e/servicio'],
+  // El lugar del personaje con un módulo falso que no dibuja nada: solo se ve el contenedor y el botón.
+  ['trabajando-personaje', '#/e/trabajando', null, () => { window.CuadrillaPersonaje = { montar() {}, evento() {}, ficha() {}, estado() {}, abrirVestidor() {} }; }],
   ['revisando', '#/e/revisando'],
   ['devuelto', '#/e/devuelto'],
   ['pregunta-precio', '#/e/pregunta-precio'],
@@ -84,6 +90,8 @@ try {
         for (const id of ['recibido', 'planeando', 'pregunta-tel', 'trabajando', 'trabajando-mas', 'revisando', 'devuelto', 'pregunta-precio', 'listo', 'fallo']) {
           sessionStorage.setItem('cuadrilla:' + id, JSON.stringify({ texto, foto: datos }));
         }
+        // Cada escena empieza como la primera vez, salvo la que trae su propio recuerdo.
+        localStorage.removeItem('cuadrilla:negocio');
         for (const [k, v] of Object.entries(extra || {})) localStorage.setItem(k, v);
       }, [menuDatos, TEXTO, almacen || null]);
       if (initScript) await p.addInitScript(initScript);
