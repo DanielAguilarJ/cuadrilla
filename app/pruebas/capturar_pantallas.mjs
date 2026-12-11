@@ -72,15 +72,20 @@ const ESCENAS = [
   ['fallo', '#/e/fallo'],
 ].filter(([n]) => !solo || solo.includes(n));
 
+const ESCALA1 = ['entrega'];
 mkdirSync(carpeta, { recursive: true });
 const falsa = await servirFalsa({ web: opt.web ? resolve(opt.web) : undefined, imagenes: opt.imagenes ? resolve(opt.imagenes) : '' });
 const navegador = await chromium.launch({ channel: 'chrome', headless: true });
 const errores = [];
 try {
-  for (const [ancho, alto, escala, oscuro] of [[390, 844, 2, false], [390, 844, 2, true], [1280, 800, 1, false], [1280, 800, 1, true]]) {
+  // Chrome sin ventana con deviceScaleFactor emulado dibuja el iframe de otro sitio a 390/escala px por dentro (medido:
+  // 390, 195 y 130 con escala 1, 2 y 3), y la vista de la página sale a medio ancho. Por eso la entrega sale también a
+  // escala 1 en el celular («-escala1»): así se ve en un teléfono de verdad.
+  for (const [ancho, alto, escala, oscuro, solo1] of [[390, 844, 2, false], [390, 844, 2, true], [1280, 800, 1, false], [1280, 800, 1, true],
+    [390, 844, 1, false, ESCALA1], [390, 844, 1, true, ESCALA1]]) {
     const ctx = await navegador.newContext({ viewport: { width: ancho, height: alto }, deviceScaleFactor: escala, isMobile: ancho < 500, hasTouch: ancho < 500,
       colorScheme: oscuro ? 'dark' : 'light', locale: 'es-MX', timezoneId: 'America/Mexico_City' });
-    for (const [nombre, hash, accion, initScript, almacen] of ESCENAS) {
+    for (const [nombre, hash, accion, initScript, almacen] of ESCENAS.filter(([n]) => !solo1 || solo1.includes(n))) {
       const p = await ctx.newPage();
       p.on('pageerror', (e) => errores.push(`${nombre}: ${e}`));
       p.on('dialog', (d) => { errores.push(`${nombre}: alert «${d.message()}»`); d.dismiss(); });
@@ -105,7 +110,7 @@ try {
       await p.addStyleTag({ content: '*,*::before,*::after{animation-play-state:paused!important;transition:none!important;caret-color:transparent!important}' });
       const total = await p.evaluate(() => document.documentElement.scrollHeight);
       const tramo = Math.floor(2000 / escala);
-      const base = `${nombre}-${ancho}${oscuro ? '-oscuro' : ''}`;
+      const base = `${nombre}-${ancho}${oscuro ? '-oscuro' : ''}${solo1 ? '-escala1' : ''}`;
       if (total <= tramo) {
         await p.screenshot({ path: join(carpeta, base + '.png'), fullPage: true });
       } else {

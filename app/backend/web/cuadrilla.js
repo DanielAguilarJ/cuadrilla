@@ -466,7 +466,7 @@
     $('#paraQuien').hidden = $('#ficha').hidden = !n;
     if (!n) return '';
     $('#paraQuien b').textContent = n.nombre;
-    $('#fichaModo').textContent = n.tipo === 'servicio' ? 'Citas por WhatsApp' : 'Pedidos por WhatsApp';
+    $('#fichaModo').textContent = n.tipo === 'servicio' ? 'Citas' : 'Pedidos';
     $('#fichaFilaWhats').hidden = !n.whatsapp;
     $('#fichaWhats').textContent = verTel(n.whatsapp);
     const k = n.productos.length;
@@ -509,9 +509,9 @@
       li.querySelector('.tarea-rol').textContent = rol;
       li.querySelector('.icono-caja use').setAttribute('href', `#i-${icono}`);
       li.querySelector('.tarea-titulo').textContent = t.titulo;
-      // motor.py:979 pone el motivo técnico del revisor en el detalle; la tarjeta ya dice el motivo en palabras
-      // (tarea-devuelta), así que aquí basta con decir qué pasa ahora. shortcut: quitar cuando el motor aplique M6 (entregas/ui-r1-textos.md).
-      const rehace = t.estado === 'trabajando' && /^El revisor devolvió esta pieza para rehacerla:/.test(t.detalle);
+      // Con una pieza regresada, la tarjeta ya dice el porqué en palabras (tarea-devuelta): el detalle solo dice qué pasa
+      // ahora. Vale para el texto de M6 (motor.py, REGRESADA) y para el de antes, que traía el motivo técnico.
+      const rehace = t.estado === 'trabajando' && /^El revisor (devolvió esta pieza para rehacerla:|te la regresó para rehacerla)/.test(t.detalle);
       li.querySelector('.tarea-detalle').textContent = rehace ? 'La está haciendo otra vez.' : t.detalle;
       li.querySelector('.estado').innerHTML = pastilla(t.estado);
       const suyas = llamadas.filter((x) => x.tarea === t.id);
@@ -520,9 +520,9 @@
       // El revisor se lo regresó: se nota en la tarjeta del ayudante, con la prueba que no pasó.
       const dev = t.estado !== 'lista' && devueltas.filter((d) => d.tarea === t.id).pop();
       const pd = li.querySelector('.tarea-devuelta');
-      pd.hidden = !dev;
-      if (dev) pd.querySelector('span').textContent = dev.origen === 'persona' ? 'Lo rehace con el precio que confirmaste.'
-        : `El revisor se lo regresó porque ${fallaDe(String(dev.motivo || '').split(':')[0].trim())}.`;
+      // Con un precio que confirmó la persona, el detalle ya lo dice (M7: «La rehace con lo que confirmaste: …»).
+      pd.hidden = !dev || dev.origen === 'persona';
+      if (dev && dev.origen !== 'persona') pd.querySelector('span').textContent = `El revisor se lo regresó porque ${fallaDe(String(dev.motivo || '').split(':')[0].trim())}.`;
       li.classList.toggle('devuelta', !!dev);
       if (antes[t.id] && antes[t.id] !== t.estado) {
         avisos.push(`${rol}: ${(ESTADO_TAREA[t.estado] || [t.estado])[0]}`);
@@ -726,7 +726,8 @@
             <button type="button" class="boton boton-secundario" data-copiar="${esc(l.url)}" data-dir="dir-${i}"><svg class="i"><use href="#i-copiar"/></svg><span>Copiar enlace</span></button>
           </div>
           <p class="nota-copiar chico" role="alert" hidden>No se pudo copiar solo. Mantén presionada la dirección de arriba y elige «Copiar».</p>
-          <p class="chico suave nota-icono"><svg class="i i-chico"><use href="#i-ojo"/></svg>Tu página es pública: cualquiera con el enlace la puede ver.</p></div></section>`;
+          <p class="chico suave nota-icono"><svg class="i i-chico"><use href="#i-ojo"/></svg>Tu página es pública: cualquiera con el enlace la puede ver.</p></div>
+        ${i === 0 ? '<figure class="de-tu-foto" hidden><img alt="La foto que mandaste"><figcaption>Con esta foto hicimos tu página.</figcaption></figure>' : ''}</section>`;
     });
     if (pdf) {
       h += `<section class="tarjeta pieza pieza-cartel" aria-labelledby="p-cartel">
@@ -740,7 +741,7 @@
     if (posts.length) {
       const n = posts.length, conTexto = posts.some((p) => p.texto);
       h += `<section class="tarjeta pieza pieza-posts" aria-labelledby="p-posts">
-        <div><h2 id="p-posts">${n} publicaciones para tus redes</h2><p class="suave">Imágenes listas para Facebook, Instagram o tu estado de WhatsApp.${conTexto ? ' Cada una trae su texto para copiar y pegar.' : ''}</p></div>
+        <div><h2 id="p-posts">${n} publicaciones para tus redes</h2><p class="suave">Imágenes listas para subir.${conTexto ? ' Cada una trae su texto para copiar y pegar.' : ''}</p></div>
         <ol class="lista-posts">${posts.map((p, i) => `<li class="post-uno">
           <img class="post-real" src="${esc(p.url)}" alt="Publicación ${i + 1}">
           ${p.texto ? `<p class="post-texto">${esc(p.texto)}</p>` : ''}
@@ -749,6 +750,7 @@
             <a class="boton boton-secundario" href="${esc(p.url)}" download aria-label="Descargar la publicación ${i + 1}"><svg class="i"><use href="#i-descargar"/></svg>Descargar</a>
           </div>
           <p class="nota-copiar chico" role="alert" hidden>No se pudo copiar solo. Mantén presionado el texto y elige «Copiar».</p></li>`).join('')}</ol>
+        <p class="posts-donde nota-icono chico"><svg class="i i-chico"><use href="#i-telefono"/></svg>Sirven para tu estado de WhatsApp y para Facebook.</p>
         <div class="botones"><button type="button" class="boton boton-secundario" data-compartir-archivos="posts"><svg class="i"><use href="#i-compartir"/></svg>Compartir las ${n}</button></div></section>`;
     }
     const todoBien = total > 0 && ok === total;
@@ -759,6 +761,18 @@
       <a class="boton boton-secundario" href="#/e/${esc(e.id)}">Ver comprobante</a></section>`;
     const cont = $('#e-piezas');
     cont.innerHTML = h;
+    // De tu foto a tu página (r6-paginas, punto 10): la foto del encargo, de este navegador o la que ya sirve la App en
+    // /archivos/<id>/foto.<ext>. Sin foto, no hay cuadro. shortcut: la API no dice la extensión y se prueba jpg (lo que
+    // guarda casi siempre: la App manda JPEG y una HEIC queda en JPEG) y luego png; un campo con la dirección lo quitaría.
+    const fig = cont.querySelector('.de-tu-foto');
+    if (fig) {
+      const g = leer(e.id), img = fig.querySelector('img');
+      const fuentes = [...(g && g.foto ? [g.foto] : []), `/archivos/${e.id}/foto.jpg`, `/archivos/${e.id}/foto.png`];
+      let k = 0;
+      img.onload = () => { fig.hidden = false; fig.closest('.pieza').classList.add('con-foto'); };
+      img.onerror = () => { k += 1; if (k < fuentes.length) img.src = fuentes[k]; else fig.remove(); };
+      img.src = fuentes[0];
+    }
     const pagina = en.enlaces[0];
     cont.querySelectorAll('[data-compartir]').forEach((b) => b.addEventListener('click', () => compartir(b.dataset.titulo, b.dataset.compartir)));
     cont.querySelectorAll('[data-copiar]').forEach((b) => botonCopiar(b, b.dataset.copiar, 'Enlace copiado', () => {

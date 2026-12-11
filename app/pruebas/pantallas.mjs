@@ -78,6 +78,12 @@ const PRUEBAS = {
       && (await texto(tarjeta, '.tarea-devuelta')) === 'El revisor se lo regresó porque el código QR no llevaba a tu página.'
       && (await texto(tarjeta, '.tarea-detalle')) === 'La está haciendo otra vez.';
   },
+  'con un precio que confirmó la persona, la tarjeta lo dice una sola vez': async ({ abrir }) => {
+    const p = await abrir('#/e/devuelto-precio');
+    const tarjeta = p.locator('.tarea[data-id="pagina"]');
+    return (await texto(tarjeta, '.tarea-detalle')) === 'La rehace con lo que confirmaste: Champurrado a $28.'
+      && !(await tarjeta.locator('.tarea-devuelta').isVisible()) && !(await tarjeta.innerText()).includes('confirmaste.\nLo rehace');
+  },
   'todo lo que se toca mide al menos 44 px': async ({ abrir }) => {
     const chicos = [];
     for (const hash of PANTALLAS_TOQUE) {
@@ -179,6 +185,21 @@ const PRUEBAS = {
     const sin = await q.locator('[data-copiar-texto]').count();
     return con === 3 && sin === 0 && !(await q.locator('.pieza-posts').innerText()).includes('Cada una trae su texto');
   },
+  'bajo las publicaciones dice dónde subirlas': async ({ abrir }) => {
+    const p = await abrir('#/e/listo/entrega');
+    return (await texto(p, '.pieza-posts .posts-donde')) === 'Sirven para tu estado de WhatsApp y para Facebook.';
+  },
+  'la entrega pone la foto que mandó junto a su página': async ({ abrir }) => {
+    const p = await abrir('#/e/listo/entrega');
+    const fig = p.locator('.pieza-pagina .de-tu-foto');
+    return (await fig.isVisible()) && (await fig.locator('img').evaluate((i) => i.naturalWidth > 0 && i.src.endsWith('/archivos/listo/foto.jpg')))
+      && (await texto(p, '.de-tu-foto figcaption')) === 'Con esta foto hicimos tu página.';
+  },
+  'sin foto del encargo no queda un cuadro vacío en la entrega': async ({ abrir }) => {
+    const p = await abrir('#/e/listo-viejo/entrega');
+    await espera(300);
+    return (await p.locator('.de-tu-foto').count()) === 0 && (await p.locator('.pieza-pagina').isVisible());
+  },
   'cada publicación se descarga con su propio enlace': async ({ abrir }) => {
     const p = await abrir('#/e/listo/entrega');
     const h = await p.locator('.lista-posts a[download]').evaluateAll((l) => l.map((a) => a.getAttribute('href')));
@@ -212,7 +233,7 @@ const PRUEBAS = {
     const productos = (await p.locator('#fichaProductos li').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
     return (await texto(p, '#paraQuien')) === 'Tu cuadrilla para Tamales Doña Chayo' && (await p.locator('#ficha').isVisible())
       && productos.length === 6 && productos[0] === 'Tamal verde de pollo $25' && (await texto(p, '#fichaWhats')) === '55 0000 0000'
-      && (await texto(p, '#fichaModo')) === 'Pedidos por WhatsApp' && (await texto(p, '#fichaSub')) === 'Tus productos (6)';
+      && (await texto(p, '#fichaModo')) === 'Pedidos' && (await texto(p, '#fichaSub')) === 'Tus productos (6)';
   },
   'en el celular la ficha enseña 3 productos y un botón para verlos todos': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando');
@@ -225,7 +246,7 @@ const PRUEBAS = {
   'una estética dice citas y servicios, con centavos': async ({ abrir }) => {
     const p = await abrir('#/e/servicio');
     const productos = (await p.locator('#fichaProductos li').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
-    return (await texto(p, '#fichaModo')) === 'Citas por WhatsApp' && (await texto(p, '#fichaSub')) === 'Tus servicios (3)' && productos[2] === 'Manicure $180.50';
+    return (await texto(p, '#fichaModo')) === 'Citas' && (await texto(p, '#fichaSub')) === 'Tus servicios (3)' && productos[2] === 'Manicure $180.50';
   },
   'sin «negocio» en la API no hay ficha ni nombre inventado': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando-sin-negocio');
@@ -369,6 +390,7 @@ const INVERSIONES = [
   ['cada tarea está en la etapa de quien la hace', 'cuadrilla.js', "const etapaDe = (r) => (r === 'jefe' ? 'jefe' : r === 'revisor' ? 'revisor' : 'ayudantes');", "const etapaDe = () => 'ayudantes';"],
   ['dice qué pasa ahora', 'cuadrilla.js', "$('#ahora').textContent = ahoraTexto(e);", ''],
   ['la pieza que regresó el revisor dice por qué, en palabras', 'cuadrilla.js', "'QR del cartel': 'el código QR no llevaba a tu página'", "'QR del cartel': 'QR del cartel'"],
+  ['con un precio que confirmó la persona, la tarjeta lo dice una sola vez', 'cuadrilla.js', "pd.hidden = !dev || dev.origen === 'persona';", 'pd.hidden = !dev;'],
   ['todo lo que se toca mide al menos 44 px', 'estilos.css', '--toque-min: 48px;', '--toque-min: 30px;'],
   ['«Tus encargos» muestra lo pedido en este navegador con su estado', 'cuadrilla.js', 'const vivos = estados ? l.filter((x) => x.id in estados) : l;', 'const vivos = l;'],
   ['al hacer un encargo queda en «Tus encargos» con lo que escribió', 'cuadrilla.js', 'misAgregar(d.id, cuerpo.texto, new Date().toISOString());', ''],
@@ -382,6 +404,9 @@ const INVERSIONES = [
   ['las pruebas técnicas van plegadas bajo «Pruebas técnicas (N)»', 'cuadrilla.js', "if (PRUEBA_SIMPLE[f.prueba] || f.resultado !== 'ok') {", 'if (true) {'],
   ['una prueba técnica que falla nunca queda plegada', 'cuadrilla.js', "if (PRUEBA_SIMPLE[f.prueba] || f.resultado !== 'ok') {", 'if (PRUEBA_SIMPLE[f.prueba]) {'],
   ['«Copiar texto» sale solo en publicaciones que traen texto', 'cuadrilla.js', '${p.texto ? `<button type="button" class="boton boton-secundario" data-copiar-texto', '${true ? `<button type="button" class="boton boton-secundario" data-copiar-texto'],
+  ['bajo las publicaciones dice dónde subirlas', 'cuadrilla.js', 'Sirven para tu estado de WhatsApp y para Facebook.', 'Listas para tus redes.'],
+  ['la entrega pone la foto que mandó junto a su página', 'cuadrilla.js', "img.onload = () => { fig.hidden = false;", 'img.onload = () => { fig.hidden = true;'],
+  ['sin foto del encargo no queda un cuadro vacío en la entrega', 'cuadrilla.js', 'if (k < fuentes.length) img.src = fuentes[k]; else fig.remove();', 'if (k < fuentes.length) img.src = fuentes[k]; else fig.hidden = false;'],
   ['cada publicación se descarga con su propio enlace', 'cuadrilla.js', 'href="${esc(p.url)}" download aria-label', 'href="${esc(p.url)}" aria-label'],
   ['copiar con permiso dice «Enlace copiado»', 'cuadrilla.js', 's.textContent = listo; nota.hidden = true;', 'nota.hidden = true;'],
   ['si no se puede copiar, dice cómo copiarlo a mano', 'cuadrilla.js', '} else {\n        nota.hidden = false;\n      }', '}'],

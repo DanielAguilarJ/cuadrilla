@@ -23,8 +23,8 @@ const PAG = {
 const CAR = {
   pendiente: tarea('cartel', 'cartel', 'Cartel con QR', 'pendiente', 'Espera la dirección de tu página para hacer el código QR.'),
   trabajando: tarea('cartel', 'cartel', 'Cartel con QR', 'trabajando', 'Está haciendo un cartel tamaño carta para pegar en tu puesto.', 160),
-  // Como motor.py:979: el detalle trae el motivo que escribió el revisor.
-  devuelto: tarea('cartel', 'cartel', 'Cartel con QR', 'trabajando', 'El revisor devolvió esta pieza para rehacerla: QR del cartel: El QR del PDF lleva a https://cuadrilla-demo-tamales.pages.dev/, no a https://cuadrilla-tamales-dona-chayo-0f3a9c21.pages.dev/.', 260),
+  // Como motor.py (REGRESADA, M6 de entregas/ui-r1-textos.md): el motivo técnico va solo a las devoluciones del rastro.
+  devuelto: tarea('cartel', 'cartel', 'Cartel con QR', 'trabajando', 'El revisor te la regresó para rehacerla. La está haciendo otra vez.', 260),
   lista: tarea('cartel', 'cartel', 'Cartel con QR', 'lista', 'Listo para imprimir. Su código QR lleva a tu página.', 200),
 };
 const POS = {
@@ -98,6 +98,10 @@ export function encargos() {
     tarea('revisor', 'revisor', 'Tu comprobante', 'pendiente', 'Encontró 1 cosa que no funciona y se la regresa a quien la hizo para que la rehaga.', 250)]),
   { comprobantes: [{ cuando: t(245), todo_ok: false, comprobante: COMPROBANTE.map((f) => (f.prueba === 'QR del cartel' ? QR_MAL : f)) }],
     devoluciones: [{ tarea: 'cartel', motivo: 'QR del cartel: ' + QR_MAL.evidencia, origen: 'revisor' }] });
+  // La persona confirmó un precio y la página se rehace (M7: el detalle ya dice con qué).
+  pon('devuelto-precio', encargo('devuelto-precio', 'trabajando', [JEFE_LISTO,
+    tarea('pagina', 'pagina', 'Tu página', 'trabajando', 'La rehace con lo que confirmaste: Champurrado a $28.', 270), CAR.lista, POS.lista, REV.pendiente]),
+  { comprobantes: [{ cuando: t(245), todo_ok: false, comprobante: COMPROBANTE }], devoluciones: [{ tarea: 'pagina', motivo: 'Champurrado a $28', origen: 'persona' }] });
   pon('pregunta-precio', encargo('pregunta-precio', 'necesita_tu_ayuda', [JEFE_LISTO, PAG.lista, CAR.lista, POS.lista,
     tarea('revisor', 'revisor', 'Tu comprobante', 'trabajando', 'Volvió a leer tu foto y tiene una duda sobre un precio.', 230)], { pregunta: PREGUNTA_PRECIO }));
   const entrega = (id) => ({ resumen: '«Tamales Doña Chayo» ya tiene su página en internet. Tus clientes ven tus tamales con su precio y te piden por WhatsApp. También tienes tu cartel para imprimir y 3 publicaciones.',
@@ -154,6 +158,15 @@ export async function servirFalsa({ web = join(RAIZ, 'app', 'backend', 'web'), i
     const e = url.pathname.match(/^\/api\/encargos\/([\w-]+)(\/rastro)?$/);
     if (e) return E[e[1]] ? json(E[e[1]][e[2] ? 1 : 0]) : json({ error: 'no existe' }, 404);
     if (url.pathname.startsWith('/vista/')) return archivo(join(RAIZ, 'herramientas', 'pruebas', 'referencia', 'tamales', 'index.html'));
+    // La foto del encargo, como api.py «archivos» (/archivos/<id>/foto.<ext>): solo jpg y, en «listo-viejo», ninguna.
+    const f = url.pathname.match(/^\/archivos\/([\w-]+)\/foto\.(jpg|png)$/);
+    if (f) {
+      if (f[2] !== 'jpg' || f[1] === 'listo-viejo' || !E[f[1]]) { res.writeHead(404); return res.end(); }
+      const real = imagenes && join(imagenes, 'menu.jpg');
+      if (real && existsSync(real)) return archivo(real);
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
+      return res.end(relleno('Menú', 900, 1200, '#FBF6EA'));
+    }
     const a = url.pathname.match(/^\/archivos\/[\w-]+\/piezas\/(cartel\.pdf|cartel\.png|post-[123]\.png)$/);
     if (a) {
       const nombre = a[1];
