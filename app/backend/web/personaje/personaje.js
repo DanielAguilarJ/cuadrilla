@@ -210,7 +210,7 @@ function fichaPublica(d) {
     // Si el reparto ya pasó (la App montó a mitad del encargo), la ficha es de antes: el letrero y la ropa
     // se ponen quietos y la línea sigue diciendo lo que pasa ahora (ensayo-personaje.md, falla 4).
     // Montada con el encargo ya terminado o en «devuelto», sin reparto a la vista: también es de antes (guion.js, lugarDeFicha).
-    const lugar = lugarDeFicha(hechas, (x) => cola.includes(x) || x === enCurso);
+    const lugar = lugarDeFicha(hechas, (x) => cola.includes(x) || x === enCurso, guion.estado);
     if (lugar >= 0) {
       a.pasada = true;
       hechas.splice(lugar, 0, a);

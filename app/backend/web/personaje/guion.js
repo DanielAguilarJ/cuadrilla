@@ -405,11 +405,16 @@ Guion.prototype.desdeEstado = function (estado, clave, encargo, rastro) {
 // en ese lugar y no tapa la línea de lo que pasa ahora. Devuelve dónde ponerla, o -1 si se actúa ahora.
 // *pendiente(a)*: la acción aún no se ve (en la cola o en curso).
 const ANTES_DE_ANOTAR = ['recibir', 'leer_foto', 'preguntar', 'leer_respuesta', 'nuevo', 'anotar', 'vestirse'];
-function lugarDeFicha(acciones, pendiente) {
+// r9 (ui-r3.md §4): *estado* es el del encargo según el guion. Si ya va más allá del plan (trabajando, revisando,
+// listo, fallo, o una pregunta con el reparto ya hecho), la ficha también es de antes aunque llegue después de
+// evento(): la línea sigue diciendo lo que pasa ahora (servicio, revisando, devuelto y devuelto-precio).
+const MAS_ALLA_DEL_PLAN = ['trabajando', 'revisando', 'listo', 'fallo'];
+function lugarDeFicha(acciones, pendiente, estado) {
   const i = acciones.findIndex((a) => !ANTES_DE_ANOTAR.includes(a.tipo));
-  if (i < 0) return -1;
-  if (acciones[i].tipo === 'repartir') return pendiente(acciones[i]) ? -1 : i + 1; // el reparto aún no se ve: la ficha va antes
-  return i;
+  const avanzado = MAS_ALLA_DEL_PLAN.includes(estado) || (estado === 'necesita_tu_ayuda' && i >= 0);
+  if (i < 0) return avanzado ? Math.max(0, acciones.length - 1) : -1; // antes de la última, que es la de ahora
+  if (acciones[i].tipo === 'repartir' && pendiente(acciones[i])) return avanzado ? i : -1; // el reparto aún no se ve: la ficha va antes
+  return acciones[i].tipo === 'repartir' ? i + 1 : i;
 }
 
 // ---------------------------------------------------------------------------------------------

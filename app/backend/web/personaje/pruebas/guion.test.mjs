@@ -217,6 +217,26 @@ test('r7 (integracion-personaje.md): montada a mitad del encargo, la ficha va qu
   assert.equal(lugarDeFicha(tipos('listo'), todo), 0); // ya terminado (falla 4, caso parecido)
 });
 
+test('r9 (ui-r3.md §4): con el encargo más allá del plan, la ficha que llega después de evento() va quieta', () => {
+  const todo = () => true;
+  const tipos = (...t) => t.map((tipo) => ({ tipo }));
+  // montada en revisando, servicio, devuelto o devuelto-precio: lo de ahora es el reparto (aún en curso) o nada nuevo
+  ['trabajando', 'revisando'].forEach((estado) => {
+    assert.equal(lugarDeFicha(tipos('leer_foto', 'repartir'), todo, estado), 1, estado);
+    assert.equal(lugarDeFicha(tipos('recibir', 'leer_foto'), todo, estado), 1, estado);
+    assert.equal(lugarDeFicha([], todo, estado), 0, estado);
+  });
+  assert.equal(lugarDeFicha(tipos('leer_foto', 'repartir'), todo, 'necesita_tu_ayuda'), 1);
+  // en vivo, la ficha que llega mientras el jefe planea sí se actúa («se arma para ti»)
+  assert.equal(lugarDeFicha(tipos('leer_foto', 'repartir'), todo, 'planeando'), -1);
+  assert.equal(lugarDeFicha(tipos('recibir', 'leer_foto'), todo, 'planeando'), -1);
+  assert.equal(lugarDeFicha(tipos('preguntar'), todo, 'necesita_tu_ayuda'), -1); // la pregunta del jefe antes del plan
+  // con el guion de verdad: montado en revisando (rastro con el plan y el estado), la ficha no se actúa
+  const g = nuevo();
+  const acc = g.recibir({ encargo: { id: 'rv', estado: 'revisando', tareas: [{ id: 'pagina', rol: 'pagina', estado: 'lista' }] } });
+  assert.ok(lugarDeFicha(acc, todo, g.estado) >= 0, JSON.stringify(acc.map((a) => a.tipo)));
+});
+
 test('punto 3: «listo» y el sello solo llevan las piezas del plan', () => {
   const g = nuevo();
   const h = (n, herramienta, extra) => Object.assign({ n, rol: 'trabajador', tarea: 'pagina', herramienta, inicio: `2026-12-11T06:00:0${n}Z`, fin: `2026-12-11T06:00:0${n}Z`, resultado: 'ok' }, extra);
