@@ -40,6 +40,7 @@ before(async () => {
     env: {
       ...process.env, RELEVO_URL: `http://127.0.0.1:${RELEVO}`, CUADRILLA_API: `http://127.0.0.1:${FALSO}`,
       PUENTE_DATOS: datos, PUENTE_SECRETO_ARCHIVO: join(datos, 'secreto'), PUENTE_PUERTO: String(PAGINA),
+      PUENTE_ABRIR: '', // que la prueba no abra el navegador (eso lo prueba abrir.test.mjs)
     },
   })
 })
@@ -74,9 +75,16 @@ test('el espejo que sube el puente no trae el WhatsApp de negocio', async () => 
     await dormir(100)
   }
   assert.ok(espejo, 'el puente no subió el encargo listo')
-  // Núcleo r9: del negocio solo sube el tipo (el panel dice citas o pedidos), nunca el número.
-  assert.deepEqual(espejo.detalles[id].negocio, { tipo: 'comida' })
+  // Núcleo r9 y Deska r11 (r9-impeccable N12): del negocio suben el tipo y el nombre; nunca el número ni los productos.
+  assert.ok(local.negocio.productos.length > 0, 'control: la API local sí da los productos')
+  assert.deepEqual(espejo.detalles[id].negocio, { tipo: 'comida', nombre: 'Tamales Doña Chayo' })
   assert.equal(espejo.detalles[id].sin_cuota, false)
+  for (const s of subidas) assert.ok(!s.includes('Tamal verde de pollo'), 'un producto salió al relevo')
+  // r9-impeccable N2 (decisión del coordinador): el texto de los posts lleva el WhatsApp y no sube.
+  assert.ok(local.entrega.archivos.filter((a) => a.tipo === 'png').every((a) => a.texto.includes(NUMERO)), 'control: la API local da el texto con el número')
+  const posts = espejo.detalles[id].entrega.archivos.filter((a) => a.tipo === 'png')
+  assert.equal(posts.length, 3)
+  for (const a of posts) assert.deepEqual(Object.keys(a).sort(), ['tipo', 'titulo', 'url'])
   // Ni en negocio ni dentro de un texto: la evidencia del botón de WhatsApp lo cita.
   for (const s of subidas) {
     for (const forma of [NUMERO, '55 1234 5678', '1234 5678', '12345678']) {
@@ -103,7 +111,7 @@ test('la pausa por cuota llega al panel con sin_cuota y el tipo de una estética
   const d = espejo.detalles[id]
   assert.equal(d.sin_cuota, true)
   assert.equal(d.rechazado, false)
-  assert.deepEqual(d.negocio, { tipo: 'servicio' })
+  assert.deepEqual(d.negocio, { tipo: 'servicio', nombre: 'Estética Lupita' })
   assert.match(d.tareas.find((t) => t.estado === 'fallo').detalle, /^La cuadrilla llegó a su límite de trabajo por ahora\./)
   for (const s of subidas) assert.ok(!s.includes('8765 4321') && !s.includes('5587654321'), 'el número salió al relevo')
 })

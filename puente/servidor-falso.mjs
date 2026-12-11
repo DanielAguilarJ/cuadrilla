@@ -132,8 +132,10 @@ const PASOS = [
     // Como _entregar de app/backend/motor.py (nucleo 7dc0a50): cada pieza se sube junto a la
     // página (url, https) y guarda la copia de la Mac (url_local). Un texto con «sin subir»
     // deja las piezas solo en la Mac, como cuando la subida falla.
+    // Cada publicación trae su texto con el WhatsApp (docs/contrato-api.md, 11-dic 00:45), como la API real.
     const pieza = (titulo, archivo, tipo) => ({
       titulo, tipo, url: e.sinSubir ? `${base}/${archivo}` : `${SITIO}piezas/${archivo}`, url_local: `${base}/${archivo}`,
+      ...(tipo === 'png' ? { texto: `${titulo}. Haz tu pedido por WhatsApp al ${e.whatsapp}: ${SITIO}` } : {}),
     })
     // Servicio con cita: como el comprobante de herramientas/comprobar en servicio (oficios-r3.md).
     const servicio = e.servicio ? {

@@ -15,11 +15,13 @@ const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8')
 test('junto al campo del encargo está la ayuda para dictar', () => {
   const campo = html.indexOf('id="texto"')
   // B15 (revision/r7-uso.md): la tecla Fn depende de los ajustes de cada Mac; se nombra el Dictado del sistema.
-  const ayuda = html.indexOf('Para dictar, usa el Dictado de tu Mac (Ajustes del Sistema › Teclado › Dictado).')
+  // r9-impeccable N6 (Deska r11): sin mandarla a configurar la Mac.
+  const ayuda = html.indexOf('<p id="ayuda-dictar" class="terciario ayuda">Si tu Mac tiene el Dictado encendido, también puedes dictar aquí.</p>')
   assert.ok(campo > 0 && ayuda > campo, 'la línea va después del campo del encargo')
   assert.ok(ayuda < html.indexOf('Hacer mi encargo'), 'y antes del botón «Hacer mi encargo»')
   assert.match(html, /<textarea id="texto"[^>]*aria-describedby="ayuda-dictar"/)
   assert.doesNotMatch(html, /tecla Fn/)
+  assert.doesNotMatch(html.replace(/<!--[^]*?-->/g, ''), /Ajustes del Sistema|Teclado ›/)
 })
 
 test('«lo que únicamente tú sabes» se dice una sola vez, en la pregunta', () => {

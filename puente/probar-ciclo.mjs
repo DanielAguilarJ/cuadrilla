@@ -89,10 +89,12 @@ const detalle = await pedir(`/v1/encargos/${id}`, { token })
 afirmar(detalle.status === 200 && detalle.datos.id === id, 'GET /v1/encargos/{id} da el detalle')
 afirmar(detalle.datos.rechazado === false, 'un encargo listo llega con rechazado: false')
 const campos = Object.keys(detalle.datos).sort().join(',')
-// Núcleo r9 (2e9e84e): el puente sube también sin_cuota y, del negocio, solo el tipo.
+// Núcleo r9 (2e9e84e): el puente sube también sin_cuota y, del negocio, el tipo. Deska r11 (r9-impeccable N12): y el nombre.
 afirmar(campos === 'actualizado,creado,entrega,estado,id,negocio,pregunta,rechazado,sin_cuota,tareas,texto', `el relevo guarda solo los campos del panel (${campos})`)
-afirmar(Object.keys(detalle.datos.negocio).join(',') === 'tipo' && detalle.datos.sin_cuota === false,
-  `del negocio llega solo el tipo (${detalle.datos.negocio.tipo}), y sin_cuota: false`)
+afirmar(Object.keys(detalle.datos.negocio).sort().join(',') === 'nombre,tipo' && detalle.datos.sin_cuota === false,
+  `del negocio llegan solo el tipo y el nombre (${detalle.datos.negocio.tipo}, «${detalle.datos.negocio.nombre}»), y sin_cuota: false`)
+// r9-impeccable N2 (decisión del coordinador): el texto de los posts lleva el WhatsApp y no llega al relevo.
+afirmar(detalle.datos.entrega.archivos.every((a) => !('texto' in a)), 'las publicaciones llegan sin su texto')
 
 // Rechazo del jefe y fallo del jefe: los dos dejan una sola tarea; solo el campo rechazado los distingue.
 async function terminaEnFallo(texto) {

@@ -79,11 +79,16 @@ test('D-F6: «pasos listos», como la App', () => {
   assert.doesNotMatch(app, /tareas listas/)
 })
 
-test('emparejar: sin «puente» ni «relevo»; la dirección va como un paso que la persona hace', () => {
+test('emparejar: sin «puente» ni «relevo»; la ventana del código se abre sola y la dirección queda de respaldo', () => {
   const texto = visible(plantilla('t-emparejar'))
   assert.doesNotMatch(texto, /puente|relevo/i)
-  assert.match(texto, /En la Mac donde tienes Cuadrilla, abre el navegador y escribe 127\.0\.0\.1:8791 en la barra de direcciones\./)
-  assert.match(texto, /sirve una vez y dura 15 minutos/)
+  // r9-impeccable N1 (Deska r11): el puente abre la ventana; la persona no tiene que escribir la dirección.
+  assert.match(plantilla('t-emparejar'), /<p class="secundario">En tu Mac se abre sola una ventana con un código de 8 letras\. Escríbelo aquí\.<\/p>/)
+  const ayuda = plantilla('t-emparejar').match(/<p id="ayuda-codigo"[^>]*>([^]*?)<\/p>/)
+  assert.ok(ayuda, 'está la ayuda del código')
+  assert.match(visible(ayuda[1]), /^Cada código sirve una vez y dura 15 minutos; en esa misma ventana puedes pedir otro\. Si cerraste la ventana, /)
+  assert.equal(texto.split('127.0.0.1:8791').length - 1, 1, 'la dirección sale una sola vez')
+  assert.ok(visible(ayuda[1]).includes('127.0.0.1:8791'), 'y solo en la ayuda, de respaldo')
   assert.match(plantilla('t-emparejar'), /<form id="f-emparejar"[^>]*aria-describedby="ayuda-codigo"/)
 })
 

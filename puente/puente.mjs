@@ -18,8 +18,10 @@
 //   PUENTE_SECRETO_ARCHIVO  ~/.cuadrilla/puente-secreto
 //   PUENTE_PUERTO           8791                    (página local del código)
 //   PUENTE_DATOS            ~/.cuadrilla            (pedidos ya hechos)
+//   PUENTE_ABRIR            open en macOS           (con qué abrir la página del código; vacío: no la abre)
 
 import { createServer } from 'node:http'
+import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -30,6 +32,9 @@ const API = (process.env.CUADRILLA_API || 'http://127.0.0.1:5492').replace(/\/$/
 const DATOS = process.env.PUENTE_DATOS || join(homedir(), '.cuadrilla')
 const SECRETO_ARCHIVO = process.env.PUENTE_SECRETO_ARCHIVO || join(DATOS, 'puente-secreto')
 const PUERTO = Number(process.env.PUENTE_PUERTO || 8791)
+// shortcut: solo macOS trae `open`; en otro sistema la página no se abre sola y queda la dirección en la consola.
+const ABRIR = process.env.PUENTE_ABRIR ?? (process.platform === 'darwin' ? 'open' : '')
+const EMPAREJADO_ARCHIVO = join(DATOS, 'puente-emparejado')
 const RAPIDO_MS = 2500
 const MEDIO_MS = 5000
 const LENTO_MS = 10000
@@ -117,18 +122,28 @@ const alRelevo = (ruta, cuerpo) => pedir(RELEVO + ruta, { metodo: 'POST', cuerpo
 // Al relevo sube solo lo que el panel muestra (deska/app.js). Lo demás que dé la API
 // (url_local, la vista del cartel, campos nuevos del núcleo) no sale de la Mac.
 const soloCampos = (o, campos) => Object.fromEntries(campos.filter((k) => o && o[k] !== undefined).map((k) => [k, o[k]]))
-// El WhatsApp de la persona no sale de la Mac (núcleo r6): negocio no se sube, y en los textos un
+// El WhatsApp de la persona no sale de la Mac (núcleo r6): del negocio solo suben tipo y nombre, y en los textos un
 // número de 10 dígitos o más (la evidencia del botón de WhatsApp lo cita) queda en sus últimos 4.
 // Solo en los textos: los ids y las fechas también son cifras. Igual que mcp/cuadrilla-mcp.mjs.
 const TELEFONO = /\+?\(?\d(?:[\s().-]{0,2}\d){9,}/g
 const tapar = (s) => (typeof s === 'string' ? s.replace(TELEFONO, (m) => '…' + m.replace(/\D/g, '').slice(-4)) : s)
+// El nombre va tapado como los textos (si alguien escribió su número en él) y con el tope de 80 del contrato.
+function negocioParaElPanel(n) {
+  if (!n) return null
+  const nombre = typeof n.nombre === 'string' && n.nombre.trim() ? tapar(n.nombre.trim()).slice(0, 80) : null
+  if (!n.tipo && !nombre) return null
+  return { ...(n.tipo ? { tipo: n.tipo } : {}), ...(nombre ? { nombre } : {}) }
+}
 function paraElPanel(d) {
   const e = d.entrega
+  const negocio = negocioParaElPanel(d.negocio)
   return {
     ...soloCampos(d, ['id', 'texto', 'estado', 'rechazado', 'sin_cuota', 'creado', 'actualizado']),
     texto: tapar(d.texto),
-    // Núcleo r9: del negocio solo el tipo (el panel dice citas o pedidos); nombre, productos y WhatsApp no salen.
-    ...(d.negocio && d.negocio.tipo ? { negocio: { tipo: d.negocio.tipo } } : {}),
+    // Núcleo r9: el tipo (el panel dice citas o pedidos). Deska r11 (r9-impeccable N12, decisión del coordinador del
+    // 11-dic, 17:00): también el nombre, que ya es público en su página, para que el panel diga para quién trabaja.
+    // Los productos y el WhatsApp no salen.
+    ...(negocio ? { negocio } : {}),
     tareas: (d.tareas || []).map((t) => ({ ...soloCampos(t, ['id', 'rol', 'titulo', 'estado', 'detalle', 'actualizado']), detalle: tapar(t.detalle) })),
     pregunta: d.pregunta ? { texto: tapar(d.pregunta.texto), opciones: (d.pregunta.opciones || []).map(tapar), ...(d.pregunta.de ? { de: d.pregunta.de } : {}) } : null,
     entrega: e ? {
@@ -221,6 +236,8 @@ async function vuelta() {
   estado.apagado = Boolean(res.datos.apagado)
   // Solo si la vuelta empezó después de pedir el código: una respuesta vieja no borra uno nuevo.
   if (res.datos.codigoVigente === false && estado.codigo && estado.codigoDesde < inicio) {
+    // Sin haber vencido: un panel lo usó (o se gastaron sus 5 intentos). Desde ahí el puente ya no abre la página al arrancar.
+    if (new Date(estado.expira) > new Date()) marcarEmparejado()
     console.log('[puente] el código ya se usó o venció; pide uno nuevo en la página del puente')
     estado.codigo = null
     estado.expira = null
@@ -271,6 +288,24 @@ async function nuevoCodigo() {
   estado.codigoDesde = Date.now()
   console.log(`[puente] código para emparejar el panel: ${estado.codigo} (vence ${new Date(estado.expira).toLocaleTimeString('es-MX')})`)
   return res.datos
+}
+
+// r9-impeccable N1: la persona no escribe la dirección de la página del código. Mientras ningún panel se haya
+// conectado desde esta Mac, el puente la abre él mismo en el navegador al arrancar. Sin shell: la URL va como argumento.
+function marcarEmparejado() {
+  if (existsSync(EMPAREJADO_ARCHIVO)) return
+  try {
+    mkdirSync(DATOS, { recursive: true, mode: 0o700 })
+    writeFileSync(EMPAREJADO_ARCHIVO, new Date().toISOString())
+  } catch (err) {
+    console.warn('[puente] no pude guardar que el panel ya se conectó:', err.message)
+  }
+}
+function abrirPagina() {
+  if (!ABRIR || existsSync(EMPAREJADO_ARCHIVO)) return
+  execFile(ABRIR, [`http://127.0.0.1:${PUERTO}/`], (err) => {
+    if (err) console.warn('[puente] no pude abrir la página del código:', err.message)
+  })
 }
 
 // --- página local (solo 127.0.0.1) ---------------------------------------------
@@ -352,6 +387,11 @@ local.listen(PUERTO, '127.0.0.1', async () => {
   console.log(`[puente] relevo ${RELEVO}`)
   console.log(`[puente] Cuadrilla ${API}`)
   console.log(`[puente] código en http://127.0.0.1:${PUERTO}/`)
-  try { await nuevoCodigo() } catch (err) { console.warn('[puente] sin código todavía:', err.message) }
+  try {
+    await nuevoCodigo()
+    abrirPagina()
+  } catch (err) {
+    console.warn('[puente] sin código todavía:', err.message)
+  }
   ciclo()
 })

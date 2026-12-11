@@ -62,6 +62,11 @@ const estadoTarea = (d, t) => (esPausa(d) && t.estado === 'fallo' ? 'pausa' : t.
 // Núcleo r9 (2e9e84e): el puente sube negocio.tipo. Con él la página dice citas o pedidos, como la App
 // (cuadrilla.js:722); sin él (puente viejo, o antes del plan) queda el texto que sirve para los dos.
 const textoPagina = (d) => { const tipo = d && d.negocio && d.negocio.tipo; return tipo === 'servicio' ? 'Mándala a tus clientes. Desde ahí ven tus servicios y te piden cita por WhatsApp.' : tipo === 'comida' ? 'Mándala a tus clientes. Desde ahí ven lo que vendes y te piden por WhatsApp.' : 'Mándala a tus clientes. Desde ahí ven lo que ofreces y te escriben por WhatsApp.' }
+// r9-impeccable N12: desde Deska r11 el puente sube negocio.nombre (ya público en su página), y el subtítulo dice
+// «Para Tamales Doña Chayo», como la App (cuadrilla.js:514). Sin nombre (antes del plan, o un puente viejo) no dice nada.
+const nombreNegocio = (d) => (d && d.negocio && typeof d.negocio.nombre === 'string' ? d.negocio.nombre.trim() : '')
+// r9-impeccable N8: lo que no se subió se dice como lo que pasó y qué hacer, sin explicar dónde corre cada cosa.
+const textoLocal = (n) => (n === 1 ? 'Esta pieza no se pudo subir a internet. Ábrela en Cuadrilla, en tu Mac.' : 'Estas piezas no se pudieron subir a internet. Ábrelas en Cuadrilla, en tu Mac.')
 
 // --- pruebas en palabras -------------------------------------------------------
 // Nombres del revisor (herramientas/comprobar/index.mjs) dichos como la App (app/backend/web/cuadrilla.js:416-423).
@@ -215,7 +220,7 @@ async function relevo(ruta, { metodo = 'GET', cuerpo, ms = 8000 } = {}) {
 // r8: el relevo (relevo/src/index.js, emparejar) dice «la página del puente»; en la pantalla de emparejar
 // el panel lo dice con palabras de la persona, según el código de error.
 const TEXTO_EMPAREJAR = {
-  codigo_vencido: 'Ese código ya no sirve. Pide uno nuevo en tu Mac, en la misma página donde lo viste.',
+  codigo_vencido: 'Ese código ya no sirve. Pide uno nuevo en tu Mac, en la misma ventana donde lo viste.',
   codigo_incorrecto: 'El código no coincide. Revísalo en tu Mac y escríbelo otra vez.',
 }
 
@@ -526,7 +531,8 @@ const refrescar = {
     if (tareas.length > 1) sub += ` · ${listas} de ${tareas.length} pasos listos`
     // r9: sin «El jefe de cuadrilla revisó tu encargo», «Pausa de nuestro lado» ni «Encargo detenido»: la App r3
     // quitó esos rótulos; el título ya dice qué pasó y aquí queda la hora y el avance.
-    $('d-sub').textContent = sub
+    const negocio = nombreNegocio(d)
+    $('d-sub').replaceChildren(...(negocio ? ['Para ', h('b', {}, negocio), ' · '] : []), sub)
     $('d-nota').hidden = !ACTIVOS.has(d.estado)
 
     pintarPregunta(d)
@@ -684,35 +690,54 @@ function pintarEntrega(d) {
       botonAbrir('Descargar cartel (PDF)', a.url, 'secundaria', 'descargar'))),
     imagenes.length ? h('div', { class: 'pieza' },
       cabezaPieza('redes', `${imagenes.length} publicaciones para tus redes`),
-      h('p', { class: 'secundario' }, 'Imagen y texto listos para Facebook, Instagram o tu estado de WhatsApp.'),
+      // r9-impeccable N2: el texto de los posts lleva el WhatsApp y no pasa por el relevo (decisión del coordinador,
+      // 11-dic 17:00); el panel dice dónde está.
+      h('p', { class: 'secundario' }, 'Aquí abres la imagen de cada una. El texto de cada publicación está en la App de Cuadrilla, en tu Mac.'),
       h('div', { class: 'botones' }, imagenes.map((a) => botonAbrir(a.titulo, a.url, 'secundaria')))) : null,
     otros.length ? h('div', { class: 'pieza' }, h('div', { class: 'botones' }, otros.map((a) => botonAbrir(a.titulo, a.url, 'secundaria')))) : null,
   ]
   $('x-piezas').replaceChildren(...piezas.filter(Boolean))
-  $('x-local').hidden = !archivos.some((a) => !esHttps(a.url)) && (e.enlaces || []).every((l) => esHttps(l.url))
+  const locales = [...archivos, ...(e.enlaces || [])].filter((x) => !esHttps(x.url)).length
+  $('x-local').textContent = locales ? textoLocal(locales) : ''
+  $('x-local').hidden = !locales
 }
 
 const cabezaPieza = (nombreIcono, titulo) => h('div', { class: 'pieza-cabeza' }, h('span', { class: 'icono-caja' }, icono(nombreIcono)), h('h3', {}, titulo))
 
-// deska.openUrl solo abre https y debe llamarse directo desde el clic. Lo que
-// Cuadrilla sirve en http://127.0.0.1 queda como botón apagado «en tu Mac».
+// deska.openUrl solo abre https y debe llamarse directo desde el clic. Una pieza que no se subió
+// (Cuadrilla la sirve en http://127.0.0.1) queda como botón apagado «no se subió» (r9-impeccable N8).
 function botonAbrir(texto, url, clase, nombreIcono) {
   const https = esHttps(url)
   return h('button', {
     class: clase,
     type: 'button',
     disabled: !https,
-    title: https ? url : 'Está en tu Mac; ábrelo desde Cuadrilla.',
+    title: https ? url : 'No se pudo subir a internet. Ábrela en Cuadrilla, en tu Mac.',
     onclick: async () => {
       mostrarError('e-abrir', '')
       try {
         await deska.openUrl(url)
       } catch (err) {
-        if (err.code === 'permission_denied') mostrarError('e-abrir', 'Deska no deja a este panel abrir enlaces. Actívalo en los permisos del panel.')
-        else if (err.code !== 'not_focused' && err.code !== 'declined') mostrarError('e-abrir', 'No se pudo abrir el enlace.')
+        if (err.code !== 'not_focused' && err.code !== 'declined') enlaceParaCopiar(url)
       }
     },
-  }, nombreIcono ? icono(nombreIcono) : null, https ? texto : `${texto} · en tu Mac`)
+  }, nombreIcono ? icono(nombreIcono) : null, https ? texto : `${texto} · no se subió`)
+}
+
+// r9-impeccable N7: si Deska no abre el enlace (sin el permiso open-url u otro error), no se le pide cambiar permisos:
+// va el enlace ya seleccionado para copiarlo con el teclado, que funciona en cualquier panel (deska.clipboard pediría
+// el permiso clipboard-write, y navigator.clipboard está cerrado en Deska; deska.dev/docs/panel-sdk).
+function enlaceParaCopiar(url) {
+  const el = $('e-abrir')
+  if (!el) return
+  const enlace = h('code', {}, url)
+  el.replaceChildren('No se pudo abrir aquí. Copia el enlace y ábrelo en tu navegador: ', enlace)
+  el.hidden = false
+  const rango = document.createRange()
+  rango.selectNodeContents(enlace)
+  const seleccion = window.getSelection()
+  seleccion.removeAllRanges()
+  seleccion.addRange(rango)
 }
 
 async function responder(texto, boton) {

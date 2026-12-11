@@ -25,15 +25,15 @@
   <template id="t-emparejar">
     <section class="tarjeta">
       <h1 class="titular">Conecta este panel con tu Mac</h1>
-      <!-- r8-impeccable §4, heurística 2 y 10: sin «puente»; la dirección va como un paso que la persona hace. -->
-      <p class="secundario">Escribe aquí el código de 8 letras que te da Cuadrilla en tu Mac.</p>
+      <!-- r9-impeccable N1: el puente abre solo la ventana del código (puente/puente.mjs, abrirPagina); la dirección queda de respaldo. -->
+      <p class="secundario">En tu Mac se abre sola una ventana con un código de 8 letras. Escríbelo aquí.</p>
       <form id="f-emparejar" autocomplete="off" aria-describedby="ayuda-codigo">
         <label for="codigo">Código</label>
         <input id="codigo" name="codigo" maxlength="9" placeholder="ABCD-2345" autocapitalize="characters" spellcheck="false" required>
         <button class="principal ancho" type="submit">Conectar</button>
       </form>
       <p id="e-emparejar" class="aviso-error" role="alert" hidden></p>
-      <p id="ayuda-codigo" class="terciario ayuda-codigo">¿Dónde está el código? En la Mac donde tienes Cuadrilla, abre el navegador y escribe <code>127.0.0.1:8791</code> en la barra de direcciones. Cada código sirve una vez y dura 15 minutos; ahí mismo puedes pedir otro.</p>
+      <p id="ayuda-codigo" class="terciario ayuda-codigo">Cada código sirve una vez y dura 15 minutos; en esa misma ventana puedes pedir otro. Si cerraste la ventana, en tu Mac abre el navegador y escribe <code>127.0.0.1:8791</code>.</p>
     </section>
   </template>
 
@@ -47,8 +47,9 @@
       <label for="texto" class="etiqueta">Tu encargo</label>
       <textarea id="texto" name="texto" rows="4" maxlength="2000" aria-describedby="ayuda-dictar"
         placeholder="Por ejemplo: quiero vender mis tamales en línea"></textarea>
-      <!-- a1 (revision/r5-plan-ux.md): en Deska el dictado web no funciona; el de macOS sirve en cualquier campo. -->
-      <p id="ayuda-dictar" class="terciario ayuda">Para dictar, usa el Dictado de tu Mac (Ajustes del Sistema › Teclado › Dictado).</p>
+      <!-- a1 (revision/r5-plan-ux.md): en Deska el dictado web no funciona; el de macOS sirve en cualquier campo.
+           r9-impeccable N6: sin mandarla a Ajustes del Sistema. -->
+      <p id="ayuda-dictar" class="terciario ayuda">Si tu Mac tiene el Dictado encendido, también puedes dictar aquí.</p>
       <div class="hoja-pie">
         <button class="principal" type="submit">Hacer mi encargo</button>
       </div>
@@ -144,7 +145,8 @@
       <h2 class="titular">Lo que te entregamos</h2>
       <p id="x-resumen"></p>
       <div id="x-piezas" class="piezas"></div>
-      <p id="x-local" class="terciario" hidden>Lo marcado «en tu Mac» se abre desde Cuadrilla, en la computadora donde corre.</p>
+      <!-- r9-impeccable N8: qué pasó y qué hacer, sin explicar dónde corre cada cosa. El texto lo pone app.js (textoLocal). -->
+      <p id="x-local" class="terciario" hidden></p>
       <p id="e-abrir" class="aviso-error" role="alert" hidden></p>
       <p class="secundario">¿Algo no quedó como querías? Haz otro encargo y dinos qué cambiar.</p>
       <button id="b-otro" class="secundaria ancho" type="button">Hacer otro encargo</button>
