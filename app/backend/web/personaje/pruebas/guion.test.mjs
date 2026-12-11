@@ -268,6 +268,12 @@ test('r7 c1: la nota del reparto es unas 2.5 veces la de antes y queda adelante 
   assert.ok(Math.abs(x - 1) <= 0.7 && Math.abs(x - 1) >= 0.6, 'junto a su plaquita, sin taparla (media plaquita mide 0.5 en escritorio)');
 });
 
+test('r7 (de r6): a 1280 la nota se corre lo que crece la plaquita, para no taparla', () => {
+  const [xa] = E.puestoNota({ x: 1, z: -0.3 }), [xb] = E.puestoNota({ x: 1, z: -0.3 }, E.PLACA_ANCHO);
+  // el hueco entre la orilla de la plaquita y la de la nota es el mismo en el celular y en escritorio
+  assert.ok(Math.abs((xb - 1 - 0.5 * E.PLACA_ANCHO) - (xa - 1 - 0.5)) < 1e-9, `${xa} ${xb}`);
+});
+
 test('r7 c3: la caja del acercamiento crece un 15 % y no se mueve de centro', () => {
   assert.equal(E.MARGEN_FOCO, 1.15);
   const c = E.agrandarCaja([0, 2, 0, 1, -1, 1], E.MARGEN_FOCO);

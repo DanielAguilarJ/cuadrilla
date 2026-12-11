@@ -37,11 +37,11 @@ async function correr(base, salida) {
       encuadre.enMovimiento.muestras++;
       s.cortadas.forEach((k) => { encuadre.enMovimiento.cortadas[k] = (encuadre.enMovimiento.cortadas[k] || 0) + 1; });
     }
-    const claves = [...(s.mueve ? [] : s.cortadas.map((k) => 'cortada:' + k)), ...s.tapadas.map((x) => `cara:${x.quien}<-${x.cosa}`)];
+    const claves = [...(s.mueve ? [] : [...s.cortadas.map((k) => 'cortada:' + k), ...(s.fuera || []).map((k) => 'fuera:' + k)]), ...s.tapadas.map((x) => `cara:${x.quien}<-${x.cosa}`)];
     if (!claves.length) return;
     encuadre.conFalla++;
     for (const c of claves) {
-      const bolsa = c.startsWith('cortada:') ? encuadre.cortadas : encuadre.tapadas;
+      const bolsa = /^(cortada|fuera):/.test(c) ? encuadre.cortadas : encuadre.tapadas;
       if (!bolsa[c]) {
         bolsa[c] = 0;
         const archivo = `falla-${Object.keys(encuadre.cortadas).length + Object.keys(encuadre.tapadas).length}-${c.replace(/[^a-z]+/gi, '-')}.png`;
@@ -63,7 +63,7 @@ async function correr(base, salida) {
         await vigilar(pg, s, 'reparto', s.t);
         if (s.foco !== previo && /^jefe\+/.test(s.foco)) { await pg.locator('.cp-escena').screenshot({ path: path.join(salida, `reparto-${++n}-${s.foco.replace('jefe+', '')}.png`) }); }
         previo = s.foco;
-        if (/se ponen a trabajar/.test(s.linea)) break;
+        if (/se ponen? a trabajar/.test(s.linea)) break;
       }
       await pg.waitForTimeout(60);
     }
@@ -123,6 +123,26 @@ async function correr(base, salida) {
     await pg.goto(base + "demo.html?caso=preguntas&hasta=3"); await pg.waitForFunction(() => /reparte/.test(document.querySelector(".cp-linea").textContent), null, { timeout: 15000 }).catch(() => {});
     await pg.waitForTimeout(900); await pg.screenshot({ path: path.join(salida, "control-1280-reparto.png") });
     await pg.goto(base + "demo.html?caso=preguntas&hasta=18"); await pg.waitForTimeout(1200); await pg.screenshot({ path: path.join(salida, "control-1280-sellado.png") });
+    // r7 (r8 A-F1), con veredicto: a 1280, en la demo y en una caja como la de la App (más angosta, 16:9),
+    // quien trabaja queda entero en cuadro con la cámara asentada, en todo el recorrido.
+    for (const [nombre, estilo] of [['demo', ''], ['caja-app', '.cp { max-width: 760px; }']]) {
+      await pg.goto(base + 'demo.html?caso=devolucion&vel=2');
+      if (estilo) await pg.addStyleTag({ content: estilo });
+      const t0 = Date.now(); let fin = false, n = 0; const fuera = {};
+      while (Date.now() - t0 < 75000) {
+        const s = await sonda(pg).catch(() => null);
+        if (s && !s.mueve) (s.fuera || []).forEach((k) => {
+          if (!fuera[k]) pg.locator('.cp-escena').screenshot({ path: path.join(salida, `fuera-1280-${nombre}-${k}.png`) }).catch(() => {});
+          fuera[k] = (fuera[k] || 0) + 1;
+        });
+        if (s && s.trabajan && s.trabajan.length && n < 3 && !s.mueve) { n++; await pg.locator('.cp-escena').screenshot({ path: path.join(salida, `trabaja-1280-${nombre}-${n}.png`) }); await pg.waitForTimeout(1500); }
+        if (s && /^¡Listo!/.test(s.linea)) { fin = true; break; }
+        await pg.waitForTimeout(90);
+      }
+      r['trabaja-1280-' + nombre] = { fuera, llegoAlFinal: fin };
+      if (!fin) fallas.push(`1280 ${nombre}: no llegó a «¡Listo!»`);
+      Object.entries(fuera).forEach(([k, c]) => fallas.push(`1280 ${nombre}: ${k} trabaja fuera del cuadro en ${c} muestras`));
+    }
     await ctx.close();
   }
   Object.entries(encuadre.cortadas).forEach(([c, n]) => fallas.push(`encuadre: ${c} en ${n} muestras`));

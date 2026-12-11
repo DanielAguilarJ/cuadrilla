@@ -149,7 +149,8 @@ function texHoja(semilla) {
 
 // La nota del reparto (r7, c1): unas 2.5 veces la de antes (0.24), de pie junto a su plaquita, delante de su pieza.
 export const NOTA = { lado: 0.6, antes: 0.24, arco: 0.15 }; // arco: lo que sube al volar (antes 1.1, pasaba por las caras)
-export function puestoNota(c) { return [c.x + 0.66, NOTA.lado * 0.58, c.z + 0.72]; } // a la derecha de la plaquita, sin taparla
+// r7: la plaquita crece en escritorio (PLACA_ANCHO); la nota se corre lo mismo que crece media plaquita, para no taparla
+export function puestoNota(c, placa = 1) { return [c.x + 0.66 + 0.5 * (placa - 1), NOTA.lado * 0.58, c.z + 0.72]; } // a la derecha de la plaquita
 // La caja del acercamiento, un 15 % más grande (r7, c3) para no cortar caras en la orilla.
 export const MARGEN_FOCO = 1.15;
 // En el celular, mientras Don Beto camina por el pasillo de atrás, la cámara mira más desde arriba para que
@@ -639,6 +640,8 @@ export function crear(caja, opciones) {
   // el plano general queda para repartir y para el final.
   const cam = { x: 0, y: 0, z: 0, d: 10, elev: 0.4, lista: false };
   let camObj = null, foco = null, alzar = false; // alzar: Don Beto va por el pasillo de atrás (r4)
+  let trabajan = []; // r7: las muñecas que trabajan en la acción de ahora; quedan enteras en cuadro
+  const fueraDe = (b) => b.x0 < -1 || b.x1 > 1 || b.y0 < -1 || b.y1 > 1;
   const GENERAL = ['repartir', 'listo', 'fallo', 'rechazo', 'pausa', 'nuevo', 'esperar'];
   function cajaDe(quienes) {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -670,15 +673,17 @@ export function crear(caja, opciones) {
     camObj = encajar(caj, mira, elev);
     // r6: con la cámara ya asentada, ninguna cabeza en cuadro queda cortada (con sombrero): quien quede en la
     // orilla entra entero y la cámara se abre lo necesario, también en el plano general.
+    // r7 (r8 A-F1): y quien trabaja queda entero dentro del cuadro, a 390 y a 1280.
     for (let i = 0; i < 3 && !retrato; i++) {
       verDesde(camObj);
-      const fuera = QUIENES.filter((k) => cabezaCortada(cajaCabeza(k)));
+      const fuera = QUIENES.filter((k) => cabezaCortada(cajaCabeza(k)) || (trabajan.includes(k) && fueraDe(cajaCuerpo(k))));
       if (!fuera.length) break;
       caj = caj.slice();
       fuera.forEach((k) => {
         const c = new Vector3(), s = F[k].op.escala || 1; F[k].cabeza.getWorldPosition(c);
         caj[0] = Math.min(caj[0], c.x - 0.35 * s); caj[1] = Math.max(caj[1], c.x + 0.35 * s); caj[3] = Math.max(caj[3], c.y + 0.4 * s);
         caj[4] = Math.min(caj[4], c.z - 0.35 * s); caj[5] = Math.max(caj[5], c.z + 0.35 * s);
+        if (trabajan.includes(k)) caj[2] = Math.min(caj[2], -0.05);
       });
       camObj = encajar(caj, mira, elev);
     }
@@ -697,6 +702,11 @@ export function crear(caja, opciones) {
     });
     return { x0, x1, y0, y1 };
   }
+  // La figura entera en pantalla, de la base al sombrero (r7); fueraDe: alguna orilla se sale del cuadro.
+  function cajaCuerpo(k) {
+    const c = new Vector3(), s = F[k].op.escala || 1; F[k].cabeza.getWorldPosition(c);
+    return cajaCabeza(k, 0.3, 0.33, c.y / s);
+  }
   // pone la cámara donde va a quedar (para medir antes de moverla); ponerCamara la regresa a donde va
   function verDesde(o) {
     camara.position.set(o.x, o.y, o.z).addScaledVector(new Vector3(0, Math.sin(o.elev), Math.cos(o.elev)), o.d);
@@ -708,6 +718,9 @@ export function crear(caja, opciones) {
     camara.lookAt(c); camara.updateProjectionMatrix();
   }
   function enfocar(a) {
+    const antes = trabajan.join();
+    trabajan = GENERAL.includes(a.tipo) ? [] : (a.actores || []).filter((k) => PIEZAS.includes(k));
+    if (modo !== 'angosto' && !retrato) { if (trabajan.join() !== antes) encuadrar(true); return; }
     if (modo !== 'angosto' || retrato) return;
     let q = (a.actores || []).filter((k) => QUIENES.includes(k));
     // el revisor recorre las piezas: se encuadran él y todas las que va a sellar
@@ -1112,7 +1125,7 @@ export function crear(caja, opciones) {
     // notas
     notas.forEach((n, i) => {
       const p = PIEZAS[i];
-      const destino = new Vector3(...puestoNota(casa(p)));
+      const destino = new Vector3(...puestoNota(casa(p), modo === 'ancho' ? PLACA_ANCHO : 1));
       const t = M.notas.includes(p) || n.vuelo >= 0 ? 1 : 0;
       n.v = seguir(n.v, t, dt, 0.06, k0);
       if (Math.abs(n.v - t) > 0.002) mueve = true; else n.v = t;
@@ -1324,7 +1337,8 @@ export function crear(caja, opciones) {
       });
       // r6: ¿la cámara sigue yendo a su encuadre? (las cabezas se cuentan aparte en movimiento y asentada)
       const mueve = !!camObj && ['x', 'y', 'z', 'elev'].some((c) => Math.abs(cam[c] - camObj[c]) > 0.02) || (!!camObj && Math.abs(cam.d - camObj.d) > 0.05);
-      return { modo, mueve, cortadas, tapadas, foco: foco ? foco.join('+') : 'general', d: +cam.d.toFixed(2), centro, tapado: { parte: +parte.toFixed(2), quien, x: +F.revisor.raiz.position.x.toFixed(2), z: +F.revisor.raiz.position.z.toFixed(2), elev: +cam.elev.toFixed(2) } };
+      const fuera = trabajan.filter((k) => fueraDe(cajaCuerpo(k))); // r7: quien trabaja, entero en cuadro
+      return { modo, mueve, cortadas, tapadas, fuera, trabajan: trabajan.slice(), foco: foco ? foco.join('+') : 'general', d: +cam.d.toFixed(2), centro, tapado: { parte: +parte.toFixed(2), quien, x: +F.revisor.raiz.position.x.toFixed(2), z: +F.revisor.raiz.position.z.toFixed(2), elev: +cam.elev.toFixed(2) } };
     },
     destruir() {
       vivo = false;
