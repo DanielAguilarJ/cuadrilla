@@ -32,6 +32,11 @@ from backend.hooks import AJUSTES_BASE  # noqa: E402
 from backend.motor import Motor  # noqa: E402
 
 LENTO = 0.0
+# --pool y --turno imitan la App: un pool de N lugares (max_concurrent) y lo que tarda un agente.
+POOL = 0
+TURNO = 0.0
+# --pausa-pregunta: segundos antes de contestar la pregunta del revisor (para capturar esa pantalla).
+PAUSA_PREGUNTA = 0.0
 PRECIO_DISTINTO = 0
 # --demo: tamales (comida, el del video) o estetica (servicio con cita y duración, de oficios r3).
 DEMOS = {
@@ -55,8 +60,16 @@ class TurnosSimulados:
     def __init__(self) -> None:
         self.motor: Motor | None = None
         self.cuenta = 0
+        self.pool = asyncio.Semaphore(POOL) if POOL else None
 
-    async def run(self, prompt, *, agent, label, work_dir, tools, model, timeout_secs):
+    async def run(self, prompt, **kw):
+        if self.pool is None:
+            return await self._run(prompt, **kw)
+        async with self.pool:
+            await asyncio.sleep(TURNO)
+            return await self._run(prompt, **kw)
+
+    async def _run(self, prompt, *, agent, label, work_dir, tools, model, timeout_secs):
         self.cuenta += 1
         await asyncio.sleep(LENTO)  # --lento: para ver y capturar cada estado
         m = self.motor
@@ -163,7 +176,7 @@ async def principal(puerto: int, datos: Path, quedarse: int = 0) -> int:
                 if d["estado"] == "necesita_tu_ayuda" and (d["pregunta"] or {}).get("de") == "revisor" \
                         and d["pregunta"]["texto"] not in preguntas_revisor:
                     # La persona elige el precio que leyó el revisor: así se rehacen las tres piezas.
-                    await asyncio.sleep(LENTO * 3)
+                    await asyncio.sleep(LENTO * 3 + PAUSA_PREGUNTA)
                     preguntas_revisor.append(d["pregunta"]["texto"])
                     print(f"  pregunta del revisor: {d['pregunta']}")
                     elegido = f"${PRECIO_DISTINTO}"
@@ -202,13 +215,15 @@ async def principal(puerto: int, datos: Path, quedarse: int = 0) -> int:
                 fila = next((f for f in (comp[-1]["comprobante"] if comp else []) if f["prueba"] == f"Precio: {ultimo}"), {})
                 revisar(fila.get("evidencia") == f"Tú confirmaste ${PRECIO_DISTINTO}.", f"el comprobante dice lo que confirmó la persona: {fila}")
             else:
-                revisar(len(comp) >= 2 and not comp[0]["todo_ok"] and comp[-1]["todo_ok"],
-                        f"primer comprobante con fallo y el último todo ok ({[c['todo_ok'] for c in comp]})")
-                if comp:
-                    for f in comp[0]["comprobante"]:
+                # Mejora 9 (r4-jurado-1): la página se publica primero, así que el QR del cartel ya lleva a
+                # la página publicada y el revisor no tiene que devolver nada.
+                for c in comp:
+                    for f in c["comprobante"]:
                         if f["resultado"] == "fallo":
-                            print(f"  1.er comprobante, fallo: {f['prueba']} | {f['evidencia']}")
-                revisar(any(x["tarea"] == "cartel" for x in ra["devoluciones"]), "el revisor devolvió el cartel")
+                            print(f"  comprobante con fallo: {f['prueba']} | {f['evidencia']}")
+                revisar(len(comp) == 1 and comp[0]["todo_ok"], f"un solo comprobante y todo ok ({[c['todo_ok'] for c in comp]})")
+                qr = next((f for f in (comp[0]["comprobante"] if comp else []) if f["prueba"] == "QR del cartel"), {})
+                revisar(qr.get("resultado") == "ok", f"el QR del cartel lleva a la página publicada: {qr.get('evidencia')}")
             precios = [f for f in (comp[-1]["comprobante"] if comp else []) if f["prueba"].startswith("Precio: ")]
             revisar(len(precios) == len(NEG["productos"]) and all(f["resultado"] == "ok" for f in precios),
                     f"una prueba de precio por producto, todas ok ({len(precios)})")
@@ -227,7 +242,7 @@ async def principal(puerto: int, datos: Path, quedarse: int = 0) -> int:
             usadas = {x["herramienta"] for x in ra["herramientas"]}
             for nombre in ("cuadrilla_preguntar", "cuadrilla_guardar_plan", "cuadrilla_armar_pagina",
                            "cuadrilla_publicar_pagina", "cuadrilla_cartel_qr", "cuadrilla_posts",
-                           "cuadrilla_comprobar", "cuadrilla_guardar_lectura") + (() if PRECIO_DISTINTO else ("cuadrilla_devolver",)):
+                           "cuadrilla_comprobar", "cuadrilla_guardar_lectura"):
                 revisar(nombre in usadas, f"rastro tiene {nombre}")
             en = d.get("entrega") or {}
             revisar(bool(en.get("enlaces")) and en["enlaces"][0]["url"].startswith("https://"), f"entrega con URL pública: {en.get('enlaces')}")
@@ -268,11 +283,15 @@ if __name__ == "__main__":
     ap.add_argument("--datos", default="")
     ap.add_argument("--quedarse", type=int, default=0, help="segundos que el servidor sigue abierto al final")
     ap.add_argument("--lento", type=float, default=0, help="segundos de espera en cada turno simulado")
+    ap.add_argument("--pausa-pregunta", type=float, default=0, help="segundos antes de contestar al revisor")
+    ap.add_argument("--pool", type=int, default=0, help="lugares del pool de turnos, como max_concurrent (0: sin tope)")
+    ap.add_argument("--turno", type=float, default=0, help="segundos que tarda cada turno simulado, dentro del pool")
     ap.add_argument("--demo", choices=sorted(DEMOS), default="tamales")
     ap.add_argument("--precio-distinto", type=int, default=0,
                     help="el revisor lee este precio en el último producto: se le pregunta a la persona")
     a = ap.parse_args()
     LENTO = a.lento
+    POOL, TURNO, PAUSA_PREGUNTA = a.pool, a.turno, a.pausa_pregunta
     PRECIO_DISTINTO = a.precio_distinto
     cargar_demo(a.demo)
     datos = Path(a.datos) if a.datos else Path(tempfile.mkdtemp(prefix="cuadrilla-sim-"))

@@ -218,15 +218,24 @@ class Motor:
     async def _trabajar(self, eid: str, piezas: list[str], motivos: dict[str, str] | None = None) -> bool:
         motivos = motivos or {}
 
-        def inicio(e):
-            e["estado"] = "trabajando"
-            n = len((e["negocio"] or {}).get("productos") or [])
-            for p in piezas:
-                d = f"El revisor devolvió esta pieza para rehacerla: {motivos[p]}" if p in motivos else \
-                    DETALLE_INICIO[p].format(n=n, cosas=self._cosas(e))
-                poner_tarea(e, p, "trabajando", d)
-                e["archivos"].pop(f"hecho_{p}", None)
-        await self.almacen.cambiar(eid, inicio)
+        # Mejora 9 del jurado (revision/r4-jurado-1.md): si hay que hacer la página, va sola primero.
+        # El cartel y los posts necesitan su dirección; en paralelo solo ocupaban el pool esperándola.
+        grupos = [g for g in (["pagina"] if "pagina" in piezas else [],
+                              [p for p in piezas if p != "pagina"]) if g]
+
+        def arrancar(grupo: list[str], esperan: list[str]):
+            def fn(e):
+                e["estado"] = "trabajando"
+                n = len((e["negocio"] or {}).get("productos") or [])
+                for p in grupo:
+                    d = f"El revisor devolvió esta pieza para rehacerla: {motivos[p]}" if p in motivos else \
+                        DETALLE_INICIO[p].format(n=n, cosas=self._cosas(e))
+                    poner_tarea(e, p, "trabajando", d)
+                    e["archivos"].pop(f"hecho_{p}", None)
+                for p in esperan:
+                    poner_tarea(e, p, "pendiente", DETALLE_PENDIENTE[p])
+                    e["archivos"].pop(f"hecho_{p}", None)
+            return fn
 
         async def una(p: str) -> bool:
             for intento in (1, 2):
@@ -237,12 +246,14 @@ class Motor:
                     return True
             return False
 
-        # El pool limita cuántos corren a la vez (max_concurrent).
-        resultados = await asyncio.gather(*(una(p) for p in piezas))
-        fallidas = [p for p, ok in zip(piezas, resultados) if not ok]
-        if fallidas:
-            await self._fallar(eid, "Un trabajador no pudo terminar su pieza.", fallidas[0])
-            return False
+        for i, grupo in enumerate(grupos):
+            await self.almacen.cambiar(eid, arrancar(grupo, [p for g in grupos[i + 1:] for p in g]))
+            # Dentro de un grupo, el pool limita cuántos corren a la vez (max_concurrent).
+            resultados = await asyncio.gather(*(una(p) for p in grupo))
+            fallidas = [p for p, ok in zip(grupo, resultados) if not ok]
+            if fallidas:
+                await self._fallar(eid, "Un trabajador no pudo terminar su pieza.", fallidas[0])
+                return False
         return True
 
     async def _releer(self, eid: str) -> bool:
@@ -524,10 +535,16 @@ class Motor:
         if e["whatsapp_dado"]:
             partes.append(f"Número de WhatsApp que dio la persona: {e['whatsapp_dado']}")
         elif not any(c.get("respuesta") for c in e["conversacion"]):
+            # C (r4-jurado-1): manda M3. El número solo vale si la persona lo escribe; uno que se lee en
+            # la foto se le cita para que ella lo escriba (validar.whatsapp_dado_por_la_persona).
             partes.append(
-                "La persona no dio número de WhatsApp. Si no aparece en el texto ni en la foto, pregúntalo con "
-                "cuadrilla_preguntar y este texto exacto, sin opciones: «¿A qué número de WhatsApp te mandan los "
-                "pedidos? Lo necesitamos para que el botón de tu página te mande los pedidos a ti.»"
+                "La persona no dio número de WhatsApp. El número solo vale si la persona lo escribe, en su texto "
+                "o en una respuesta. Si no lo escribió en su texto, pregúntalo con cuadrilla_preguntar, sin opciones. "
+                "Si la foto trae un teléfono, no lo pongas tú en el plan: cítalo en la pregunta con este texto, "
+                "poniendo el número de la foto: «En tu foto vemos el {número}. ¿A ese número de WhatsApp te mandan "
+                "los pedidos? Escríbelo aquí, o escribe el que uses.» Si no, usa este texto exacto: «¿A qué número "
+                "de WhatsApp te mandan los pedidos? Lo necesitamos para que el botón de tu página te mande los "
+                "pedidos a ti.»"
             )
         if e["foto"]:
             partes.append(self._linea_foto(e))

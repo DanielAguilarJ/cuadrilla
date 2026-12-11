@@ -197,6 +197,48 @@ class PruebasJefeSinFsRead(unittest.TestCase):
         self.assertIn(ruta, prompt)  # la ruta absoluta hace que Kiro Crew pegue la imagen
 
 
+class PruebasWhatsappDeLaFoto(unittest.TestCase):
+    """C (r4-jurado-1): un teléfono que se ve en la foto no basta; la persona tiene que escribirlo."""
+
+    def test_el_jefe_pregunta_citando_el_de_la_foto_y_solo_vale_el_que_escribe(self):
+        class Graba:
+            vistos = []
+
+            async def run(self, prompt, **kw):
+                self.vistos.append(prompt)
+                return SimpleNamespace(reply="", credits=0, turns=0, stopped="")
+
+        plan = {"nombre": "Tamales Doña Chayo", "eslogan": "e", "descripcion": "d",
+                "productos": json.dumps([{"nombre": "Tamal", "precio": 25}]), "piezas": ["pagina"],
+                "whatsapp": "55 1234 5678"}
+
+        async def correr():
+            with tempfile.TemporaryDirectory() as d:
+                almacen = Almacen(Path(d))
+                motor = Motor(almacen, HerrFalsas(), Graba(), dict(AJUSTES_BASE), "http://127.0.0.1:1")
+                e = await almacen.crear("Quiero vender mis tamales, te mando mi menú", None, (PNG, "png"))
+                await almacen.cambiar(e["id"], lambda e: e.__setitem__("estado", "planeando"))
+                prompt = motor._prompt_jefe(almacen.obtener(e["id"]), recordatorio=False)
+                # El 55 1234 5678 solo está en la foto: guardar el plan con él se rechaza.
+                antes = await motor.herramienta_agente("cuadrilla_guardar_plan", {"encargo_id": e["id"], **plan})
+                await motor.herramienta_agente("cuadrilla_preguntar", {
+                    "encargo_id": e["id"], "pregunta": "En tu foto vemos el 55 1234 5678. ¿A ese número de "
+                    "WhatsApp te mandan los pedidos? Escríbelo aquí, o escribe el que uses."})
+                await motor.responder(e["id"], "sí, el 55 1234 5678")
+                await almacen.cambiar(e["id"], lambda e: e.__setitem__("estado", "planeando"))
+                despues = await motor.herramienta_agente("cuadrilla_guardar_plan", {"encargo_id": e["id"], **plan})
+                await motor.parar()
+                return prompt, antes, despues
+        prompt, antes, despues = asyncio.run(correr())
+        self.assertIn("solo vale si la persona lo escribe", prompt)
+        self.assertIn("En tu foto vemos el", prompt)
+        self.assertIs(antes["ok"], False)
+        self.assertIn("no lo dio la persona", antes["error"])
+        self.assertIs(despues["ok"], True, despues)
+        spec = json.loads((APP / "agents" / "jefe.json").read_text(encoding="utf-8"))
+        self.assertIn("aunque se vea en su foto", spec["prompt"])
+
+
 class PruebasOficios(unittest.TestCase):
     def test_tipo(self):
         self.assertEqual(validar.tipo(None), ("comida", ""))
