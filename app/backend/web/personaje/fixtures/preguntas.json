@@ -1,0 +1,413 @@
+{
+ "caso": "preguntas",
+ "titulo": "Tamales: dos preguntas y un cambio",
+ "nota": "Rastro real de Cuadrilla, saneado con pruebas/sanear-fixture.mjs: sin rutas, enlaces propios, correos, ids ni números reales.",
+ "encargo": {
+  "id": "demo-preguntas",
+  "texto": "Quiero vender mis tamales en línea. Vendo en Santa María la Ribera, de lunes a sábado de 7 a 11 de la mañana. Aquí va la foto de mi menú.",
+  "tipo": "comida",
+  "rechazado": false,
+  "creado": "2026-12-11T06:41:35Z"
+ },
+ "ficha": {
+  "nombre": "Tamales Doña Chayo",
+  "tipo": "comida",
+  "productos": [
+   {
+    "nombre": "Tamal verde de pollo",
+    "precio": "$25"
+   },
+   {
+    "nombre": "Tamal rojo de puerco",
+    "precio": "$25"
+   },
+   {
+    "nombre": "Tamal de rajas con queso",
+    "precio": "$25"
+   },
+   {
+    "nombre": "Tamal de dulce",
+    "precio": "$22"
+   },
+   {
+    "nombre": "Guajolota",
+    "precio": "$35"
+   },
+   {
+    "nombre": "Champurrado",
+    "precio": "$25"
+   }
+  ]
+ },
+ "rastro": {
+  "id": "demo-preguntas",
+  "herramientas": [
+   {
+    "n": 1,
+    "rol": "jefe",
+    "tarea": "jefe",
+    "herramienta": "cuadrilla_preguntar",
+    "inicio": "2026-12-11T06:41:42Z",
+    "fin": "2026-12-11T06:41:42Z",
+    "resultado": "ok",
+    "entrada": "{}",
+    "salida": "{}"
+   },
+   {
+    "n": 2,
+    "rol": "jefe",
+    "tarea": "jefe",
+    "herramienta": "cuadrilla_guardar_plan",
+    "inicio": "2026-12-11T06:41:57Z",
+    "fin": "2026-12-11T06:41:57Z",
+    "resultado": "ok",
+    "entrada": "{\"tipo\":\"comida\"}",
+    "salida": "{\"productos\":6,\"piezas\":[\"pagina\",\"cartel\",\"posts\"]}"
+   },
+   {
+    "n": 3,
+    "rol": "trabajador",
+    "tarea": "pagina",
+    "herramienta": "cuadrilla_armar_pagina",
+    "inicio": "2026-12-11T06:42:06Z",
+    "fin": "2026-12-11T06:42:07Z",
+    "resultado": "ok",
+    "entrada": "{}",
+    "salida": "{}"
+   },
+   {
+    "n": 4,
+    "rol": "trabajador",
+    "tarea": "pagina",
+    "herramienta": "cuadrilla_publicar_pagina",
+    "inicio": "2026-12-11T06:42:09Z",
+    "fin": "2026-12-11T06:42:33Z",
+    "resultado": "ok",
+    "entrada": "{}",
+    "salida": "{}"
+   },
+   {
+    "n": 5,
+    "rol": "trabajador",
+    "tarea": "cartel",
+    "herramienta": "cuadrilla_cartel_qr",
+    "inicio": "2026-12-11T06:42:41Z",
+    "fin": "2026-12-11T06:42:42Z",
+    "resultado": "ok",
+    "entrada": "{}",
+    "salida": "{}"
+   },
+   {
+    "n": 6,
+    "rol": "trabajador",
+    "tarea": "posts",
+    "herramienta": "cuadrilla_posts",
+    "inicio": "2026-12-11T06:42:43Z",
+    "fin": "2026-12-11T06:42:44Z",
+    "resultado": "ok",
+    "entrada": "{\"cantidad\":3}",
+    "salida": "{\"posts\":3}"
+   },
+   {
+    "n": 7,
+    "rol": "revisor",
+    "tarea": "revisor",
+    "herramienta": "cuadrilla_guardar_lectura",
+    "inicio": "2026-12-11T06:42:52Z",
+    "fin": "2026-12-11T06:42:52Z",
+    "resultado": "ok",
+    "entrada": "{}",
+    "salida": "{\"productos\":6,\"con_precio\":6}"
+   },
+   {
+    "n": 8,
+    "rol": "trabajador",
+    "tarea": "pagina",
+    "herramienta": "cuadrilla_armar_pagina",
+    "inicio": "2026-12-11T06:43:11Z",
+    "fin": "2026-12-11T06:43:12Z",
+    "resultado": "ok",
+    "entrada": "{}",
+    "salida": "{}"
+   },
+   {
+    "n": 9,
+    "rol": "trabajador",
+    "tarea": "pagina",
+    "herramienta": "cuadrilla_publicar_pagina",
+    "inicio": "2026-12-11T06:43:14Z",
+    "fin": "2026-12-11T06:43:32Z",
+    "resultado": "ok",
+    "entrada": "{}",
+    "salida": "{}"
+   },
+   {
+    "n": 10,
+    "rol": "trabajador",
+    "tarea": "cartel",
+    "herramienta": "cuadrilla_cartel_qr",
+    "inicio": "2026-12-11T06:43:41Z",
+    "fin": "2026-12-11T06:43:42Z",
+    "resultado": "ok",
+    "entrada": "{}",
+    "salida": "{}"
+   },
+   {
+    "n": 11,
+    "rol": "trabajador",
+    "tarea": "posts",
+    "herramienta": "cuadrilla_posts",
+    "inicio": "2026-12-11T06:43:41Z",
+    "fin": "2026-12-11T06:43:43Z",
+    "resultado": "ok",
+    "entrada": "{\"cantidad\":3}",
+    "salida": "{\"posts\":3}"
+   },
+   {
+    "n": 12,
+    "rol": "revisor",
+    "tarea": "revisor",
+    "herramienta": "cuadrilla_comprobar",
+    "inicio": "2026-12-11T06:43:51Z",
+    "fin": "2026-12-11T06:43:52Z",
+    "resultado": "ok",
+    "entrada": "{}",
+    "salida": "{\"todo_ok\":true,\"pruebas\":16,\"fallas\":[]}"
+   },
+   {
+    "n": 13,
+    "rol": "motor",
+    "tarea": "revisor",
+    "herramienta": "publicar_pagina",
+    "inicio": "2026-12-11T06:43:56Z",
+    "fin": "2026-12-11T06:44:18Z",
+    "resultado": "ok",
+    "entrada": "{}",
+    "salida": "{}"
+   }
+  ],
+  "devoluciones": [
+   {
+    "tarea": "pagina",
+    "motivo": "tú confirmaste que también vendes «De dulce» a $22",
+    "cuando": "2026-12-11T06:43:07Z",
+    "origen": "persona"
+   },
+   {
+    "tarea": "cartel",
+    "motivo": "tú confirmaste que también vendes «De dulce» a $22",
+    "cuando": "2026-12-11T06:43:07Z",
+    "origen": "persona"
+   },
+   {
+    "tarea": "posts",
+    "motivo": "tú confirmaste que también vendes «De dulce» a $22",
+    "cuando": "2026-12-11T06:43:07Z",
+    "origen": "persona"
+   }
+  ],
+  "comprobantes": [
+   {
+    "cuando": "2026-12-11T06:43:52Z",
+    "todo_ok": true,
+    "comprobante": [
+     {
+      "prueba": "Precio: Tamal verde de pollo",
+      "resultado": "ok",
+      "evidencia": "El revisor leyó $25 en tu menú, igual que el plan."
+     },
+     {
+      "prueba": "Precio: Tamal rojo de puerco",
+      "resultado": "ok",
+      "evidencia": "El revisor leyó $25 en tu menú, igual que el plan."
+     },
+     {
+      "prueba": "Precio: Tamal de rajas con queso",
+      "resultado": "ok",
+      "evidencia": "El revisor leyó $25 en tu menú, igual que el plan."
+     },
+     {
+      "prueba": "Precio: Tamal de dulce",
+      "resultado": "ok",
+      "evidencia": "Tú confirmaste $22."
+     },
+     {
+      "prueba": "Precio: Guajolota",
+      "resultado": "ok",
+      "evidencia": "El revisor leyó $35 en tu menú, igual que el plan."
+     },
+     {
+      "prueba": "Precio: Champurrado",
+      "resultado": "ok",
+      "evidencia": "El revisor leyó $25 en tu menú, igual que el plan."
+     },
+     {
+      "prueba": "Precio: De dulce",
+      "resultado": "ok",
+      "evidencia": "Tú confirmaste $22."
+     },
+     {
+      "prueba": "La página abre",
+      "resultado": "ok",
+      "evidencia": "Abrí https://cuadrilla-demo-tamales.pages.dev/ y respondió 200 con el nombre «Tamales Doña Chayo» a la vista."
+     },
+     {
+      "prueba": "Productos y precios",
+      "resultado": "ok",
+      "evidencia": "Leí en la página las 7 tarjetas de productos y cada una muestra el nombre y el precio del negocio (por ejemplo «Tamal verde de pollo» a $25)."
+     },
+     {
+      "prueba": "Botones de WhatsApp",
+      "resultado": "ok",
+      "evidencia": "Encontré 9 botones de WhatsApp, todos con el formato https://cuadrilla-demo-tamales.pages.dev/ y al número 55 0000 0000; cada uno de los 7 productos tiene su botón con su nombre en el mensaje."
+     },
+     {
+      "prueba": "Sin formularios",
+      "resultado": "ok",
+      "evidencia": "La página no tiene ningún <form>: los pedidos salen de enlaces normales."
+     },
+     {
+      "prueba": "Sin recursos de terceros",
+      "resultado": "ok",
+      "evidencia": "Todo lo que carga la página (estilos, imágenes, íconos, también lo que pide el CSS) viene del mismo sitio."
+     },
+     {
+      "prueba": "Vista previa al compartir",
+      "resultado": "ok",
+      "evidencia": "La imagen para compartir https://cuadrilla-demo-tamales.pages.dev/ respondió 200 (image/png)."
+     },
+     {
+      "prueba": "Cartel en PDF",
+      "resultado": "ok",
+      "evidencia": "El PDF pesa 193 KB y tiene 1 página tamaño carta."
+     },
+     {
+      "prueba": "QR del cartel",
+      "resultado": "ok",
+      "evidencia": "Leí el QR en el PDF mismo y lleva a https://cuadrilla-demo-tamales.pages.dev/, la misma dirección de la página."
+     },
+     {
+      "prueba": "Posts para redes",
+      "resultado": "ok",
+      "evidencia": "Los 3 posts son PNG de 1080x1080 con diseño (no en blanco) y cada texto trae la dirección de la página."
+     }
+    ]
+   }
+  ],
+  "historial": [
+   {
+    "estado": "recibido",
+    "cuando": "2026-12-11T06:41:35Z"
+   },
+   {
+    "estado": "planeando",
+    "cuando": "2026-12-11T06:41:35Z"
+   },
+   {
+    "estado": "necesita_tu_ayuda",
+    "cuando": "2026-12-11T06:41:42Z"
+   },
+   {
+    "estado": "planeando",
+    "cuando": "2026-12-11T06:41:48Z"
+   },
+   {
+    "estado": "trabajando",
+    "cuando": "2026-12-11T06:42:01Z"
+   },
+   {
+    "estado": "revisando",
+    "cuando": "2026-12-11T06:42:46Z"
+   },
+   {
+    "estado": "necesita_tu_ayuda",
+    "cuando": "2026-12-11T06:42:55Z"
+   },
+   {
+    "estado": "trabajando",
+    "cuando": "2026-12-11T06:43:07Z"
+   },
+   {
+    "estado": "revisando",
+    "cuando": "2026-12-11T06:43:46Z"
+   },
+   {
+    "estado": "listo",
+    "cuando": "2026-12-11T06:44:18Z"
+   }
+  ],
+  "turnos": [
+   {
+    "rol": "jefe",
+    "tarea": "jefe",
+    "inicio": "2026-12-11T06:41:35Z",
+    "fin": "2026-12-11T06:41:45Z",
+    "error": ""
+   },
+   {
+    "rol": "jefe",
+    "tarea": "jefe",
+    "inicio": "2026-12-11T06:41:48Z",
+    "fin": "2026-12-11T06:42:01Z",
+    "error": ""
+   },
+   {
+    "rol": "trabajador",
+    "tarea": "pagina",
+    "inicio": "2026-12-11T06:42:01Z",
+    "fin": "2026-12-11T06:42:36Z",
+    "error": ""
+   },
+   {
+    "rol": "trabajador",
+    "tarea": "cartel",
+    "inicio": "2026-12-11T06:42:36Z",
+    "fin": "2026-12-11T06:42:44Z",
+    "error": ""
+   },
+   {
+    "rol": "trabajador",
+    "tarea": "posts",
+    "inicio": "2026-12-11T06:42:36Z",
+    "fin": "2026-12-11T06:42:46Z",
+    "error": ""
+   },
+   {
+    "rol": "revisor",
+    "tarea": "revisor",
+    "inicio": "2026-12-11T06:42:46Z",
+    "fin": "2026-12-11T06:42:55Z",
+    "error": ""
+   },
+   {
+    "rol": "trabajador",
+    "tarea": "pagina",
+    "inicio": "2026-12-11T06:43:07Z",
+    "fin": "2026-12-11T06:43:37Z",
+    "error": ""
+   },
+   {
+    "rol": "trabajador",
+    "tarea": "cartel",
+    "inicio": "2026-12-11T06:43:37Z",
+    "fin": "2026-12-11T06:43:46Z",
+    "error": ""
+   },
+   {
+    "rol": "trabajador",
+    "tarea": "posts",
+    "inicio": "2026-12-11T06:43:37Z",
+    "fin": "2026-12-11T06:43:46Z",
+    "error": ""
+   },
+   {
+    "rol": "revisor",
+    "tarea": "revisor",
+    "inicio": "2026-12-11T06:43:46Z",
+    "fin": "2026-12-11T06:43:56Z",
+    "error": ""
+   }
+  ],
+  "motivo_fallo": ""
+ }
+}

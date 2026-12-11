@@ -1,0 +1,119 @@
+// Pruebas en el Chrome instalado (playwright-core, canal chrome) contra demo.html servida en local.
+// Uso: node pruebas/navegador.mjs <url-base-de-personaje/> <carpeta-salida> [--quieta <ruta quieta.webp>]
+// Revisa: montar dos veces, eventos raros y repetidos, llamadas antes de montar, sin WebGL, reducir
+// movimiento, y mide cuadros por segundo con la CPU frenada 4x y el tiempo al primer cuadro.
+import { chromium } from 'playwright-core';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const [, , base, salida, bandera, rutaQuieta, anchoQuieta] = process.argv;
+fs.mkdirSync(salida, { recursive: true });
+const nav = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu'] });
+const r = {};
+async function pagina(opc = {}) {
+  const ctx = await nav.newContext({ viewport: opc.viewport || { width: 1280, height: 760 }, reducedMotion: opc.reducido ? 'reduce' : 'no-preference', colorScheme: opc.tema || 'light', deviceScaleFactor: opc.dsf || 1 });
+  const pg = await ctx.newPage();
+  const errores = [];
+  pg.on('pageerror', (e) => errores.push(String(e)));
+  pg.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errores.push(m.text()); });
+  if (opc.cpu) { const cdp = await ctx.newCDPSession(pg); await cdp.send('Emulation.setCPUThrottlingRate', { rate: opc.cpu }); }
+  return { ctx, pg, errores };
+}
+try {
+  if (bandera === '--quieta') {
+    // La imagen fija para cuando no hay WebGL: la cuadrilla montada, sin ningún evento, fondo transparente.
+    const { ctx, pg } = await pagina({ viewport: { width: Number(anchoQuieta) || 1240, height: 760 }, dsf: Number(anchoQuieta) < 800 ? 2 : 1 });
+    await pg.goto(base + 'demo.html?sin=1'); await pg.waitForTimeout(1800);
+    await pg.addStyleTag({ content: 'html,body,main,.cp-escena{background:transparent!important}.cp-escena{border:0!important}' });
+    await pg.waitForTimeout(200);
+    const png = await pg.locator('.cp-escena').screenshot({ omitBackground: true });
+    const webp = await pg.evaluate(async (b64) => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      c.getContext('2d').drawImage(img, 0, 0);
+      return c.toDataURL('image/webp', 0.84).split(',')[1];
+    }, png.toString('base64'));
+    fs.writeFileSync(rutaQuieta, Buffer.from(webp, 'base64'));
+    r.quieta = { bytes: fs.statSync(rutaQuieta).size };
+    await ctx.close();
+  } else {
+    { // montar dos veces: queda una sola escena y un solo lienzo
+      const { ctx, pg, errores } = await pagina();
+      await pg.goto(base + 'demo.html?caso=preguntas&hasta=6&dosveces=1'); await pg.waitForTimeout(2500);
+      r.dosVeces = await pg.evaluate(() => ({ raices: document.querySelectorAll('.cp').length, lienzos: document.querySelectorAll('canvas').length, montajes: CuadrillaPersonaje.medidas().montajes }));
+      // y volver a montar en otro lugar: la escena se recompone sin repetir lo pasado
+      r.remontar = await pg.evaluate(async () => {
+        const otra = document.createElement('div'); document.querySelector('main').append(otra);
+        const antes = CuadrillaPersonaje.medidas().acciones;
+        CuadrillaPersonaje.montar(otra, {});
+        await new Promise((ok) => setTimeout(ok, 1200));
+        return { raices: document.querySelectorAll('.cp').length, lienzos: document.querySelectorAll('canvas').length, accionesAntes: antes, accionesDespues: CuadrillaPersonaje.medidas().acciones, linea: otra.querySelector('.cp-linea').textContent };
+      });
+      await pg.screenshot({ path: path.join(salida, 'prueba-remontar.png'), fullPage: true });
+      r.dosVeces.errores = errores;
+      await ctx.close();
+    }
+    { // eventos raros, repetidos y llamadas antes de montar
+      const { ctx, pg, errores } = await pagina();
+      await pg.goto(base + 'demo.html?sin=1'); await pg.waitForTimeout(1500);
+      r.raros = await pg.evaluate(async () => {
+        const P = CuadrillaPersonaje, out = {};
+        out.nulo = P.evento(null); out.texto = P.evento('hola'); out.desconocido = P.evento({ tipo: 'algo_nuevo' });
+        out.estadoRaro = P.evento({ encargo: { id: 'q1', estado: 'otro_estado', tareas: [] } });
+        out.estadoMalo = P.estado('bailando'); out.fichaMala = P.ficha(null);
+        const snap = { encargo: { id: 'q1', estado: 'trabajando', tareas: [] }, rastro: { id: 'q1', historial: [{ estado: 'trabajando', cuando: '2026-12-11T06:00:00Z' }], herramientas: [{ n: 1, rol: 'trabajador', tarea: 'cartel', herramienta: 'cuadrilla_cartel_qr', inicio: '2026-12-11T06:00:01Z', resultado: 'ok' }] } };
+        out.primera = P.evento(snap); out.repetida1 = P.evento(snap); out.repetida2 = P.evento(JSON.parse(JSON.stringify(snap)));
+        out.listo1 = P.estado('listo'); out.listo2 = P.estado('listo');
+        await new Promise((ok) => setTimeout(ok, 6000));
+        out.medidas = P.medidas();
+        out.linea = document.querySelector('.cp-linea').textContent;
+        return out;
+      });
+      r.raros.errores = errores;
+      // un negocio de citas: el jefe se pone la gorra y anota el nombre; la ficha no se guarda
+      r.citas = await pg.evaluate(async () => {
+        const P = CuadrillaPersonaje;
+        P.evento({ encargo: { id: 'c1', estado: 'planeando', tareas: [] } });
+        P.evento({ encargo: { id: 'c1', estado: 'trabajando', tipo: 'servicio', tareas: [] } });
+        P.ficha({ nombre: 'Estética Lupita', tipo: 'servicio', productos: [{ nombre: 'Corte', precio: '$150' }, { nombre: 'Tinte', precio: '$480' }], whatsapp: '5500000000' });
+        await new Promise((ok) => setTimeout(ok, 6000));
+        const m = P.medidas();
+        return { prenda: m.prenda, letrero: m.letrero, linea: document.querySelector('.cp-linea').textContent, guardaWhatsapp: JSON.stringify(localStorage).includes('5500000000'), guardaNegocio: JSON.stringify(localStorage).includes('Lupita') };
+      });
+      await pg.screenshot({ path: path.join(salida, 'citas-1280-claro.png') });
+      await ctx.close();
+      const s = await pagina();
+      await s.pg.goto(base + 'demo.html?sin=1&montar=0');
+      r.antesDeMontar = await s.pg.evaluate(() => { const P = CuadrillaPersonaje; P.desmontar(); return { evento: P.evento({ encargo: { id: 'w', estado: 'recibido', tareas: [] } }), ficha: P.ficha({ nombre: 'Prueba', tipo: 'servicio', productos: [] }), estado: P.estado('pregunta'), vestidor: typeof P.abrirVestidor }; });
+      await s.ctx.close();
+    }
+    { // sin WebGL: imagen fija y la misma línea
+      const { ctx, pg, errores } = await pagina({ viewport: { width: 390, height: 844 } });
+      await pg.goto(base + 'demo.html?caso=preguntas&hasta=12&sinwebgl=1'); await pg.waitForTimeout(2500);
+      r.sinWebgl = await pg.evaluate(() => ({ quieta: !!document.querySelector('.cp-quieta'), lienzos: document.querySelectorAll('canvas.cp-lienzo').length, linea: document.querySelector('.cp-linea').textContent, webgl: CuadrillaPersonaje.medidas().webgl }));
+      r.sinWebgl.errores = errores;
+      await pg.screenshot({ path: path.join(salida, 'sin-webgl-390.png') });
+      await ctx.close();
+    }
+    { // reducir movimiento: la pose llega de una vez
+      const { ctx, pg, errores } = await pagina({ reducido: true });
+      await pg.goto(base + 'demo.html?caso=devolucion&hasta=12'); await pg.waitForTimeout(500);
+      await pg.screenshot({ path: path.join(salida, 'reducido-1280-claro.png') });
+      r.reducido = await pg.evaluate(() => ({ linea: document.querySelector('.cp-linea').textContent, m: CuadrillaPersonaje.medidas() }));
+      r.reducido.errores = errores;
+      await ctx.close();
+    }
+    for (const [nombre, vp] of [['fps4x-1280', { width: 1280, height: 760 }], ['fps4x-390', { width: 390, height: 844 }]]) { // CPU frenada 4x, encargo completo a doble velocidad
+      const { ctx, pg, errores } = await pagina({ cpu: 4, viewport: vp });
+      const t0 = Date.now();
+      await pg.goto(base + 'demo.html?caso=preguntas&vel=2', { waitUntil: 'load' });
+      const carga = Date.now() - t0;
+      await pg.waitForTimeout(40000);
+      r[nombre] = await pg.evaluate(() => CuadrillaPersonaje.medidas());
+      r[nombre].cargaPaginaMs = carga; r[nombre].errores = errores;
+      await ctx.close();
+    }
+  }
+} finally { await nav.close(); }
+fs.writeFileSync(path.join(salida, 'navegador.json'), JSON.stringify(r, null, 1));
+console.log(JSON.stringify(r, null, 1));
