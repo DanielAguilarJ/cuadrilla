@@ -9,6 +9,26 @@ import { wrangler, resumen, exigirSesion, proyectos, buscar, dominio } from '../
 // SEGUIDAS respuestas 200 seguidas para que el revisor no encuentre la página caída (núcleo r3, 19:10).
 const SEGUIDAS = 3;
 
+// Un nombre nuevo de pages.dev tarda unos segundos en existir en el DNS público. Si esta Mac lo pregunta
+// antes, su resolvedor (el del módem) se queda con el «no existe» varios minutos y el revisor ve la página
+// caída: el 10-dic a las 19:28, ENOTFOUND 3 minutos después de publicar, mientras 1.1.1.1 ya respondía.
+// Por eso primero se pregunta al DNS público (DoH de Cloudflare, solo GET) y después aquí.
+async function esperarDnsPublico(host, segundos) {
+  const fin = Date.now() + segundos * 1000;
+  while (Date.now() < fin) {
+    try {
+      const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=A`,
+        { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(8000) });
+      const j = await r.json();
+      if (j.Status === 0 && (j.Answer || []).some((a) => a.type === 1)) return true;
+    } catch {
+      // red pasajera: se vuelve a intentar
+    }
+    await new Promise((s) => setTimeout(s, 2000));
+  }
+  return false;
+}
+
 async function esperar200(url, segundos) {
   const fin = Date.now() + segundos * 1000;
   let ultimo = 'sin respuesta';
@@ -54,6 +74,8 @@ correr(async (entrada) => {
   if (!r.ok) throw new Error(`Falló la publicación en Cloudflare Pages: ${resumen(r)}`);
   const despliegue = (r.salida.match(/https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.pages\.dev/i) || [])[0] || '';
 
+  // 60 + 5 + 120 s, más lo que tarda wrangler: bajo el tope de 240 s del núcleo (app/backend/herramientas.py).
+  if (await esperarDnsPublico(new URL(url).hostname, 60)) await new Promise((s) => setTimeout(s, 5000));
   await esperar200(url, 120);
   return { url, nombre_sitio: nombre, url_despliegue: despliegue };
 });
