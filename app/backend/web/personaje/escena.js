@@ -146,18 +146,22 @@ function texHoja(semilla) {
   return textura(c);
 }
 
-function texMarca(tipo, acento, sobreAcento) {
-  const [c, x] = lienzo(128, 128);
-  if (tipo === 'ok') {
-    x.fillStyle = acento; x.beginPath(); x.arc(64, 64, 60, 0, Math.PI * 2); x.fill();
-    x.strokeStyle = sobreAcento; x.lineWidth = 15; x.lineCap = 'round'; x.lineJoin = 'round';
-    x.beginPath(); x.moveTo(36, 66); x.lineTo(56, 86); x.lineTo(92, 44); x.stroke();
-  } else {
-    x.fillStyle = '#FFFFFF'; x.beginPath(); x.arc(64, 64, 60, 0, Math.PI * 2); x.fill();
-    x.strokeStyle = '#B3261E'; x.lineWidth = 10; x.beginPath(); x.arc(64, 64, 53, 0, Math.PI * 2); x.stroke();
-    x.lineWidth = 15; x.lineCap = 'round';
-    x.beginPath(); x.moveTo(42, 42); x.lineTo(86, 86); x.moveTo(86, 42); x.lineTo(42, 86); x.stroke();
-  }
+
+// Sello de tinta: dos círculos y la palabra, con huecos de tinta como un sello de hule de verdad.
+function texSello(palabra, color, semilla) {
+  const [c, x] = lienzo(256, 256), r = azar(semilla + 40);
+  x.strokeStyle = color; x.fillStyle = color;
+  x.fillStyle = 'rgba(255,250,236,0.6)'; x.beginPath(); x.arc(128, 128, 118, 0, Math.PI * 2); x.fill(); x.fillStyle = color;
+  x.lineWidth = 13; x.beginPath(); x.arc(128, 128, 112, 0, Math.PI * 2); x.stroke();
+  x.lineWidth = 6; x.beginPath(); x.arc(128, 128, 94, 0, Math.PI * 2); x.stroke();
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  let t = 50;
+  do { x.font = `800 ${t}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; t -= 2; } while (x.measureText(palabra).width > 170 && t > 24);
+  x.fillText(palabra, 128, 130);
+  x.fillRect(70, 92, 116, 4); x.fillRect(70, 164, 116, 4);
+  x.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 260; i++) { x.globalAlpha = 0.25 + r() * 0.6; x.beginPath(); x.arc(r() * 256, r() * 256, 0.6 + r() * 2.2, 0, Math.PI * 2); x.fill(); }
+  x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
   return textura(c);
 }
 
@@ -235,11 +239,23 @@ function figura(op) {
   const cabeza = new Group(); cabeza.position.y = 1.12; cuerpo.add(cabeza);
   cabeza.add(sombra(new Mesh(g.cabeza, matCara)));
   const matPelo = reg(pintura(op.pelo, { shininess: 14 }));
-  if (op.peinado === 'trenzas') {
-    [-1, 1].forEach((l) => { const t = sombra(new Mesh(new CapsuleGeometry(0.045, 0.22, 3, 8), matPelo)); t.position.set(0.17 * l, -0.16, -0.08); t.rotation.z = 0.15 * l; cabeza.add(t); });
-  } else if (op.peinado === 'chongo') {
-    const t = sombra(new Mesh(new SphereGeometry(0.1, 14, 10), matPelo)); t.position.set(0, 0.17, -0.14); cabeza.add(t);
-  }
+  // Los tres peinados existen; se ve el que toca (el jefe lo elige en «Tu cuadrilla»).
+  const peinados = { corto: new Group(), trenzas: new Group(), chongo: new Group() };
+  [-1, 1].forEach((l) => { const t = sombra(new Mesh(new CapsuleGeometry(0.045, 0.22, 3, 8), matPelo)); t.position.set(0.17 * l, -0.16, -0.08); t.rotation.z = 0.15 * l; peinados.trenzas.add(t); });
+  { const t = sombra(new Mesh(new SphereGeometry(0.1, 14, 10), matPelo)); t.position.set(0, 0.17, -0.14); peinados.chongo.add(t); }
+  Object.entries(peinados).forEach(([k, gr]) => { gr.visible = k === (op.peinado || 'corto'); cabeza.add(gr); });
+  // Cara seria para el fallo y el rechazo.
+  const caras = { normal: matCara.map, seria: null };
+  const ponerCara = (seria) => {
+    if (seria && !caras.seria) caras.seria = texCara(op.pelo, 'serio');
+    const m = seria ? caras.seria : caras.normal;
+    if (matCara.map !== m) { matCara.map = m; matCara.needsUpdate = true; }
+  };
+  // La plaquita de madera de la base: nombre y oficio, para unir la figura con la frase.
+  const matPlaca = pintura('#FFFFFF', { map: texPlaca(op.placa ? op.placa[0] : '', op.placa ? op.placa[1] : ''), shininess: 8 });
+  const placa = sombra(new Mesh(new BoxGeometry(0.72, 0.24, 0.035), [matMadera, matMadera, matMadera, matMadera, matPlaca, matMadera]));
+  placa.position.set(0, 0.13, 0.38); placa.rotation.x = -0.32;
+  raiz.add(placa);
   const brazo = (lado) => {
     const a = new Group(); a.position.set(0.255 * lado, 0.74, 0);
     const m = sombra(new Mesh(g.brazo, matManga)); m.position.y = -0.16; a.add(m);
@@ -250,7 +266,25 @@ function figura(op) {
   };
   const bI = brazo(-1), bD = brazo(1);
   raiz.scale.setScalar(op.escala || 1);
-  return { raiz, cuerpo, cabeza, bI, bD, mats, matCuerpo, matManga, op, props: {} };
+  const peinar = (p) => { Object.entries(peinados).forEach(([k, gr]) => { gr.visible = k === p; }); };
+  const rotular = (nombre, oficio) => {
+    const viejo = matPlaca.map; matPlaca.map = texPlaca(nombre, oficio); matPlaca.needsUpdate = true; if (viejo) viejo.dispose();
+  };
+  return { raiz, cuerpo, cabeza, bI, bD, mats, matCuerpo, matManga, op, props: {}, ponerCara, peinar, rotular };
+}
+
+function texPlaca(nombre, oficio) {
+  const [c, x] = lienzo(512, 160);
+  x.drawImage(texMadera(512, 160, '#EBD3A8', 21).image, 0, 0);
+  x.strokeStyle = 'rgba(90,58,34,0.7)'; x.lineWidth = 6; x.strokeRect(5, 5, 502, 150);
+  x.fillStyle = TINTA; x.textAlign = 'center'; x.textBaseline = 'middle';
+  let t = 70;
+  do { x.font = `700 ${t}px ui-serif, "Iowan Old Style", Palatino, Georgia, serif`; t -= 3; } while (x.measureText(nombre).width > 470 && t > 28);
+  x.fillText(nombre, 256, 54);
+  x.fillStyle = '#5A3A22';
+  x.font = '600 50px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  x.fillText(oficio, 256, 120);
+  return textura(c);
 }
 
 // ---- la escena -----------------------------------------------------------------------------------
@@ -259,18 +293,19 @@ const DISPOSICION = {
   ancho: {
     casa: { jefe: [-3.6, -0.25], pagina: [-2.18, -0.3], cartel: [-0.38, -0.3], posts: [1.42, -0.3], revisor: [3.6, -0.25] },
     pieza: { pagina: [-1.4, 0.2], cartel: [0.4, 0.2], posts: [2.2, 0.2] },
-    entrada: [[3.6, 0.95]], frente: 0.95,
+    pasillo: -0.9, atras: 0.44,
     mesa: { w: 8.9, d: 2.6, z: 0.1 },
     papel: { y: 1.86, z: -0.85, de: -4.2, a: 4.2, n: 10 },
     caja: [-4.45, 4.45, -0.5, 1.95, -0.9, 1.45], elev: 0.33, mira: [0, 0.62, 0.1],
   },
   angosto: {
-    casa: { jefe: [-1.3, -0.8], revisor: [0.5, -0.8], pagina: [-2.2, 0.4], cartel: [-0.4, 0.4], posts: [1.4, 0.4] },
+    // El jefe y el revisor atrás, en los huecos entre figura y pieza, para que nadie los tape.
+    casa: { jefe: [-1.0, -0.95], revisor: [0.9, -0.95], pagina: [-2.2, 0.4], cartel: [-0.4, 0.4], posts: [1.4, 0.4] },
     pieza: { pagina: [-1.42, 0.72], cartel: [0.38, 0.72], posts: [2.18, 0.72] },
-    entrada: [[2.82, -0.8], [2.82, 1.38]], frente: 1.38,
+    pasillo: -0.3, atras: 0.42,
     mesa: { w: 6.0, d: 3.3, z: 0.2 },
     papel: { y: 1.8, z: -1.3, de: -2.8, a: 2.8, n: 6 },
-    caja: [-3.05, 3.05, -0.5, 1.9, -1.2, 1.85], elev: 0.5, mira: [0, 0.55, 0.3],
+    caja: [-2.8, 2.8, -0.45, 1.85, -1.25, 1.8], elev: 0.6, mira: [0, 0.5, 0.3],
   },
 };
 
@@ -324,7 +359,6 @@ export function crear(caja, opciones) {
   const raizCss = getComputedStyle(document.documentElement);
   const varCss = (n, d) => (raizCss.getPropertyValue(n) || '').trim() || d;
   let acento = varCss('--anil', '#1F43A0');
-  const sobreAcento = luminancia(acento) > 0.5 ? varCss('--sobre-anil', '#0F1733') : '#FFFFFF';
 
   // mesa
   const mesa = new Mesh(new BoxGeometry(1, 0.5, 1), pintura('#FFFFFF', { map: texMadera(1024, 256, '#D2A46C', 3), shininess: 12 }));
@@ -333,11 +367,11 @@ export function crear(caja, opciones) {
 
   // figuras
   const F = {
-    jefe: figura({ color: (op.vestido && op.vestido.color) || '#2A4FA8', flor: '#E39A12', pelo: '#2B1B12', escala: 1.12, peinado: 'corto' }),
-    pagina: figura({ color: '#3C7A4A', flor: '#D23A78', pelo: '#3A2416', peinado: 'trenzas' }),
-    cartel: figura({ color: '#B0302A', flor: '#E39A12', pelo: '#1E1611', peinado: 'corto' }),
-    posts: figura({ color: '#D23A78', flor: '#2A4FA8', pelo: '#4A2C1A', peinado: 'chongo' }),
-    revisor: figura({ color: TINTA, flor: '#F4EAD5', pelo: '#6B5A4C', peinado: 'corto', gesto: 'serio' }),
+    jefe: figura({ color: (op.vestido && op.vestido.color) || '#2A4FA8', flor: '#E39A12', pelo: '#2B1B12', escala: 1.12, peinado: (op.vestido && op.vestido.peinado) || 'corto', placa: [(op.vestido && op.vestido.nombre) || 'Chuy', (op.vestido && op.vestido.quien) === 'jefa' ? 'la jefa' : 'el jefe'] }),
+    pagina: figura({ color: '#3C7A4A', flor: '#D23A78', pelo: '#3A2416', peinado: 'trenzas', placa: ['Lupe', 'tu página'] }),
+    cartel: figura({ color: '#B0302A', flor: '#E39A12', pelo: '#1E1611', peinado: 'corto', placa: ['Toño', 'tu cartel'] }),
+    posts: figura({ color: '#D23A78', flor: '#2A4FA8', pelo: '#4A2C1A', peinado: 'chongo', placa: ['Rosa', 'tus posts'] }),
+    revisor: figura({ color: TINTA, flor: '#F4EAD5', pelo: '#6B5A4C', peinado: 'corto', gesto: 'serio', placa: ['Don Beto', 'el revisor'] }),
   };
   QUIENES.forEach((k) => escena.add(F[k].raiz));
   const madera = pintura(MADERA, { shininess: 20 });
@@ -415,12 +449,14 @@ export function crear(caja, opciones) {
   // ---- las tres piezas ----
   const piezas = {};
   const marcas = {};
-  const matOk = new MeshBasicMaterial({ map: texMarca('ok', acento, sobreAcento), transparent: true });
-  const matMal = new MeshBasicMaterial({ map: texMarca('fallo'), transparent: true });
+  // El sello de tinta de la App: círculo doble, verde «REVISADO», girado −8° (diseno/v1/LEEME.md). Rojo «NO PASA».
+  const tinta = { side: DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 };
+  const matOk = new MeshBasicMaterial(Object.assign({ map: texSello('REVISADO', '#146C3A', 1) }, tinta));
+  const matMal = new MeshBasicMaterial(Object.assign({ map: texSello('NO PASA', '#B3261E', 2) }, tinta));
   function ponerMarcas(nombre, padre, x, y, z) {
-    const geo = new CircleGeometry(0.12, 30);
+    const geo = new CircleGeometry(0.21, 40); // el doble que la palomita de antes
     const ok = new Mesh(geo, matOk), mal = new Mesh(geo, matMal);
-    [ok, mal].forEach((m) => { m.position.set(x, y, z); m.scale.setScalar(0.001); padre.add(m); });
+    [ok, mal].forEach((m) => { m.position.set(x, y, z); m.rotation.z = (8 * Math.PI) / 180; m.scale.setScalar(0.001); padre.add(m); });
     marcas[nombre] = { ok, mal, vOk: 0, vMal: 0 };
   }
   {
@@ -441,7 +477,7 @@ export function crear(caja, opciones) {
     const forma = new Shape(); forma.moveTo(0, 0); forma.lineTo(0.18, -0.055); forma.lineTo(0, -0.11);
     const tela = new Mesh(new ShapeGeometry(forma), pintura(acento, { side: DoubleSide })); tela.position.set(0.012, 0.33, 0);
     bandera.add(asta, tela); bandera.position.set(0.24, 0.94, 0); bandera.scale.set(1, 0.001, 1); tabla.add(bandera);
-    ponerMarcas('pagina', tabla, -0.2, 0.86, 0.06);
+    ponerMarcas('pagina', tabla, 0.06, 0.52, 0.04);
     piezas.pagina = { g, tabla, bloques, bandera, vSubida: 0, vDev: 0 };
   }
   {
@@ -456,7 +492,7 @@ export function crear(caja, opciones) {
     palanca.add(vara, bola); palanca.rotation.z = 0.5; g.add(palanca);
     const cartel = sombra(new Mesh(new BoxGeometry(0.52, 0.68, 0.012), [madera, madera, madera, madera, pintura('#FFFFFF', { map: texCartel(), shininess: 8 }), pintura(CREMA)]));
     const hoja = new Group(); hoja.add(cartel); hoja.rotation.x = -0.08; g.add(hoja);
-    ponerMarcas('cartel', cartel, -0.16, 0.24, 0.012);
+    ponerMarcas('cartel', cartel, 0.04, -0.04, 0.009);
     piezas.cartel = { g, hoja, palanca, vSalido: 0, vDev: 0, vPalanca: 0 };
   }
   {
@@ -470,7 +506,7 @@ export function crear(caja, opciones) {
       const ti = new Group(); ti.add(t); ti.rotation.x = -0.18; t.position.y = 0.13; g.add(ti);
       tablas.push({ g: ti, v: 0 });
     }
-    ponerMarcas('posts', g, 0.3, 0.42, 0.04);
+    ponerMarcas('posts', g, 0.02, 0.24, 0.12);
     piezas.posts = { g, tablas, vDev: 0, n: 3 };
   }
   PIEZAS.forEach((p) => escena.add(piezas[p].g));
@@ -520,8 +556,9 @@ export function crear(caja, opciones) {
   let vPapel = 0;
 
   function casa(k) { const [x, z] = D.casa[k]; return { x, z }; }
-  function puesto(p) { const [x, z] = D.pieza[p]; return { x: x + 0.64, z: z + 0.1 }; }
-  function carril(p) { const [x] = D.pieza[p]; return { x: x + 0.64, z: D.frente }; }
+  // El revisor sella desde atrás de cada pieza, de frente a quien mira; camina por el pasillo de atrás.
+  function puesto(p) { const [x, z] = D.pieza[p]; return { x, z: z - D.atras }; }
+  function carril(p) { const [x] = D.pieza[p]; return { x, z: D.pasillo }; }
   function aplicarDisposicion() {
     const w = caja.clientWidth || 640, h = caja.clientHeight || 300;
     const nuevo = w / h < 2.1 ? 'angosto' : 'ancho';
@@ -537,7 +574,38 @@ export function crear(caja, opciones) {
     QUIENES.forEach((k) => { const c = casa(k); if (!pose[k].puesto) { pose[k].x = c.x; pose[k].z = c.z; pose[k].puesto = true; } });
     encuadrar();
   }
-  function encuadrar() {
+  // La distancia a la que una caja cabe en cuadro, mirando a *mira* desde la elevación *elev*.
+  function encajar(caj, mira, elev) {
+    const centro = new Vector3(...mira);
+    const dir = new Vector3(0, Math.sin(elev), Math.cos(elev));
+    const esquinas = [];
+    for (let i = 0; i < 8; i++) esquinas.push(new Vector3(caj[i & 1 ? 1 : 0], caj[i & 2 ? 3 : 2], caj[i & 4 ? 5 : 4]));
+    let lo = 1, hi = 60;
+    for (let k = 0; k < 24; k++) {
+      const d = (lo + hi) / 2;
+      camara.position.copy(centro).addScaledVector(dir, d); camara.lookAt(centro); camara.updateProjectionMatrix(); camara.updateMatrixWorld();
+      const cabe = esquinas.every((p) => { const q = p.clone().project(camara); return Math.abs(q.x) < 0.97 && Math.abs(q.y) < 0.95 && q.z < 1; });
+      if (cabe) hi = d; else lo = d;
+    }
+    return { x: centro.x, y: centro.y, z: centro.z, d: hi, elev };
+  }
+  // Cámara: en el ancho, siempre el plano general. En el celular (angosto) se acerca a quien trabaja;
+  // el plano general queda para repartir y para el final.
+  const cam = { x: 0, y: 0, z: 0, d: 10, elev: 0.4, lista: false };
+  let camObj = null, foco = null;
+  const GENERAL = ['repartir', 'listo', 'fallo', 'rechazo', 'pausa', 'nuevo', 'esperar'];
+  function cajaDe(quienes) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    const meter = (x, z) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
+    quienes.forEach((k) => {
+      const c = casa(k); meter(c.x, c.z);
+      if (PIEZAS.includes(k)) { const [x, z] = D.pieza[k]; meter(x, z); }
+      if (k === 'revisor' && M.revisorEn) { const s = puesto(M.revisorEn); meter(s.x, s.z); }
+    });
+    const ancho = Math.max(2.8, x1 - x0 + 1.2), cx = (x0 + x1) / 2;
+    return { caj: [cx - ancho / 2, cx + ancho / 2, -0.05, 1.8, z0 - 0.5, z1 + 0.55], mira: [cx, 0.72, (z0 + z1) / 2] };
+  }
+  function encuadrar(soloCamara) {
     const marco = retrato || caja;
     const w = marco.clientWidth || 640, h = marco.clientHeight || 300;
     camara.aspect = w / h;
@@ -545,34 +613,41 @@ export function crear(caja, opciones) {
     if (retrato) {
       const c = casa('jefe');
       caj = [c.x - 0.62, c.x + 0.62, 0.0, 1.85, c.z - 0.45, c.z + 0.45]; mira = [c.x, 0.95, c.z]; elev = 0.14;
+    } else if (modo === 'angosto' && foco && foco.length) {
+      const b = cajaDe(foco); caj = b.caj; mira = b.mira; elev = 0.4;
     }
-    const centro = new Vector3(...mira);
-    const dir = new Vector3(0, Math.sin(elev), Math.cos(elev));
-    const esquinas = [];
-    for (let i = 0; i < 8; i++) esquinas.push(new Vector3(caj[i & 1 ? 1 : 0], caj[i & 2 ? 3 : 2], caj[i & 4 ? 5 : 4]));
-    let lo = 2, hi = 60;
-    for (let k = 0; k < 24; k++) {
-      const d = (lo + hi) / 2;
-      camara.position.copy(centro).addScaledVector(dir, d); camara.lookAt(centro); camara.updateProjectionMatrix(); camara.updateMatrixWorld();
-      const cabe = esquinas.every((p) => { const q = p.clone().project(camara); return Math.abs(q.x) < 0.97 && Math.abs(q.y) < 0.95 && q.z < 1; });
-      if (cabe) hi = d; else lo = d;
-    }
-    camara.position.copy(centro).addScaledVector(dir, hi); camara.lookAt(centro); camara.updateProjectionMatrix();
-    renderer.setSize(w, h, false);
+    camObj = encajar(caj, mira, elev);
+    if (!cam.lista || retrato || quieto) { Object.assign(cam, camObj); cam.lista = true; }
+    ponerCamara();
+    if (!soloCamara) renderer.setSize(w, h, false);
     pedir();
+  }
+  function ponerCamara() {
+    const c = new Vector3(cam.x, cam.y, cam.z);
+    camara.position.copy(c).addScaledVector(new Vector3(0, Math.sin(cam.elev), Math.cos(cam.elev)), cam.d);
+    camara.lookAt(c); camara.updateProjectionMatrix();
+  }
+  function enfocar(a) {
+    if (modo !== 'angosto' || retrato) return;
+    let q = (a.actores || []).filter((k) => QUIENES.includes(k));
+    // el revisor recorre las piezas: se encuadran él y todas las que va a sellar
+    if (a.tipo === 'sellar' || a.tipo === 'marcar') q = ['revisor', ...((a.datos && a.datos.piezas) || PIEZAS)];
+    foco = GENERAL.includes(a.tipo) || !q.length ? null : q;
+    encuadrar(true);
   }
 
   // Pose base: lo que M dice que es verdad ahora (manos alzadas, hombros encogidos...).
   function base(k, o) {
     const c = casa(k);
     o.x = c.x; o.z = c.z; o.giro = 0; o.cabX = k === 'jefe' || k === 'revisor' ? 0.04 : 0.16;
-    if (k === 'revisor' && M.revisorEn) { const s = puesto(M.revisorEn); o.x = s.x; o.z = s.z; o.giro = -1.75; }
+    if (k === 'revisor' && M.revisorEn) { const s = puesto(M.revisorEn); o.x = s.x; o.z = s.z; o.giro = 0; }
     if (M.mano === k) { o.bDz = 2.7; o.bDx = -0.15; o.cabX = -0.08; }
     if (M.final === 'fallo') {
-      if (k === 'jefe') { o.bIz = -0.75; o.bDz = 0.75; o.bIx = -0.35; o.bDx = -0.35; o.hombro = 0.05; o.cabZ = 0.22; o.cabX = 0.12; }
+      if (k === 'jefe') { o.bIz = -1.0; o.bDz = 1.0; o.bIx = -0.6; o.bDx = -0.6; o.hombro = 0.06; o.cabZ = 0.26; o.cabX = 0.14; }
       else o.cabX = 0.34;
     }
     if (M.final === 'rechazo' && k === 'jefe') { o.cabX = 0.22; o.bIx = -0.3; o.bDx = -0.3; o.bIz = 0.3; o.bDz = -0.3; }
+    if (M.final === 'pausa' && k === 'jefe') { o.bIx = -1.2; o.bDx = -1.2; o.bIz = 0.55; o.bDz = -0.55; o.cabX = 0.08; }
     if (M.final === 'listo') { o.cabZ = k === 'jefe' ? 0.1 : (QUIENES.indexOf(k) % 2 ? -0.08 : 0.08); o.cabX = -0.05; }
     if (k === 'jefe' && M.libreta) { o.bIx = -0.9; }
   }
@@ -630,9 +705,12 @@ export function crear(caja, opciones) {
         A.fin = () => { notas.forEach((n) => { n.vuelo = -1; }); ps.forEach((p) => { if (!M.notas.includes(p)) M.notas.push(p); }); M.hojaJefe = 0; };
         break;
       }
-      case 'trabajar':
-        A.paso = (u) => { PIEZAS.forEach((p, i) => { const w = ventana(u, 0.05 + i * 0.1, 0.8 + i * 0.06); obj[p].inclina = 0.14 * w; obj[p].cabX += 0.2 * w; }); };
+      case 'trabajar': {
+        // Solo quien tiene una pieza pendiente o devuelta (lo decide el guion).
+        const ps = (d.piezas || a.actores || []).filter((p) => PIEZAS.includes(p));
+        A.paso = (u) => { ps.forEach((p, i) => { const w = ventana(u, 0.05 + i * 0.1, 0.8 + i * 0.06); obj[p].inclina = 0.14 * w; obj[p].cabX += 0.2 * w; }); };
         break;
+      }
       case 'armar_pagina':
         A.inicio = () => { limpiar(); quitarNota('pagina'); if (d.rehacer) { M.pagina.bloques = 0; M.pagina.subida = 0; } M.pagina.marca = null; M.pagina.devuelta = 0; };
         A.paso = (u) => {
@@ -682,23 +760,25 @@ export function crear(caja, opciones) {
         };
         break;
       case 'sellar': case 'marcar': {
-        const orden = ['posts', 'cartel', 'pagina'];
-        const ruta = [casa('revisor'), ...D.entrada.map(([x, z]) => ({ x, z }))];
+        // Por el pasillo de atrás, de frente, solo a las piezas de este encargo; unos 4 s en total.
+        const delPlan = (d.piezas && d.piezas.length ? d.piezas : PIEZAS).filter((p) => PIEZAS.includes(p));
+        const orden = ['posts', 'cartel', 'pagina'].filter((p) => delPlan.includes(p));
+        const ruta = [casa('revisor')];
         const nodos = [];
         let s = 0, prev = ruta[0];
-        const VEL = 3.2, PARADA = 0.95;
-        ruta.slice(1).forEach((p) => { s += Math.hypot(p.x - prev.x, p.z - prev.z) / VEL; nodos.push({ t: s, p }); prev = p; });
+        const VEL = 6, PARADA = 0.6;
         const ir = (p, extra) => { s += Math.hypot(p.x - prev.x, p.z - prev.z) / VEL; nodos.push(Object.assign({ t: s, p }, extra)); prev = p; };
-        orden.forEach((pz, i) => {
+        ir({ x: prev.x, z: D.pasillo });
+        orden.forEach((pz) => {
           ir(carril(pz));
           ir(puesto(pz), { pieza: pz });
           s += PARADA; nodos.push({ t: s, p: prev, pieza: pz, sale: true });
           ir(carril(pz));
         });
-        // y vuelve a su lugar, para no tapar a nadie
-        [...D.entrada].reverse().forEach(([x, z]) => ir({ x, z }));
+        // y vuelve a su lugar por el mismo pasillo
+        ir({ x: casa('revisor').x, z: D.pasillo });
         ir(casa('revisor'));
-        A.dur = s + 0.25;
+        A.dur = s + 0.2;
         const marcasDe = d.marcas || {};
         A.inicio = () => { limpiar('revisor'); M.hojaRevisor = 0; };
         A.paso = (u, seg) => {
@@ -708,26 +788,30 @@ export function crear(caja, opciones) {
           const r = obj.revisor;
           r.x = a0.p.x + (b0.p.x - a0.p.x) * k; r.z = a0.p.z + (b0.p.z - a0.p.z) * k;
           const parado = a0.pieza && !a0.sale;
-          if (!parado) { const dx = b0.p.x - a0.p.x, dz = b0.p.z - a0.p.z; if (Math.hypot(dx, dz) > 0.01) r.giro = Math.atan2(dx, dz); }
+          if (!parado) { const dx = b0.p.x - a0.p.x, dz = b0.p.z - a0.p.z; if (Math.abs(dx) > Math.abs(dz) + 0.01) r.giro = Math.atan2(dx, dz); else r.giro = 0; } // al entrar y salir, de frente
           else {
-            r.giro = -1.75;
+            r.giro = 0;
             const l = clamp((seg - a0.t) / PARADA);
-            r.bDx = -1.15 * ventana(l, 0.0, 0.55, 0.15); r.cabX = 0.3 * ventana(l, 0, 0.9, 0.15);
-            r.bIx = -1.35 * ventana(l, 0.45, 0.95, 0.1) + 0.7 * ventana(l, 0.58, 0.72, 0.05);
-            if (l > 0.64) M[a0.pieza].marca = marcasDe[a0.pieza] || 'ok';
+            const sella = !!marcasDe[a0.pieza];
+            // mira con la lupa y, si hay resultado, baja el sello con un golpe
+            r.bDx = -1.2 * ventana(l, 0.0, sella ? 0.5 : 0.95, 0.12); r.cabX = 0.3 * ventana(l, 0, 0.9, 0.15);
+            if (sella) {
+              r.bIx = -1.4 * ventana(l, 0.4, 0.95, 0.1) + 0.6 * ventana(l, 0.58, 0.72, 0.05);
+              if (l > 0.64) M[a0.pieza].marca = marcasDe[a0.pieza];
+            }
           }
         };
-        A.fin = () => { orden.forEach((p) => { M[p].marca = marcasDe[p] || 'ok'; }); M.revisorEn = null; };
+        A.fin = () => { orden.forEach((p) => { if (marcasDe[p]) M[p].marca = marcasDe[p]; }); M.revisorEn = null; };
         break;
       }
       case 'devolver': {
         const ps = (d.piezas || []).filter((p) => PIEZAS.includes(p));
-        const deJefe = d.origen === 'persona';
+        const deJefe = d.origen === 'persona', delRevisor = d.origen === 'revisor';
         A.inicio = () => { limpiar(); };
         A.paso = (u) => {
           ps.forEach((p, i) => {
             const a0 = 0.1 + i * 0.22, a1 = a0 + 0.35;
-            if (u > a0 + 0.15) { M[p].devuelta = 1; if (!deJefe) M[p].marca = 'fallo'; }
+            if (u > a0 + 0.15) { M[p].devuelta = 1; M[p].marca = delRevisor ? 'fallo' : null; }
             if (deJefe) {
               const n = notas[PIEZAS.indexOf(p)];
               if (u >= a0 && u < a1) { n.vuelo = (u - a0) / (a1 - a0); obj.jefe.bDx = -1.3 * Math.sin(n.vuelo * Math.PI); obj.jefe.giro = 0.35; }
@@ -736,7 +820,7 @@ export function crear(caja, opciones) {
             obj[p].cabY = 0.28 * ola(u, a0 + 0.2, a0 + 0.55, 1.5) * ventana(u, a0 + 0.2, a0 + 0.55, 0.05);
           });
         };
-        A.fin = () => { notas.forEach((n) => { n.vuelo = -1; }); ps.forEach((p) => { M[p].devuelta = 1; if (!deJefe) M[p].marca = 'fallo'; else if (!M.notas.includes(p)) M.notas.push(p); }); };
+        A.fin = () => { notas.forEach((n) => { n.vuelo = -1; }); ps.forEach((p) => { M[p].devuelta = 1; M[p].marca = delRevisor ? 'fallo' : null; if (deJefe && !M.notas.includes(p)) M.notas.push(p); }); };
         break;
       }
       case 'tropiezo': {
@@ -744,15 +828,24 @@ export function crear(caja, opciones) {
         A.paso = (u) => { const w = ventana(u, 0.05, 0.95); obj[q].cabY = 0.35 * ola(u, 0.05, 0.85, 2.5) * w; obj[q].bIz -= 0.4 * w; obj[q].bDz += 0.4 * w; obj[q].hombro = 0.04 * w; };
         break;
       }
-      case 'subir_piezas':
-        A.paso = (u) => { piezas.cartel.g.userData.salto = 0.12 * ventana(u, 0.1, 0.45, 0.12); piezas.posts.g.userData.salto = 0.12 * ventana(u, 0.4, 0.75, 0.12); piezas.pagina.g.userData.salto = 0.06 * ventana(u, 0.65, 0.95, 0.1); };
+      case 'subir_piezas': {
+        const ps = (d.piezas || ['cartel', 'posts']).filter((p) => PIEZAS.includes(p));
+        A.paso = (u) => {
+          ps.forEach((p, i) => { piezas[p].g.userData.salto = 0.12 * ventana(u, 0.1 + i * 0.3, 0.45 + i * 0.3, 0.12); });
+          piezas.pagina.g.userData.salto = 0.06 * ventana(u, 0.65, 0.95, 0.1);
+        };
         A.fin = () => { PIEZAS.forEach((p) => { piezas[p].g.userData.salto = 0; }); };
         break;
-      case 'listo':
+      }
+      case 'listo': {
+        // «listo» es hecho y revisado, pero solo de las piezas de este encargo (las del plan o las que se hicieron).
+        const ps = (d.piezas || []).filter((p) => PIEZAS.includes(p));
         const completo = () => {
           M.final = 'listo'; M.notas = []; M.revisorEn = null;
-          M.pagina.bloques = 5; M.pagina.subida = 1; M.cartel.salido = 1; if (!M.posts.n) { M.posts.n = 3; piezas.posts.n = 3; }
-          PIEZAS.forEach((p) => { M[p].marca = 'ok'; M[p].devuelta = 0; });
+          if (ps.includes('pagina')) { M.pagina.bloques = 5; M.pagina.subida = 1; }
+          if (ps.includes('cartel')) M.cartel.salido = 1;
+          if (ps.includes('posts') && !M.posts.n) { M.posts.n = 3; piezas.posts.n = 3; }
+          ps.forEach((p) => { M[p].marca = 'ok'; M[p].devuelta = 0; });
         };
         A.inicio = () => { limpiar(); completo(); };
         A.paso = (u) => {
@@ -763,12 +856,18 @@ export function crear(caja, opciones) {
             if (k === 'jefe') { const w = ventana(u, 0.1, 0.75); obj.jefe.bIz = -0.1 - 2.5 * w; obj.jefe.bDz = 0.1 + 2.5 * w; }
           });
         };
-        // «listo» quiere decir hecho y revisado: si la App montó tarde, las piezas igual se ven terminadas.
         A.fin = () => { completo(); M.guirnalda = 1; };
         break;
+      }
       case 'fallo':
         A.inicio = () => { limpiar(); M.final = 'fallo'; };
-        A.paso = (u) => { obj.jefe.y = -0.03 * ventana(u, 0.2, 0.7); };
+        // se encoge de hombros dos veces, bien marcado, y se queda con los brazos abiertos
+        A.paso = (u) => { const w = Math.max(0, ola(u, 0.1, 0.7, 2)); obj.jefe.hombro = 0.05 + 0.07 * w; obj.jefe.y = -0.03 * ventana(u, 0.2, 0.7); };
+        break;
+      case 'pausa':
+        // sin turnos de Kiro: no es un fracaso; el jefe se cruza de brazos y espera, sin cara triste
+        A.inicio = () => { limpiar(); M.final = 'pausa'; };
+        A.paso = (u) => { obj.jefe.cabY = 0.2 * ola(u, 0.1, 0.7, 1) * ventana(u, 0.1, 0.7); };
         break;
       case 'rechazo':
         A.inicio = () => { limpiar(); M.final = 'rechazo'; };
@@ -842,6 +941,7 @@ export function crear(caja, opciones) {
       f.cuerpo.rotation.x = p.inclina;
       f.cuerpo.rotation.z = k0 ? 0 : Math.sin(an.d * 9) * 0.05 * an.amp;
       f.cabeza.rotation.set(p.cabX, p.cabY, p.cabZ);
+      f.ponerCara(M.final === 'fallo' || M.final === 'rechazo');
       f.bI.a.rotation.set(p.bIx, 0, p.bIz); f.bD.a.rotation.set(p.bDx, 0, p.bDz);
       f.bI.a.position.y = f.bD.a.position.y = 0.74 + p.hombro;
       const tonoF = 1 - 0.3 * p.apagado;
@@ -952,6 +1052,14 @@ export function crear(caja, opciones) {
       b.m.rotation.z = k0 ? 0 : 0.12 * Math.sin(i * 1.7) * (1 - t);
     });
     hilo.visible = vPapel > 0.5;
+    // la cámara sigue a su objetivo (en el celular se acerca a quien trabaja)
+    if (camObj && !retrato) {
+      ['x', 'y', 'z', 'd', 'elev'].forEach((c) => {
+        const n = seguir(cam[c], camObj[c], dt, 0.45, k0);
+        if (Math.abs(n - camObj[c]) > 0.001) { cam[c] = n; mueve = true; } else cam[c] = camObj[c];
+      });
+      ponerCamara();
+    }
     renderer.render(escena, camara);
     if (primer) { primer = false; if (op.alPrimerCuadro) op.alPrimerCuadro(); }
     return mueve || !!actual;
@@ -1012,6 +1120,9 @@ export function crear(caja, opciones) {
       sombreros.matGorra.color.set(v.color);
     }
     if (v.prenda) M.prenda = v.prenda;
+    if (v.peinado) F.jefe.peinar(v.peinado);
+    const rotulo = (v.nombre || 'Chuy') + '|' + (v.quien === 'jefa' ? 'la jefa' : 'el jefe');
+    if (rotulo !== F.jefe.op.rotulo) { F.jefe.op.rotulo = rotulo; F.jefe.rotular(...rotulo.split('|')); }
     pedir();
   }
   if (op.vestido) vestir(op.vestido);
@@ -1024,6 +1135,7 @@ export function crear(caja, opciones) {
       A.inicio();
       encendidos = (a.actores || []).filter((k) => QUIENES.includes(k));
       if (a.tipo === 'nuevo') encendidos = [];
+      enfocar(a);
       if (quieto || !visible || document.hidden) {
         A.fin();
         pedir();
@@ -1039,6 +1151,7 @@ export function crear(caja, opciones) {
       (lista || []).forEach((a) => { const A = hacer(a); A.inicio(); A.fin(); });
       const ult = (lista || [])[lista.length - 1];
       encendidos = ult && ult.tipo !== 'nuevo' ? (ult.actores || []).filter((k) => QUIENES.includes(k)) : [];
+      if (ult) enfocar(ult);
       const q = quieto; quieto = true; try { cuadro(1 / 60); } finally { quieto = q; }
       pedir();
     },

@@ -28,8 +28,10 @@ function instantanea(f, t, id) {
   const conPlan = herr.some((h) => h.herramienta === 'cuadrilla_guardar_plan');
   const estado = hist.length ? hist[hist.length - 1].estado : 'recibido';
   const fin = estado === 'listo' || estado === 'fallo';
+  // Como la API: desde el plan, el encargo trae una tarea por pieza (todas «lista» al terminar).
+  const tareas = conPlan ? [['pagina', 'pagina'], ['cartel', 'cartel'], ['posts', 'redes']].map(([tid, rol]) => ({ id: tid, rol, estado: estado === 'listo' ? 'lista' : 'trabajando' })) : [];
   return {
-    encargo: { id, texto: f.encargo.texto, estado, tipo: conPlan ? f.encargo.tipo : null, rechazado: f.encargo.rechazado, pregunta: null, tareas: [], creado: f.encargo.creado, actualizado: hist.length ? hist[hist.length - 1].cuando : f.encargo.creado },
+    encargo: { id, texto: f.encargo.texto, estado, tipo: conPlan ? f.encargo.tipo : null, rechazado: f.encargo.rechazado, pregunta: null, tareas, creado: f.encargo.creado, actualizado: hist.length ? hist[hist.length - 1].cuando : f.encargo.creado },
     // Como la App: al terminar ya no pide el rastro, solo el encargo.
     rastro: fin ? null : {
       id, herramientas: herr,

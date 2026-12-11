@@ -1,14 +1,30 @@
 // Cuadrilla · personaje · guion. Convierte lo que la App ya recibe del motor (el encargo y su rastro,
 // docs/contrato-api.md) en acciones, en el mismo orden en que pasaron. Si no llega un evento, nadie actúa.
 // Sin DOM: lo usan personaje.js en el navegador y pruebas/guion.test.mjs en Node.
+//
+// Acepta dos formas de evento:
+//  1. {encargo, rastro}: lo que la App tiene en cada sondeo (o solo el encargo, o solo el rastro). Es la
+//     forma completa: trae la hora de cada paso, el resultado del revisor y el motivo de un fallo.
+//  2. Los avisos sueltos que manda hoy la App (cuadrilla.js, «Personaje 3D»): {tipo:'encargo', estado},
+//     {tipo:'tarea', id, rol, estado}, {tipo:'paso', tarea, rol, hecho, resultado} y {tipo:'devuelta', tarea, rol}.
 
 const PIEZAS = ['pagina', 'cartel', 'posts'];
 const ROL_DE_TAREA = { jefe: 'jefe', pagina: 'pagina', cartel: 'cartel', posts: 'posts', redes: 'posts', revisor: 'revisor' };
-const ETIQUETA = { pagina: 'Página', cartel: 'Cartel', posts: 'Posts', revisor: 'Revisor' };
+// Cada muñeca tiene un nombre y un oficio fijos (la plaquita de su base dice lo mismo).
+const NOMBRE = { pagina: 'Lupe', cartel: 'Toño', posts: 'Rosa', revisor: 'Don Beto' };
+const OFICIO = { pagina: 'tu página', cartel: 'tu cartel', posts: 'tus posts', revisor: 'el revisor' };
 const PRENDA_POR_TIPO = { comida: 'paliacate', servicio: 'gorra' };
 const PRENDA_TEXTO = { sombrero: 'el sombrero', gorra: 'la gorra', paliacate: 'el paliacate' };
 // Orden dentro del mismo segundo: la herramienta causa el cambio de estado, no al revés.
 const ORDEN_FUENTE = { h: 0, d: 1, e: 2 };
+// Lo que dice la App (cuadrilla.js, HECHO) de cada herramienta, al revés.
+const HERRAMIENTA_DE_HECHO = {
+  'Te hizo una pregunta': 'cuadrilla_preguntar', 'Repartió el trabajo': 'cuadrilla_guardar_plan', 'Armó tu página': 'cuadrilla_armar_pagina',
+  'La subió a internet': 'cuadrilla_publicar_pagina', 'Subió tus piezas junto a tu página': 'publicar_pagina', 'Hizo tu cartel con su QR': 'cuadrilla_cartel_qr',
+  'Hizo tus publicaciones': 'cuadrilla_posts', 'Volvió a leer tu mensaje y tu foto': 'cuadrilla_guardar_lectura', 'Comprobó cada pieza': 'cuadrilla_comprobar',
+  'Regresó una pieza para rehacerla': 'cuadrilla_devolver',
+};
+const SIN_CUOTA = 'Cuadrilla se quedó sin turnos de Kiro por ahora. Tu encargo está bien: vuelve a intentarlo en un rato.';
 
 const ms = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? t : NaN; };
 function leerJson(s) {
@@ -24,9 +40,11 @@ function dato(s, clave) {
   try { return JSON.parse(r[1]); } catch (_) { return undefined; }
 }
 const juntar = (n) => (n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1]);
-const lista = (piezas) => juntar(piezas.map((p) => ({ pagina: 'la página', cartel: 'el cartel', posts: 'los posts' }[p] || p)));
+const lista = (piezas) => juntar(piezas.map((p) => OFICIO[p] || p));
+const nombres = (piezas) => juntar(piezas.map((p) => NOMBRE[p] || p));
 // Para la línea de abajo: sin direcciones largas de máquina.
 const sinDirecciones = (t) => !/https?:\/\/|\.pages\.dev|127\.0\.0\.1|\/Users\//.test(t);
+const enOrden = (s) => PIEZAS.filter((p) => s.has(p));
 
 // De qué pieza habla una prueba del comprobante.
 function piezaDePrueba(nombre) {
@@ -47,18 +65,38 @@ Guion.prototype.reiniciar = function (id) {
   this.vistos = new Set();      // claves de eventos ya convertidos en acción (los repetidos no actúan dos veces)
   this.estado = null;           // último estado del encargo que ya actuó
   this.ultima = null;           // última acción emitida
+  this.plan = null;             // piezas del plan (Set), cuando el jefe lo guarda
   this.devueltas = new Set();   // piezas devueltas que aún no se rehacen
   this.hechas = new Set();      // piezas que ya se hicieron una vez
+  this.tareas = {};             // pieza -> estado de su tarea, si el encargo lo trae
   this.tipo = null;
   this.planeo = 0;              // veces que el encargo entró a «planeando»
   this.ultimoRol = null;        // rol de la última herramienta (para saber quién pregunta)
+  this.motivo = '';             // el último motivo de fallo que se vio en el rastro
   this.desconocidos = 0;        // eventos que llegaron y no tienen acción
+  this.nAviso = 0;              // contador de avisos sueltos de la App
   this.conFoto = false;
 };
 
-// *e* es lo que la App tiene en cada sondeo: {encargo, rastro}, o solo uno de los dos.
+// Las piezas que ya son de este encargo: las del plan, las que se hicieron y las que la App dice que hay.
+Guion.prototype.piezasDelEncargo = function () {
+  const s = new Set(this.plan || []);
+  this.hechas.forEach((p) => s.add(p));
+  Object.keys(this.tareas).forEach((p) => s.add(p));
+  return enOrden(s);
+};
+
+Guion.prototype.leerTareas = function (encargo) {
+  (encargo && Array.isArray(encargo.tareas) ? encargo.tareas : []).forEach((t) => {
+    const p = ROL_DE_TAREA[t && (t.rol || t.id)];
+    if (PIEZAS.includes(p)) this.tareas[p] = t.estado;
+  });
+};
+
+// *e* es lo que la App tiene en cada sondeo: {encargo, rastro}, o solo uno de los dos, o un aviso suelto.
 Guion.prototype.recibir = function (e) {
   if (!e || typeof e !== 'object') { this.desconocidos++; return []; }
+  if (['encargo', 'tarea', 'paso', 'devuelta'].includes(e.tipo) && !e.encargo && !e.rastro) return this.desdeAviso(e);
   let encargo = null, rastro = null;
   if (e.encargo || e.rastro) { encargo = e.encargo || null; rastro = e.rastro || null; }
   else if (Array.isArray(e.herramientas) || Array.isArray(e.historial)) rastro = e;
@@ -74,16 +112,44 @@ Guion.prototype.recibir = function (e) {
   if (encargo) {
     if (typeof encargo.texto === 'string') this.conFoto = /foto|men[uú]/i.test(encargo.texto);
     if (encargo.tipo) this.tipo = encargo.tipo;
+    this.leerTareas(encargo);
   }
+  if (rastro && rastro.motivo_fallo) this.motivo = String(rastro.motivo_fallo);
   const propias = [];
   if (rastro) propias.push(...this.desdeRastro(rastro, encargo));
   if (encargo && typeof encargo.estado === 'string') {
-    const a = this.desdeEstado(encargo.estado, 'E:' + encargo.estado + ':' + (encargo.actualizado || ''), encargo);
+    const a = this.desdeEstado(encargo.estado, 'E:' + encargo.estado + ':' + (encargo.actualizado || ''), encargo, rastro);
     if (a) propias.push(a);
   }
   const hechas = propias.filter(Boolean);
   if (fresco) hechas.slice(0, -1).forEach((a) => { a.pasada = true; });
   return salida.concat(hechas);
+};
+
+// Los avisos sueltos de la App: no traen hora ni resultado del revisor, así que se actúa lo que dicen y nada más.
+Guion.prototype.desdeAviso = function (e) {
+  const n = ++this.nAviso;
+  if (e.tipo === 'tarea') {
+    const p = ROL_DE_TAREA[e.rol || e.id];
+    if (PIEZAS.includes(p)) this.tareas[p] = e.estado;
+    return []; // solo informa: cada tarea actúa con su paso
+  }
+  if (e.tipo === 'encargo') {
+    if (typeof e.estado !== 'string') { this.desconocidos++; return []; }
+    const encargo = { estado: e.estado, rechazado: e.rechazado === true, sin_cuota: e.sin_cuota === true, pregunta: e.pregunta || null, tareas: e.tareas || [] };
+    this.leerTareas(encargo);
+    const a = this.desdeEstado(e.estado, 'A:' + n, encargo, e.motivo ? { motivo_fallo: e.motivo } : null);
+    return a ? [a] : [];
+  }
+  if (e.tipo === 'paso') {
+    const herramienta = e.herramienta || HERRAMIENTA_DE_HECHO[e.hecho];
+    if (!herramienta) { this.desconocidos++; return []; }
+    const rol = herramienta === 'publicar_pagina' ? 'motor' : e.rol === 'jefe' || e.rol === 'revisor' ? e.rol : 'trabajador';
+    const a = this.desdeHerramienta({ n: 'A' + n, rol, tarea: e.tarea || e.rol, herramienta, resultado: e.resultado || 'ok', entrada: '{}', salida: '{}', sinResultado: true }, []);
+    return a ? [a] : [];
+  }
+  const a = this.desdeDevolucion([{ tarea: e.tarea || e.rol, cuando: 'A' + n, motivo: e.motivo || '', origen: e.origen || null }]);
+  return a ? [a] : [];
 };
 
 Guion.prototype.accion = function (tipo, clave, actores, texto, datos) {
@@ -123,7 +189,8 @@ Guion.prototype.desdeRastro = function (r, encargo) {
       while (k + 1 < nuevos.length && nuevos[k + 1].f === 'd' && nuevos[k + 1].d.cuando === it.d.cuando && nuevos[k + 1].d.motivo === it.d.motivo) {
         k++; this.vistos.add(nuevos[k].clave); grupo.push(nuevos[k].d);
       }
-      salida.push(this.desdeDevolucion(grupo));
+      // En el rastro, una devolución sin «origen» es del revisor (el motor solo marca las de la persona).
+      salida.push(this.desdeDevolucion(grupo.map((d) => Object.assign({}, d, { origen: d.origen || 'revisor' }))));
     }
   }
   return salida.filter(Boolean);
@@ -137,7 +204,7 @@ Guion.prototype.desdeHerramienta = function (h, comps) {
   if (h.resultado && h.resultado !== 'ok') {
     const quien = pieza && pieza !== 'jefe' ? pieza : 'jefe';
     const que = { armar_pagina: 'al armar tu página', publicar_pagina: 'al subir tu página', cartel_qr: 'al imprimir tu cartel', posts: 'al hacer tus posts', comprobar: 'al revisar', guardar_plan: 'al guardar el plan' }[nombre] || 'en un paso';
-    return this.accion('tropiezo', 'x:' + h.n, [quien], `${quien === 'jefe' ? jefe : ETIQUETA[quien] || jefe}: algo falló ${que}. Lo intenta otra vez.`, { pieza: PIEZAS.includes(quien) ? quien : null });
+    return this.accion('tropiezo', 'x:' + h.n, [quien], `${quien === 'jefe' ? jefe : NOMBRE[quien] || jefe} tuvo un problema ${que}.`, { pieza: PIEZAS.includes(quien) ? quien : null });
   }
   const rehacer = (p) => { const r = this.devueltas.has(p) || (this.hechas.has(p) && p !== 'pagina'); this.devueltas.delete(p); this.hechas.add(p); return r; };
   switch (nombre) {
@@ -148,22 +215,29 @@ Guion.prototype.desdeHerramienta = function (h, comps) {
       const tipo = dato(entrada, 'tipo') || this.tipo || null;
       if (tipo) this.tipo = tipo;
       let piezas = dato(h.salida, 'piezas');
-      if (!Array.isArray(piezas) || !piezas.length) piezas = PIEZAS.slice();
-      piezas = piezas.filter((p) => PIEZAS.includes(p));
+      if (!Array.isArray(piezas) || !piezas.length) piezas = Object.keys(this.tareas); // los avisos de la App: las tareas que creó el plan
+      if (!piezas.length) piezas = PIEZAS.slice();
+      piezas = enOrden(new Set(piezas.map((p) => ROL_DE_TAREA[p] || p)));
+      this.plan = new Set(piezas);
       const n = dato(h.salida, 'productos');
-      return this.accion('repartir', 'h:' + h.n, ['jefe', ...piezas], `${jefe} armó el plan${Number.isFinite(n) ? ` con ${n} productos` : ''} y reparte el trabajo: ${lista(piezas)}.`, { piezas, tipo });
+      const reparto = juntar(piezas.map((p) => `${OFICIO[p]} a ${NOMBRE[p]}`));
+      return this.accion('repartir', 'h:' + h.n, ['jefe', ...piezas], `${jefe} armó el plan${Number.isFinite(n) ? ` con ${n} productos` : ''} y reparte el trabajo: ${reparto}.`, { piezas, tipo });
     }
     case 'armar_pagina': {
       const r = this.devueltas.has('pagina');
       this.devueltas.delete('pagina'); this.hechas.add('pagina');
-      return this.accion('armar_pagina', 'h:' + h.n, ['pagina'], r ? 'Página: vuelve a armar tu página con el cambio.' : 'Página: arma tu página, bloque por bloque.', { rehacer: r });
+      return this.accion('armar_pagina', 'h:' + h.n, ['pagina'], r ? 'Lupe vuelve a armar tu página con el cambio.' : 'Lupe arma tu página.', { rehacer: r });
     }
     case 'publicar_pagina':
-      if (h.rol === 'motor') return this.accion('subir_piezas', 'h:' + h.n, ['cartel', 'posts'], 'La cuadrilla sube tu cartel y tus posts junto a tu página, para que los puedas compartir.', {});
-      return this.accion('publicar_pagina', 'h:' + h.n, ['pagina'], 'Página: sube tu página a internet.', {});
+      if (h.rol === 'motor') {
+        const subidas = this.piezasDelEncargo().filter((p) => p !== 'pagina');
+        if (!subidas.length) return null;
+        return this.accion('subir_piezas', 'h:' + h.n, subidas, `La cuadrilla sube ${lista(subidas)} junto a tu página, para que los puedas compartir.`, { piezas: subidas });
+      }
+      return this.accion('publicar_pagina', 'h:' + h.n, ['pagina'], 'Lupe sube tu página a internet.', {});
     case 'cartel_qr': {
       const r = rehacer('cartel');
-      return this.accion('imprimir_cartel', 'h:' + h.n, ['cartel'], r ? 'Cartel: vuelve a imprimir tu cartel con el código QR.' : 'Cartel: imprime tu cartel con el código QR.', { rehacer: r });
+      return this.accion('imprimir_cartel', 'h:' + h.n, ['cartel'], r ? 'Toño vuelve a imprimir tu cartel con el código QR.' : 'Toño imprime tu cartel con el código QR.', { rehacer: r });
     }
     case 'posts': {
       const r = rehacer('posts');
@@ -171,13 +245,18 @@ Guion.prototype.desdeHerramienta = function (h, comps) {
       if (!Number.isFinite(n)) n = dato(h.entrada, 'cantidad');
       if (!Number.isFinite(n)) n = 3;
       n = Math.max(1, Math.min(5, n));
-      return this.accion('escribir_posts', 'h:' + h.n, ['posts'], `Posts: ${r ? 'vuelve a escribir' : 'escribe'} ${n} publicaciones para tus redes.`, { n, rehacer: r });
+      return this.accion('escribir_posts', 'h:' + h.n, ['posts'], `Rosa ${r ? 'vuelve a escribir' : 'escribe'} ${n} publicaciones para tus redes.`, { n, rehacer: r });
     }
     case 'guardar_lectura': {
       const n = dato(h.salida, 'productos');
-      return this.accion('leer_menu', 'h:' + h.n, ['revisor'], `Revisor: vuelve a leer tu menú con su lupa${Number.isFinite(n) ? ` (${n} productos)` : ''} para comparar los precios.`, {});
+      return this.accion('leer_menu', 'h:' + h.n, ['revisor'], `Don Beto vuelve a leer tu menú con su lupa${Number.isFinite(n) ? ` (${n} productos)` : ''} para comparar los precios.`, {});
     }
     case 'comprobar': {
+      const piezas = this.piezasDelEncargo();
+      if (h.sinResultado) {
+        // Sin el comprobante no se sabe qué pasó: camina con la lupa y no sella nada. Sella «listo» o marca «devuelta».
+        return this.accion('sellar', 'h:' + h.n, ['revisor'], 'Don Beto comprueba cada pieza con su lupa.', { marcas: {}, piezas });
+      }
       const fin = ms(h.fin), ini = ms(h.inicio);
       let comp = comps.find((c) => { const t = ms(c.cuando); return t >= ini - 1000 && t <= fin + 3000; });
       let todoOk = dato(h.salida, 'todo_ok');
@@ -191,13 +270,14 @@ Guion.prototype.desdeHerramienta = function (h, comps) {
       }
       if (!Array.isArray(fallas)) fallas = [];
       if (typeof todoOk !== 'boolean') todoOk = fallas.length === 0;
+      // Solo se sella lo que existe: las piezas del plan o las que se hicieron.
       const marcas = {};
-      PIEZAS.forEach((p) => { marcas[p] = 'ok'; });
-      fallas.forEach((f) => { marcas[piezaDePrueba(f)] = 'fallo'; });
-      if (todoOk) return this.accion('sellar', 'h:' + h.n, ['revisor'], `Revisor: comprobó ${Number.isFinite(pruebas) ? pruebas + ' pruebas' : 'cada pieza'} con su lupa y sella todo con la palomita azul.`, { marcas });
-      const malas = PIEZAS.filter((p) => marcas[p] === 'fallo');
+      piezas.forEach((p) => { marcas[p] = 'ok'; });
+      fallas.forEach((f) => { const p = piezaDePrueba(f); if (p in marcas) marcas[p] = 'fallo'; });
+      if (todoOk) return this.accion('sellar', 'h:' + h.n, ['revisor'], `Don Beto comprobó ${Number.isFinite(pruebas) ? pruebas + ' pruebas' : 'cada pieza'} con su lupa y le pone a cada pieza su sello de «Revisado».`, { marcas, piezas });
+      const malas = piezas.filter((p) => marcas[p] === 'fallo');
       const n = fallas.length || 1;
-      return this.accion('marcar', 'h:' + h.n, ['revisor'], `Revisor: ${n === 1 ? '1 prueba no pasó' : n + ' pruebas no pasaron'}${fallas[0] ? ` («${fallas[0]}»)` : ''}. Marca en rojo ${lista(malas)}.`, { marcas });
+      return this.accion('marcar', 'h:' + h.n, ['revisor'], `Don Beto: ${n === 1 ? '1 prueba no pasó' : n + ' pruebas no pasaron'}${fallas[0] ? ` («${fallas[0]}»)` : ''}. Marca «No pasa» en ${lista(malas)}.`, { marcas, piezas });
     }
     case 'devolver':
       return null; // la devolución misma llega en rastro.devoluciones, con su motivo: ahí actúa
@@ -215,11 +295,15 @@ Guion.prototype.desdeDevolucion = function (grupo) {
   const motivo = String(grupo[0].motivo || '').trim();
   const conMotivo = motivo && motivo.length <= 110 && sinDirecciones(motivo) ? `: ${motivo}` : '';
   const clave = 'd:' + piezas.join(',') + ':' + grupo[0].cuando;
+  const los = piezas.length > 1 || piezas[0] === 'posts' ? 'los' : 'lo';
   if (grupo[0].origen === 'persona') {
-    return this.accion('devolver', clave, ['jefe', ...piezas], `Con tu respuesta, ${this.nombreJefe()} devuelve ${lista(piezas)} para rehacer${piezas.length > 1 ? 'los' : 'lo'}${conMotivo}.`, { piezas, origen: 'persona' });
+    return this.accion('devolver', clave, ['jefe', ...piezas], `Con tu respuesta, ${this.nombreJefe()} le pide a ${nombres(piezas)} que rehagan ${lista(piezas)}${conMotivo}.`.replace(/a (\S+) que rehagan/, (m, x) => (piezas.length === 1 ? `a ${x} que rehaga` : m)), { piezas, origen: 'persona' });
   }
-  const quien = juntar(piezas.map((p) => ETIQUETA[p]));
-  return this.accion('devolver', clave, ['revisor', ...piezas], `Revisor: le devuelve ${lista(piezas)} a ${quien} para que ${piezas.length > 1 ? 'los rehagan' : 'lo rehaga'}${conMotivo}.`, { piezas, origen: 'revisor' });
+  if (grupo[0].origen === 'revisor' || conMotivo) {
+    return this.accion('devolver', clave, ['revisor', ...piezas], `Don Beto le devuelve ${lista(piezas)} a ${nombres(piezas)} para que ${piezas.length > 1 ? 'los rehagan' : los + ' rehaga'}${conMotivo}.`, { piezas, origen: 'revisor' });
+  }
+  // Un aviso de la App sin motivo ni origen: se sabe qué vuelve, no quién lo pidió.
+  return this.accion('devolver', clave, piezas, `Hay que rehacer ${lista(piezas)}: ${piezas.length > 1 ? 'vuelven' : 'vuelve'} con ${nombres(piezas)}.`, { piezas, origen: null });
 };
 
 Guion.prototype.desdeEstado = function (estado, clave, encargo, rastro) {
@@ -241,19 +325,40 @@ Guion.prototype.desdeEstado = function (estado, clave, encargo, rastro) {
       let de = encargo && encargo.estado === 'necesita_tu_ayuda' && encargo.pregunta && encargo.pregunta.de;
       if (!de) de = this.ultimoRol === 'revisor' ? 'revisor' : 'jefe';
       if (this.ultima && this.ultima.tipo === 'preguntar' && de === 'jefe') return null; // la herramienta «preguntar» ya alzó la mano
-      return this.accion('preguntar', clave, [de], de === 'revisor' ? 'Revisor: alza la mano. Quiere confirmar un precio contigo.' : `${jefe} alza la mano: tiene una pregunta para ti.`, { quien: de });
+      return this.accion('preguntar', clave, [de], de === 'revisor' ? 'Don Beto alza la mano: quiere confirmar un precio contigo.' : `${jefe} alza la mano: tiene una pregunta para ti.`, { quien: de });
     }
-    case 'trabajando':
-      return this.accion('trabajar', clave, PIEZAS.slice(), 'Página, Cartel y Posts se ponen a trabajar.', {});
+    case 'trabajando': {
+      // Trabaja solo quien tiene algo pendiente: lo devuelto, y del plan lo que aún no se hace.
+      const s = new Set(this.devueltas);
+      const base = this.plan ? [...this.plan] : Object.keys(this.tareas).filter((p) => this.tareas[p] !== 'lista');
+      base.forEach((p) => { if (!this.hechas.has(p)) s.add(p); });
+      const quienes = enOrden(s);
+      if (!quienes.length) return this.accion('trabajar', clave, [], 'La cuadrilla sigue con tu encargo.', { piezas: [] });
+      return this.accion('trabajar', clave, quienes, `${nombres(quienes)} ${quienes.length > 1 ? 'se ponen' : 'se pone'} a trabajar en ${lista(quienes)}.`, { piezas: quienes });
+    }
     case 'revisando':
-      return this.accion('revisar', clave, ['revisor'], 'Revisor: toma su lupa para revisar cada pieza.', {});
-    case 'listo':
-      return this.accion('listo', clave, ['jefe', 'pagina', 'cartel', 'posts', 'revisor'], '¡Listo! Tu encargo está terminado y revisado.', {});
+      return this.accion('revisar', clave, ['revisor'], 'Don Beto toma su lupa para revisar cada pieza.', {});
+    case 'listo': {
+      if (encargo) Object.keys(this.tareas).forEach((p) => { if (this.tareas[p] === 'lista') this.hechas.add(p); });
+      const piezas = this.piezasDelEncargo();
+      return this.accion('listo', clave, ['jefe', ...piezas, 'revisor'], '¡Listo! Tu encargo está terminado y revisado.', { piezas });
+    }
     case 'fallo': {
       const rechazado = encargo && encargo.rechazado === true;
-      if (rechazado) return this.accion('rechazo', clave, ['jefe'], `${jefe} niega con la cabeza: este encargo no lo podemos hacer.`, {});
-      const motivo = (rastro && rastro.motivo_fallo) || '';
-      return this.accion('fallo', clave, ['jefe'], `${jefe} se encoge de hombros: ${motivo && sinDirecciones(motivo) ? motivo.replace(/^el jefe /i, "").replace(/^./, (c) => c.toLowerCase()) : 'no pudimos terminar tu encargo.'}`, {});
+      const tareaMala = encargo && Array.isArray(encargo.tareas) ? encargo.tareas.find((t) => t && t.estado === 'fallo' && t.detalle) : null;
+      const detalle = tareaMala ? String(tareaMala.detalle) : '';
+      if (rechazado) {
+        const por = detalle && sinDirecciones(detalle) && detalle.length <= 160 ? ` ${detalle}` : '';
+        return this.accion('rechazo', clave, ['jefe'], `${jefe} niega con la cabeza: este encargo no lo podemos hacer.${por}`, {});
+      }
+      if (encargo && encargo.sin_cuota === true) {
+        // No es un fracaso de la persona: es una pausa de nuestro lado.
+        return this.accion('pausa', clave, ['jefe'], `${jefe} hace una pausa. ${detalle && sinDirecciones(detalle) ? detalle : SIN_CUOTA}`, {});
+      }
+      if (rastro && rastro.motivo_fallo) this.motivo = String(rastro.motivo_fallo);
+      const motivo = [this.motivo, detalle].find((m) => m && sinDirecciones(m) && m.length <= 200) || '';
+      const dicho = motivo ? motivo.replace(/^el jefe /i, '').replace(/\.?$/, '.').replace(/^./, (c) => c.toLowerCase()) : 'no pudimos terminar tu encargo.';
+      return this.accion('fallo', clave, ['jefe'], `${jefe} se encoge de hombros: ${dicho} Puedes intentarlo otra vez con más detalle de tu negocio.`, { motivo });
     }
     default:
       this.desconocidos++;
@@ -263,22 +368,26 @@ Guion.prototype.desdeEstado = function (estado, clave, encargo, rastro) {
 
 // ---------------------------------------------------------------------------------------------
 // Lo que la persona elige en «Tu cuadrilla». Se guarda en este navegador.
+// Sin los colores que ya llevan Lupe (nopal), Toño (grana), Rosa (rosa mexicano) y Don Beto (negro).
 const CLAVE = 'cuadrilla:personaje';
 const COLORES = {
-  anil: ['Añil', '#2A4FA8'], grana: ['Grana', '#B0302A'], nopal: ['Nopal', '#3C7A4A'],
-  cempa: ['Cempasúchil', '#E39A12'], rosa: ['Rosa mexicano', '#D23A78'],
+  anil: ['Añil', '#2A4FA8'], cempa: ['Cempasúchil', '#E39A12'], turquesa: ['Turquesa', '#1E8C8A'], barro: ['Barro', '#9A5631'],
 };
 const PRENDAS = { auto: 'Según mi negocio', sombrero: 'Sombrero', gorra: 'Gorra', paliacate: 'Paliacate' };
-const AJUSTE_BASE = { nombre: 'Chuy', color: 'anil', prenda: 'auto' };
+const PEINADOS = { corto: 'Corto', trenzas: 'Trenzas', chongo: 'Chongo' };
+const QUIEN = { jefe: 'Jefe', jefa: 'Jefa' };
+const AJUSTE_BASE = { nombre: 'Chuy', quien: 'jefe', color: 'anil', peinado: 'corto', prenda: 'auto' };
 function limpiarAjuste(a) {
   const r = Object.assign({}, AJUSTE_BASE);
   if (a && typeof a === 'object') {
     if (typeof a.nombre === 'string' && a.nombre.trim()) r.nombre = a.nombre.replace(/[<>]/g, '').trim().slice(0, 18);
+    if (QUIEN[a.quien]) r.quien = a.quien;
     if (COLORES[a.color]) r.color = a.color;
+    if (PEINADOS[a.peinado]) r.peinado = a.peinado;
     if (PRENDAS[a.prenda]) r.prenda = a.prenda;
   }
   return r;
 }
 const prendaPara = (ajuste, tipo) => (ajuste.prenda !== 'auto' ? ajuste.prenda : PRENDA_POR_TIPO[tipo] || 'sombrero');
 
-export { Guion, limpiarAjuste, prendaPara, piezaDePrueba, COLORES, PRENDAS, PRENDA_TEXTO, CLAVE };
+export { Guion, limpiarAjuste, prendaPara, piezaDePrueba, COLORES, PRENDAS, PEINADOS, QUIEN, PRENDA_TEXTO, CLAVE, NOMBRE, OFICIO };

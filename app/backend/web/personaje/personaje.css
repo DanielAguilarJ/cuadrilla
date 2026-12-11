@@ -15,7 +15,7 @@
 }
 /* de 360 a 1280 px: ancha en una fila; mediana y angosta en dos filas (escena.js elige por proporción) */
 @container (max-width: 900px) { .cp-escena { aspect-ratio: 16 / 9; } }
-@container (max-width: 520px) { .cp-escena { aspect-ratio: 3 / 2; } }
+@container (max-width: 520px) { .cp-escena { aspect-ratio: 4 / 3; } }
 .cp-lienzo, .cp-quieta { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .cp-quieta { object-fit: contain; }
 .cp-linea {
@@ -55,7 +55,7 @@
   .cp-hoja-campos { grid-area: campos; }
   .cp-botones { grid-area: botones; }
 }
-@media (max-width: 719px) { .cp-hoja .cp-previa { aspect-ratio: auto; height: min(26vh, 220px); } }
+@media (max-width: 719px) { .cp-hoja .cp-previa { aspect-ratio: auto; height: min(22vh, 180px); } }
 .cp-hoja-cabeza h2 { margin: 0; font-family: var(--letra-titulo, ui-serif, Georgia, serif); font-size: var(--t-titulo, 1.3125rem); }
 .cp-hoja-cabeza p { margin: 4px 0 0; color: var(--tinta-suave, #5B544C); font-size: var(--t-chico, 0.9375rem); }
 .cp-previa {

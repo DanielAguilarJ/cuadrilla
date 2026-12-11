@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Guion, limpiarAjuste, prendaPara, piezaDePrueba } from '../guion.js';
+import { Guion, limpiarAjuste, prendaPara, piezaDePrueba, COLORES } from '../guion.js';
 
 const fixture = (n) => JSON.parse(fs.readFileSync(new URL(`../fixtures/${n}.json`, import.meta.url)));
 const nuevo = () => new Guion({ nombreJefe: () => 'Chuy' });
@@ -130,7 +130,12 @@ test('la línea no muestra direcciones de máquina', () => {
 });
 
 test('ajustes de «Tu cuadrilla»: se limpian y el jefe se viste según el negocio', () => {
-  assert.deepEqual(limpiarAjuste({ nombre: '  <b>Lupita</b> con un nombre larguísimo  ', color: 'morado', prenda: 'casco' }), { nombre: 'bLupita/b con un n', color: 'anil', prenda: 'auto' });
+  assert.deepEqual(limpiarAjuste({ nombre: '  <b>Lupita</b> con un nombre larguísimo  ', color: 'morado', prenda: 'casco' }), { nombre: 'bLupita/b con un n', quien: 'jefe', color: 'anil', peinado: 'corto', prenda: 'auto' });
+  assert.deepEqual(limpiarAjuste({ nombre: 'Doña Chayo', quien: 'jefa', color: 'turquesa', peinado: 'trenzas', prenda: 'gorra' }), { nombre: 'Doña Chayo', quien: 'jefa', color: 'turquesa', peinado: 'trenzas', prenda: 'gorra' });
+  // Los colores que ya llevan Lupe, Toño, Rosa y Don Beto no se ofrecen (r6, punto 8): un ajuste viejo vuelve a añil.
+  ['nopal', 'grana', 'rosa'].forEach((c) => assert.equal(limpiarAjuste({ color: c }).color, 'anil'));
+  const usados = ['#3C7A4A', '#B0302A', '#D23A78', '#2B2622'];
+  Object.values(COLORES).forEach(([, hex]) => assert.ok(!usados.includes(hex.toUpperCase()), hex));
   assert.equal(prendaPara({ prenda: 'auto' }, 'comida'), 'paliacate');
   assert.equal(prendaPara({ prenda: 'auto' }, 'servicio'), 'gorra');
   assert.equal(prendaPara({ prenda: 'auto' }, null), 'sombrero');
@@ -142,4 +147,82 @@ test('cada prueba del comprobante va a su pieza', () => {
   assert.equal(piezaDePrueba('Posts para redes'), 'posts');
   assert.equal(piezaDePrueba('Botones de WhatsApp'), 'pagina');
   assert.equal(piezaDePrueba('Precio: Tamal de dulce'), 'pagina');
+});
+
+// ---- r2 (revision/r6-personaje.md) ----------------------------------------------------------------
+
+test('punto 1: cada frase nombra a su muñeca en tercera persona, sin «Página:» ni «bloque por bloque»', () => {
+  const acc = correr(fixture('preguntas'));
+  const de = (t) => acc.find((a) => a.tipo === t).texto;
+  assert.equal(de('armar_pagina'), 'Lupe arma tu página.');
+  assert.equal(de('imprimir_cartel'), 'Toño imprime tu cartel con el código QR.');
+  assert.equal(de('escribir_posts'), 'Rosa escribe 3 publicaciones para tus redes.');
+  assert.match(de('repartir'), /tu página a Lupe, tu cartel a Toño y tus posts a Rosa/);
+  acc.forEach((a) => assert.ok(!/^(Página|Cartel|Posts|Revisor):|bloque por bloque/.test(a.texto), a.texto));
+  const dev = correr(fixture('devolucion')).find((a) => a.tipo === 'devolver');
+  assert.equal(dev.texto, 'Don Beto le devuelve tu cartel a Toño para que lo rehaga.');
+});
+
+test('punto 3: «trabajar» mueve solo a quien tiene una pieza pendiente o devuelta', () => {
+  const tr = correr(fixture('devolucion')).filter((a) => a.tipo === 'trabajar');
+  assert.deepEqual(tr.map((a) => a.actores), [['pagina', 'cartel', 'posts'], ['cartel']]);
+  const g = nuevo();
+  g.recibir({ encargo: { id: 's', estado: 'planeando', tareas: [] }, rastro: { id: 's', historial: [{ estado: 'planeando', cuando: '2026-12-11T06:00:00Z' }], herramientas: [{ n: 1, rol: 'jefe', tarea: 'jefe', herramienta: 'cuadrilla_guardar_plan', inicio: '2026-12-11T06:00:01Z', resultado: 'ok', salida: '{"piezas": ["pagina"]}' }] } });
+  const [t] = g.recibir({ encargo: { id: 's', estado: 'trabajando', tareas: [] } });
+  assert.deepEqual(t.actores, ['pagina']);
+});
+
+test('punto 3: «listo» y el sello solo llevan las piezas del plan', () => {
+  const g = nuevo();
+  const h = (n, herramienta, extra) => Object.assign({ n, rol: 'trabajador', tarea: 'pagina', herramienta, inicio: `2026-12-11T06:00:0${n}Z`, fin: `2026-12-11T06:00:0${n}Z`, resultado: 'ok' }, extra);
+  const herramientas = [
+    h(1, 'cuadrilla_guardar_plan', { rol: 'jefe', tarea: 'jefe', salida: '{"piezas": ["pagina"]}' }),
+    h(2, 'cuadrilla_armar_pagina'),
+    h(3, 'cuadrilla_comprobar', { rol: 'revisor', tarea: 'revisor', salida: '{"todo_ok": true, "pruebas": 6, "fallas": []}' }),
+  ];
+  const acc = g.recibir({ encargo: { id: 'p', estado: 'recibido', tareas: [] }, rastro: { id: 'p', herramientas: [], historial: [] } })
+    .concat(g.recibir({ encargo: { id: 'p', estado: 'revisando', tareas: [] }, rastro: { id: 'p', herramientas, historial: [] } }))
+    .concat(g.recibir({ encargo: { id: 'p', estado: 'listo', tareas: [] } }));
+  assert.deepEqual(acc.find((a) => a.tipo === 'sellar').datos.marcas, { pagina: 'ok' });
+  assert.deepEqual(acc.find((a) => a.tipo === 'listo').datos.piezas, ['pagina']);
+});
+
+test('punto 7: el fallo dice el motivo real, y sin cuota es una pausa', () => {
+  const g = nuevo();
+  g.recibir({ encargo: { id: 'f', estado: 'planeando', tareas: [] } });
+  const [a] = g.recibir({ encargo: { id: 'f', estado: 'fallo', rechazado: false, tareas: [{ id: 'jefe', rol: 'jefe', estado: 'fallo', detalle: 'No encontré precios en tu foto.' }] } });
+  assert.equal(a.tipo, 'fallo');
+  assert.match(a.texto, /no encontré precios en tu foto\./);
+  const g2 = nuevo();
+  g2.recibir({ encargo: { id: 'q', estado: 'trabajando', tareas: [] } });
+  const [b] = g2.recibir({ encargo: { id: 'q', estado: 'fallo', sin_cuota: true, tareas: [{ id: 'jefe', rol: 'jefe', estado: 'fallo', detalle: 'Cuadrilla se quedó sin turnos de Kiro por ahora. Tu encargo está bien: vuelve a intentarlo en un rato.' }] } });
+  assert.equal(b.tipo, 'pausa');
+  assert.match(b.texto, /Tu encargo está bien/);
+  assert.ok(!/encoge/.test(b.texto));
+});
+
+test('los avisos sueltos de la App (cuadrilla.js) también actúan, en orden y sin inventar resultados', () => {
+  const g = nuevo();
+  const r = (e) => g.recibir(e);
+  const acc = [
+    r({ tipo: 'encargo', estado: 'planeando' }),
+    r({ tipo: 'tarea', id: 'pagina', rol: 'pagina', estado: 'pendiente' }), r({ tipo: 'tarea', id: 'posts', rol: 'redes', estado: 'pendiente' }),
+    r({ tipo: 'paso', tarea: 'jefe', rol: 'jefe', hecho: 'Repartió el trabajo', resultado: 'ok' }),
+    r({ tipo: 'encargo', estado: 'trabajando' }),
+    r({ tipo: 'paso', tarea: 'pagina', rol: 'pagina', hecho: 'Armó tu página', resultado: 'ok' }),
+    r({ tipo: 'paso', tarea: 'posts', rol: 'redes', hecho: 'Hizo tus publicaciones', resultado: 'ok' }),
+    r({ tipo: 'encargo', estado: 'revisando' }),
+    r({ tipo: 'paso', tarea: 'revisor', rol: 'revisor', hecho: 'Comprobó cada pieza', resultado: 'ok' }),
+    r({ tipo: 'devuelta', tarea: 'posts', rol: 'redes' }),
+    r({ tipo: 'paso', tarea: 'raro', rol: 'raro', hecho: 'Algo que no existe', resultado: 'ok' }),
+    r({ tipo: 'encargo', estado: 'listo' }),
+    r({ tipo: 'encargo', estado: 'listo' }),
+  ].flat();
+  assert.deepEqual(acc.map((a) => a.tipo), ['leer_foto', 'repartir', 'trabajar', 'armar_pagina', 'escribir_posts', 'revisar', 'sellar', 'devolver', 'listo']);
+  assert.deepEqual(acc[1].datos.piezas, ['pagina', 'posts']);
+  assert.deepEqual(acc[2].actores, ['pagina', 'posts']);
+  assert.deepEqual(acc[6].datos.marcas, {}); // sin comprobante no se sella nada
+  assert.equal(acc[7].datos.origen, null);
+  assert.deepEqual(acc[8].datos.piezas, ['pagina', 'posts']);
+  assert.equal(g.desconocidos, 1);
 });

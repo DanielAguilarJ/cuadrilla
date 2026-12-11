@@ -31,9 +31,12 @@ try {
     if (t.extra === 'vestidor') {
       await pg.click('#vestidor');
       await pg.waitForTimeout(500);
-      await pg.fill('input[name=nombre]', 'Lupita');
-      await pg.locator('label.cp-op', { hasText: 'Rosa mexicano' }).click();
+      await pg.fill('input[name=nombre]', 'Doña Chayo');
+      await pg.locator('label.cp-op', { hasText: 'Jefa' }).click();
+      await pg.locator('label.cp-op', { hasText: 'Turquesa' }).click();
+      await pg.locator('label.cp-op', { hasText: 'Trenzas' }).click();
       await pg.locator('label.cp-op', { hasText: 'Sombrero' }).click();
+      await pg.evaluate(() => { const h = document.querySelector('#cp-vestidor'); if (h) h.scrollTop = 0; });
       await pg.waitForTimeout(1200);
     }
     const ruta = path.join(salida, t.nombre + '.png');

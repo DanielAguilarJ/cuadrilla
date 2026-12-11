@@ -4,7 +4,7 @@
 // lanza el evento «cuadrilla-personaje-listo». La escena 3D (escena.js + Three.js) se baja aparte y
 // después: la línea en palabras simples funciona aunque la escena no llegue o no haya WebGL.
 // Ninguna llamada lanza error: si algo falla, la App sigue igual.
-import { Guion, limpiarAjuste, prendaPara, COLORES, PRENDAS, PRENDA_TEXTO, CLAVE } from './guion.js';
+import { Guion, limpiarAjuste, prendaPara, COLORES, PRENDAS, PEINADOS, QUIEN, PRENDA_TEXTO, CLAVE } from './guion.js';
 
 const BASE = new URL('.', import.meta.url).href;
 const doc = document;
@@ -35,7 +35,7 @@ function css() {
   doc.head.appendChild(l);
 }
 function vestido() {
-  return { nombre: ajuste.nombre, color: COLORES[ajuste.color][1], prenda: prendaPara(ajuste, tipo), negocio: ficha && ficha.nombre };
+  return { nombre: ajuste.nombre, quien: ajuste.quien, color: COLORES[ajuste.color][1], peinado: ajuste.peinado, prenda: prendaPara(ajuste, tipo), negocio: ficha && ficha.nombre };
 }
 const vivas = () => hechas.filter((a) => !cola.includes(a));
 function ultimaFrase() {
@@ -138,9 +138,39 @@ function desmontar() {
   } catch (err) { anotarError(err); }
 }
 
+// Los avisos sueltos de la App llegan en ráfaga en cada sondeo (encargo, tareas, pasos, devueltas, y luego
+// estado()). Se juntan y se ordenan como pasaron: las tareas informan, los pasos causan el cambio de estado.
+const PRIORIDAD = { tarea: 0, paso: 1, devuelta: 2, encargo: 3, estado: 4 };
+const ESTADO_DE = { pregunta: 'necesita_tu_ayuda', listo: 'listo', error: 'fallo' };
+let lote = [];
+function aLote(e) {
+  lote.push(e);
+  if (lote.length === 1) queueMicrotask(procesarLote);
+}
+function procesarLote() {
+  const l = lote; lote = [];
+  l.map((e, i) => [e, i]).sort((a, b) => (PRIORIDAD[a[0].tipo] - PRIORIDAD[b[0].tipo]) || (a[1] - b[1])).forEach(([e]) => {
+    try {
+      if (e.tipo !== 'estado') { aplicar(guion.recibir(e)); return; }
+      // estado(): solo si el guion aún no lo sabe por los eventos (la App manda los dos).
+      if (e.nombre === 'esperando') {
+        if (guion.estado === null && !hechas.some((a) => a.tipo === 'esperar')) encolar([{ tipo: 'esperar', clave: 's:esperando', actores: ['jefe'], texto: `${ajuste.nombre} y la cuadrilla esperan tu encargo.`, datos: {} }]);
+        return;
+      }
+      aplicar(guion.recibir({ tipo: 'encargo', estado: ESTADO_DE[e.nombre] }));
+    } catch (err) { anotarError(err); }
+  });
+}
+
 function evento(e) {
   try {
-    const nuevas = guion.recibir(e);
+    if (e && typeof e === 'object' && ['encargo', 'tarea', 'paso', 'devuelta'].includes(e.tipo) && !e.encargo && !e.rastro) { aLote(e); return 1; }
+    return aplicar(guion.recibir(e));
+  } catch (err) { anotarError(err); return 0; }
+}
+
+function aplicar(nuevas) {
+  try {
     // El jefe se viste según el tipo de negocio, como un paso propio después del plan (no antes).
     if (guion.tipo && guion.tipo !== tipo) {
       tipo = guion.tipo;
@@ -179,25 +209,17 @@ function fichaPublica(d) {
   } catch (err) { anotarError(err); return false; }
 }
 
-const ESTADOS = {
-  esperando: () => ({ tipo: 'esperar', actores: ['jefe'], texto: `${ajuste.nombre} y la cuadrilla esperan tu encargo.` }),
-  pregunta: () => ({ tipo: 'preguntar', actores: ['jefe'], texto: `${ajuste.nombre} alza la mano: tiene una pregunta para ti.`, datos: { quien: 'jefe' } }),
-  listo: () => ({ tipo: 'listo', actores: ['jefe', 'pagina', 'cartel', 'posts', 'revisor'], texto: '¡Listo! Tu encargo está terminado y revisado.' }),
-  error: () => ({ tipo: 'fallo', actores: ['jefe'], texto: `${ajuste.nombre} se encoge de hombros: no pudimos terminar tu encargo.` }),
-};
+// estado(): pasa por el mismo guion que los eventos, así un estado que ya llegó por evento no se actúa dos veces.
 function estadoPublico(nombre) {
   try {
-    const f = ESTADOS[nombre];
-    if (!f) return false;
-    const a = Object.assign({ clave: 's:' + nombre, datos: {} }, f());
-    const ultima = hechas[hechas.length - 1];
-    if (ultima && ultima.tipo === a.tipo) return false; // ya está así: no se repite
-    encolar([a]);
+    if (nombre !== 'esperando' && !ESTADO_DE[nombre]) return false;
+    aLote({ tipo: 'estado', nombre });
     return true;
   } catch (err) { anotarError(err); return false; }
 }
 
-// ---- «Tu cuadrilla»: tres cosas, vista previa en vivo (la misma escena) y guardado en este navegador ----
+// ---- «Tu cuadrilla»: vista previa en vivo (la misma escena) y guardado en este navegador ----
+const sub = (a) => `Así se ve ${a.quien === 'jefa' ? 'tu jefa' : 'tu jefe'} de cuadrilla. Lo guardamos solo en este navegador.`;
 function abrirVestidor() {
   try {
     css();
@@ -213,11 +235,13 @@ function abrirVestidor() {
         (pinta ? `<span class="cp-muestra" style="background:${color}"></span>` : '') + `<span>${txt}</span></label>`;
     }).join('');
     d.innerHTML = `<form method="dialog" class="cp-hoja-forma">
-      <div class="cp-hoja-cabeza"><h2 id="cp-hoja-titulo" tabindex="-1" autofocus>Tu cuadrilla</h2><p>Así se ve tu jefe de cuadrilla. Lo guardamos solo en este navegador.</p></div>
+      <div class="cp-hoja-cabeza"><h2 id="cp-hoja-titulo" tabindex="-1" autofocus>Tu cuadrilla</h2><p data-sub>${sub(ajuste)}</p></div>
       <div class="cp-previa" aria-hidden="true"></div>
       <div class="cp-hoja-campos">
-        <label class="cp-campo"><span>Nombre del jefe</span><input name="nombre" maxlength="18" autocomplete="off" spellcheck="false"></label>
+        <fieldset><legend>¿Jefa o jefe?</legend><div class="cp-ops">${radios('quien', QUIEN, ajuste.quien, false)}</div></fieldset>
+        <label class="cp-campo"><span>Su nombre</span><input name="nombre" maxlength="18" autocomplete="off" spellcheck="false"></label>
         <fieldset><legend>Color</legend><div class="cp-ops">${radios('color', COLORES, ajuste.color, true)}</div></fieldset>
+        <fieldset><legend>Peinado</legend><div class="cp-ops">${radios('peinado', PEINADOS, ajuste.peinado, false)}</div></fieldset>
         <fieldset><legend>En la cabeza</legend><div class="cp-ops">${radios('prenda', PRENDAS, ajuste.prenda, false)}</div></fieldset>
       </div>
       <div class="cp-botones"><button type="button" class="cp-boton cp-secundario" data-cancelar>Cancelar</button><button class="cp-boton cp-principal" value="listo">Guardar</button></div>
@@ -229,10 +253,10 @@ function abrirVestidor() {
     const escena = vista && vista.escena;
     if (escena) escena.prestar(previa);
     else { const img = doc.createElement('img'); img.className = 'cp-quieta'; img.src = BASE + 'quieta.webp'; img.alt = ''; previa.appendChild(img); }
-    const leerForma = () => limpiarAjuste({ nombre: f.elements.nombre.value, color: f.elements.color.value, prenda: f.elements.prenda.value });
-    const aplicar = () => { ajuste = leerForma(); if (escena) escena.vestir(vestido()); };
-    f.addEventListener('input', aplicar);
-    f.addEventListener('change', aplicar);
+    const leerForma = () => limpiarAjuste({ nombre: f.elements.nombre.value, quien: f.elements.quien.value, color: f.elements.color.value, peinado: f.elements.peinado.value, prenda: f.elements.prenda.value });
+    const alCambiar = () => { ajuste = leerForma(); if (escena) escena.vestir(vestido()); d.querySelector('[data-sub]').textContent = sub(ajuste); };
+    f.addEventListener('input', alCambiar);
+    f.addEventListener('change', alCambiar);
     let guardar = false;
     f.addEventListener('submit', () => { guardar = true; });
     d.querySelector('[data-cancelar]').addEventListener('click', () => d.close());
