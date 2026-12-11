@@ -340,7 +340,6 @@ svg.i-chico { width: 18px; height: 18px; }
   .trabajo .personaje { margin: 20px 0 0; }
   .trabajo .etapa[data-etapa="jefe"] { margin-top: 28px; }
 }
-.personaje .boton { justify-self: start; }
 .encargo-cita { display: flex; gap: 14px; align-items: flex-start; margin-top: 6px; }
 .encargo-cita q { font: 500 1.125rem/1.4 var(--letra-titulo); quotes: "«" "»"; }
 .encargo-cita .foto-mini { width: 52px; height: 52px; border-radius: 8px; flex: none; border: 1px solid var(--linea); object-fit: cover; }
@@ -550,6 +549,7 @@ svg.i-chico { width: 18px; height: 18px; }
 .pieza .botones .boton-secundario { flex: 1 1 auto; padding: 0 16px; white-space: nowrap; }
 .boton-abrir { flex-basis: 100%; }
 .nota-copiar { padding: 10px 12px; border-radius: 10px; background: var(--tinte-cempa); color: var(--tinta); }
+.post-aviso { color: var(--tinta); } /* N3: qué hizo «Compartir» (copió el texto, bajó la imagen) */
 .nota-icono { display: flex; gap: 8px; align-items: flex-start; }
 .nota-icono svg { margin-top: 2px; }
 .pieza-pagina .pieza-vista { padding-bottom: 0; place-items: end center; background: var(--tinte-negocio); }

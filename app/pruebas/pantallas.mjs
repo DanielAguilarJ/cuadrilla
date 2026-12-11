@@ -1,5 +1,5 @@
 // Pase de UX r1 de las pantallas de la persona (entregas/ui-r1.md): errores sin alert(), botones de al menos 44 px,
-// sin nombres de herramientas, «Tus encargos», el ejemplo de la foto, las pruebas técnicas plegadas, «Copiar texto»,
+// sin nombres de herramientas, «Tus encargos», el ejemplo de la foto, las pruebas técnicas plegadas, un «Compartir» por post,
 // copiar sin permiso, el relevo por etapas, el foco y el movimiento reducido. API falsa (api_falsa.mjs), Chrome instalado.
 // Uso: node app/pruebas/pantallas.mjs              las pruebas (sale con 1 si una falla)
 //      node app/pruebas/pantallas.mjs --invertir   cada prueba contra una copia de web/ rota a propósito: debe fallar
@@ -20,7 +20,8 @@ const texto = async (p, sel) => ((await p.locator(sel).first().innerText()) || '
 // window.__pjLlega() lo pone y lanza «cuadrilla-personaje-listo», como el módulo real cuando termina de cargar.
 const PERSONAJE_FALSO = () => {
   window.__pj = [];
-  const P = { montar: (c, o) => window.__pj.push(['montar', c.id, o]), evento: (e) => window.__pj.push(['evento', e]),
+  // montar ocupa lugar, como la escena real (el botón del vestidor ya no está en ese contenedor, N11).
+  const P = { montar: (c, o) => { c.style.minHeight = '200px'; window.__pj.push(['montar', c.id, o]); }, evento: (e) => window.__pj.push(['evento', e]),
     ficha: (f) => window.__pj.push(['ficha', f]), estado: (s) => window.__pj.push(['estado', s]), abrirVestidor: () => window.__pj.push(['vestidor']) };
   window.__pjLlega = () => { window.CuadrillaPersonaje = P; window.dispatchEvent(new Event('cuadrilla-personaje-listo')); };
 };
@@ -303,16 +304,70 @@ const PRUEBAS = {
     const arriba = await p.locator('#c-pruebas > li .prueba-nombre').allInnerTexts();
     return arriba.includes('Al compartir tu enlace se ve una imagen') && (await texto(p, '#c-tecnicas summary')).startsWith('Pruebas técnicas (2)');
   },
-  '«Copiar texto» sale solo en publicaciones que traen texto': async ({ abrir }) => {
-    const p = await abrir('#/e/listo/entrega');
-    const con = await p.locator('[data-copiar-texto]').count();
-    const q = await abrir('#/e/listo-viejo/entrega');
-    const sin = await q.locator('[data-copiar-texto]').count();
-    return con === 3 && sin === 0 && !(await q.locator('.pieza-posts').innerText()).includes('Cada una trae su texto');
+  // N3 (r9-impeccable): un solo «Compartir» por publicación, con su imagen y su texto.
+  'N3: cada publicación tiene un solo «Compartir», sin «Copiar texto», «Descargar» ni «Compartir las 3»': async ({ abrir }) => {
+    const ver = async (hash) => {
+      const p = await abrir(hash);
+      const botones = await p.locator('.lista-posts .post-uno').evaluateAll((l) => l.map((li) => [...li.querySelectorAll('button, a')].map((b) => b.textContent.trim())));
+      const seccion = await p.locator('.pieza-posts').innerText();
+      return { botones, seccion, sobra: await p.locator('.pieza-posts [data-copiar-texto], .pieza-posts a[download], [data-compartir-archivos="posts"]').count() };
+    };
+    const con = await ver('#/e/listo/entrega'), sin = await ver('#/e/listo-viejo/entrega');
+    const uno = (v) => v.botones.length === 3 && v.botones.every((b) => b.length === 1 && b[0] === 'Compartir') && v.sobra === 0 && !v.seccion.includes('Compartir las');
+    return uno(con) && uno(sin) && con.seccion.includes('Al compartir una, va con su texto.') && !sin.seccion.includes('va con su texto');
+  },
+  'N3: «Compartir» manda la imagen de esa publicación con su texto, y copia el texto por si la app no lo pone': async ({ abrir, falsa }) => {
+    const p = await abrir('#/e/listo/entrega', { permisos: ['clipboard-read', 'clipboard-write'], init: () => {
+      window.__compartido = [];
+      navigator.canShare = (d) => !!(d && d.files && d.files.length);
+      navigator.share = async (d) => { window.__compartido.push({ archivos: d.files.map((f) => [f.name, f.type, f.size]), texto: d.text, titulo: d.title }); };
+    } });
+    await espera(300);
+    await p.locator('[data-compartir-post="1"]').click();
+    await espera(300);
+    const [c] = await p.evaluate(() => window.__compartido);
+    const esperado = (await (await fetch(falsa.base + '/api/encargos/listo')).json()).entrega.archivos.filter((a) => a.tipo === 'png')[1].texto;
+    // La API falsa sirve un dibujo SVG de relleno con nombre .png; api.py sirve el PNG de verdad.
+    const ok = !!c && c.archivos.length === 1 && c.archivos[0][0] === 'post-2.png' && c.archivos[0][1].startsWith('image/') && c.archivos[0][2] > 0
+      && c.texto === esperado && (await p.evaluate(() => navigator.clipboard.readText())) === esperado
+      && (await texto(p, '.post-uno:nth-child(2) .post-aviso')) === 'También copiamos el texto, por si tu app no lo pone.';
+    if (!ok) console.log('         compartido: ' + JSON.stringify(c));
+    return ok;
+  },
+  'N3: sin compartir archivos, el mismo toque baja la imagen de esa publicación y copia su texto': async ({ abrir, falsa }) => {
+    const p = await abrir('#/e/listo/entrega', { permisos: ['clipboard-read', 'clipboard-write'], init: () => { navigator.canShare = () => false; } });
+    const bajada = p.waitForEvent('download', { timeout: 3000 }).catch(() => null);
+    await p.locator('[data-compartir-post="2"]').click();
+    const d = await bajada;
+    await espera(300);
+    const esperado = (await (await fetch(falsa.base + '/api/encargos/listo')).json()).entrega.archivos.filter((a) => a.tipo === 'png')[2].texto;
+    return !!d && d.suggestedFilename() === 'post-3.png' && d.url().endsWith('/archivos/listo/piezas/post-3.png')
+      && (await p.evaluate(() => navigator.clipboard.readText())) === esperado
+      && (await texto(p, '.post-uno:nth-child(3) .post-aviso')) === 'Copiamos el texto y bajamos la imagen.';
+  },
+  'N3: si cierra el menú de compartir sin elegir, no se baja ni se copia nada': async ({ abrir }) => {
+    const p = await abrir('#/e/listo/entrega', { init: () => {
+      navigator.canShare = () => true;
+      navigator.share = async () => { throw new DOMException('cancelado', 'AbortError'); };
+    } });
+    let bajadas = 0;
+    p.on('download', () => { bajadas++; });
+    await espera(300);
+    await p.locator('[data-compartir-post="0"]').click();
+    await espera(800);
+    return bajadas === 0 && !(await p.locator('.post-uno:nth-child(1) .post-aviso').isVisible());
+  },
+  'N3: una publicación vieja sin texto se comparte o se baja sola': async ({ abrir }) => {
+    const p = await abrir('#/e/listo-viejo/entrega', { init: () => { navigator.canShare = () => false; } });
+    const bajada = p.waitForEvent('download', { timeout: 3000 }).catch(() => null);
+    await p.locator('[data-compartir-post="0"]').click();
+    const d = await bajada;
+    await espera(200);
+    return !!d && d.suggestedFilename() === 'post-1.png' && (await texto(p, '.post-uno:nth-child(1) .post-aviso')) === 'Bajamos la imagen.';
   },
   'bajo las publicaciones dice dónde subirlas': async ({ abrir }) => {
     const p = await abrir('#/e/listo/entrega');
-    return (await texto(p, '.pieza-posts .posts-donde')) === 'Sirven para tu estado de WhatsApp y para Facebook.';
+    return (await texto(p, '.pieza-posts .posts-donde')) === 'Sirven para Facebook, Instagram y WhatsApp.';
   },
   'la entrega pone la foto que mandó junto a su página': async ({ abrir }) => {
     const p = await abrir('#/e/listo/entrega');
@@ -324,11 +379,6 @@ const PRUEBAS = {
     const p = await abrir('#/e/listo-viejo/entrega');
     await espera(300);
     return (await p.locator('.de-tu-foto').count()) === 0 && (await p.locator('.pieza-pagina').isVisible());
-  },
-  'cada publicación se descarga con su propio enlace': async ({ abrir }) => {
-    const p = await abrir('#/e/listo/entrega');
-    const h = await p.locator('.lista-posts a[download]').evaluateAll((l) => l.map((a) => a.getAttribute('href')));
-    return h.length === 3 && h.every((x, i) => x.endsWith(`post-${i + 1}.png`));
   },
   'copiar con permiso dice «Enlace copiado»': async ({ abrir }) => {
     const p = await abrir('#/e/listo/entrega', { permisos: ['clipboard-read', 'clipboard-write'] });
@@ -461,6 +511,42 @@ const PRUEBAS = {
     await espera(200);
     return p.evaluate(() => (JSON.parse(localStorage.getItem('cuadrilla:negocio') || '{}').whatsapp) === '525512345678');
   },
+  // N5 (r9-impeccable): el número como lo ve en su perfil de WhatsApp, tecleado (pressSequentially respeta el maxlength).
+  'N5: el WhatsApp escrito con +52 o con 521 se acepta, como en Deska': async ({ abrir, falsa }) => {
+    const manda = async (tecleado) => {
+      const p = await abrir('#/e/pregunta-tel');
+      await p.locator('#tel').pressSequentially(tecleado);
+      await p.locator('#formPregunta button[type="submit"]').click();
+      await espera(200);
+      const r = falsa.recibidos.filter((x) => x.ruta === '/api/encargos/pregunta-tel/respuesta').at(-1);
+      const error = await p.locator('#ayudaTel.ayuda-error').count();
+      falsa.recibidos.length = 0;
+      return error ? 'error' : (r && r.cuerpo.respuesta);
+    };
+    const r = [];
+    for (const t of ['+52 55 1234 5678', '+52 1 55 1234 5678', '521 5512345678', '52 55 1234 5678', '55 1234 5678']) r.push(await manda(t));
+    console.log('         respuestas: ' + r.join(', '));
+    return r.every((x) => x === '5512345678');
+  },
+  'N5: un número que no es de 10 dígitos sigue pidiendo los 10, también con +52': async ({ abrir, falsa }) => {
+    const manda = async (tecleado) => {
+      const p = await abrir('#/e/pregunta-tel');
+      await p.locator('#tel').pressSequentially(tecleado);
+      await p.locator('#formPregunta button[type="submit"]').click();
+      await espera(200);
+      const mandado = falsa.recibidos.some((x) => x.ruta === '/api/encargos/pregunta-tel/respuesta');
+      falsa.recibidos.length = 0;
+      return mandado ? 'mandado' : await texto(p, '#ayudaTel');
+    };
+    // «+52 1» con un dígito de menos (12 dígitos que empiezan con 521), 11 dígitos, 9 dígitos y 14 dígitos.
+    const r = [await manda('+52 1 55 1234 567'), await manda('55 1234 56789'), await manda('+52 55 1234 567'), await manda('+52 1 55 1234 56789')];
+    console.log('         avisos: ' + r.join(' | '));
+    return r[0].startsWith('Sobran números') && r[1].startsWith('Sobran números') && r[2].startsWith('Sobran números') && r[3].startsWith('Sobran números');
+  },
+  'N13: el botón del comprobante dice que imprime': async ({ abrir }) => {
+    const p = await abrir('#/e/listo');
+    return (await texto(p, '#c-guardar')) === 'Imprimir comprobante' && !(await p.locator('#s-comprobante').innerText()).includes('Guardar comprobante');
+  },
   // Falla 7 (ensayo-personaje.md): con el módulo real de web/personaje/, ningún evento de la App queda sin acción.
   'con el módulo real del personaje no llega ningún evento desconocido': async ({ abrir }) => {
     const m = [];
@@ -475,8 +561,10 @@ const PRUEBAS = {
     return ok;
   },
   'sin el módulo del personaje no hay contenedor ni botón': async ({ abrir }) => {
-    const p = await abrir('#/e/trabajando');
-    return !(await p.locator('#personaje').isVisible()) && !(await p.locator('#vestidor').isVisible()) && p.errores.length === 0;
+    const p = await abrir('#/e/trabajando'), q = await abrir('#/e/listo/entrega');
+    // Sin el botón dentro, el contenedor vacío ya no ocupa lugar: se mira que quede escondido, no solo que no se vea.
+    return (await p.locator('#personaje').evaluate((x) => x.hidden)) && !(await q.locator('#vestidor').isVisible()) && (await q.locator('#e-piezas').isVisible())
+      && p.errores.length === 0 && q.errores.length === 0;
   },
   'el personaje que llega tarde se monta y recibe el encargo de ahora con su rastro y la ficha, sin estado()': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando', { init: PERSONAJE_FALSO });
@@ -520,11 +608,27 @@ const PRUEBAS = {
     const y = (s) => p.locator(s).first().evaluate((x) => x.getBoundingClientRect().y);
     return (await p.locator('#personaje').isVisible()) && (await y('#personaje')) < (await y('#ficha')) && (await y('#ficha')) < (await y('#relevo .etapa'));
   },
-  '«Vestir a tu cuadrilla» abre el vestidor del personaje': async ({ abrir }) => {
-    const p = await abrir('#/e/trabajando', { init: PERSONAJE_FALSO, personajeYa: true });
+  // N11 (r9-impeccable): vestir a la cuadrilla es un extra del final, no una decisión a mitad del trabajo.
+  'N11: «Vestir a tu cuadrilla» no sale mientras la cuadrilla trabaja': async ({ abrir }) => {
+    for (const hash of ['#/e/planeando', '#/e/trabajando', '#/e/trabajando-mas', '#/e/devuelto', '#/e/revisando', '#/e/pregunta-precio']) {
+      const p = await abrir(hash, { init: PERSONAJE_FALSO, personajeYa: true });
+      if ((await p.locator('#vestidor').isVisible()) || (await p.locator('main:not([hidden])').innerText()).includes('Vestir a tu cuadrilla')) { console.log('         sale en ' + hash); return false; }
+    }
+    return true;
+  },
+  '«Vestir a tu cuadrilla» sale en la entrega, después de «Hacer otro encargo», y abre el vestidor': async ({ abrir }) => {
+    const p = await abrir('#/e/listo/entrega', { init: PERSONAJE_FALSO, personajeYa: true });
     const dice = await texto(p, '#vestidor');
+    const despues = await p.locator('#vestidor').evaluate((b) => { const otro = b.parentElement.querySelector('a[href="#/"]'); return !!otro && !!(otro.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); });
     await p.locator('#vestidor').click();
-    return dice === 'Vestir a tu cuadrilla' && p.evaluate(() => window.__pj.filter((x) => x[0] === 'vestidor').length === 1);
+    return dice === 'Vestir a tu cuadrilla' && despues && (await p.evaluate(() => window.__pj.filter((x) => x[0] === 'vestidor').length === 1));
+  },
+  '«Vestir a tu cuadrilla» aparece en la entrega si el personaje llega tarde': async ({ abrir }) => {
+    const p = await abrir('#/e/listo/entrega', { init: PERSONAJE_FALSO });
+    const antes = await p.locator('#vestidor').isVisible();
+    await p.evaluate(() => window.__pjLlega());
+    await espera(150);
+    return !antes && (await p.locator('#vestidor').isVisible());
   },
   'si el personaje falla, la pantalla sigue y su lugar se esconde': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando', { init: () => { window.CuadrillaPersonaje = { montar() { throw new Error('sin WebGL'); }, estado() {}, ficha() {}, evento() {} }; } });
@@ -573,7 +677,7 @@ const INVERSIONES = [
   ['sin conexión al responder: lo dice en la pregunta, sin alert', 'cuadrilla.js', "decirError(errorP, humano(err, 'respuesta'));", 'alert(err.message);'],
   ['sin conexión al intentar otra vez: lo dice, sin alert', 'cuadrilla.js', "catch (err) { decirError(errorF, humano(err, 'encargo')); }", 'catch (err) { alert(err.message); }'],
   ['si se cae la conexión mientras trabaja, lo dice y sigue intentando', 'cuadrilla.js', "$('#sinConexion').hidden = false;", ''],
-  ['la pantalla de trabajo no muestra nombres de herramientas', 'cuadrilla.js', "const hecho = HECHO[x.herramienta] || 'Trabajó en su parte';", 'const hecho = x.herramienta;'],
+  ['la pantalla de trabajo no muestra nombres de herramientas', 'cuadrilla.js', ": HECHO[x.herramienta] || 'Trabajó en su parte';", ': x.herramienta;'],
   ['cada tarea está en la etapa de quien la hace', 'cuadrilla.js', "const etapaDe = (r) => (r === 'jefe' ? 'jefe' : r === 'revisor' ? 'revisor' : 'ayudantes');", "const etapaDe = () => 'ayudantes';"],
   ['dice qué pasa ahora', 'cuadrilla.js', "$('#ahora').textContent = ahoraTexto(e);", ''],
   ['la pieza que regresó el revisor dice por qué, en palabras', 'cuadrilla.js', "'QR del cartel': 'el código QR no llevaba a tu página'", "'QR del cartel': 'QR del cartel'"],
@@ -615,11 +719,21 @@ const INVERSIONES = [
   ['la opción de precio dice de dónde sale y se manda tal cual llegó', 'cuadrilla.js', '<span class="oculto">, </span>', ''],
   ['las pruebas técnicas van plegadas bajo «Pruebas técnicas (N)»', 'cuadrilla.js', "if (PRUEBA_SIMPLE[f.prueba] || f.resultado !== 'ok') {", 'if (true) {'],
   ['una prueba técnica que falla nunca queda plegada', 'cuadrilla.js', "if (PRUEBA_SIMPLE[f.prueba] || f.resultado !== 'ok') {", 'if (PRUEBA_SIMPLE[f.prueba]) {'],
-  ['«Copiar texto» sale solo en publicaciones que traen texto', 'cuadrilla.js', '${p.texto ? `<button type="button" class="boton boton-secundario" data-copiar-texto', '${true ? `<button type="button" class="boton boton-secundario" data-copiar-texto'],
-  ['bajo las publicaciones dice dónde subirlas', 'cuadrilla.js', 'Sirven para tu estado de WhatsApp y para Facebook.', 'Listas para tus redes.'],
+  ['N3: cada publicación tiene un solo «Compartir», sin «Copiar texto», «Descargar» ni «Compartir las 3»', 'cuadrilla.js', '<button type="button" class="boton boton-secundario" data-compartir-post="${i}"',
+    '<button type="button" class="boton boton-secundario" data-copiar-texto="${i}">Copiar texto</button><button type="button" class="boton boton-secundario" data-compartir-post="${i}"'],
+  ['N3: cada publicación tiene un solo «Compartir», sin «Copiar texto», «Descargar» ni «Compartir las 3»', 'cuadrilla.js', "Sirven para Facebook, Instagram y WhatsApp.</p></section>`;",
+    'Sirven para Facebook, Instagram y WhatsApp.</p><div class="botones"><button type="button" class="boton boton-secundario" data-compartir-archivos="posts">Compartir las ${n}</button></div></section>`;'],
+  ['N3: cada publicación tiene un solo «Compartir», sin «Copiar texto», «Descargar» ni «Compartir las 3»', 'cuadrilla.js', "${conTexto ? ' Al compartir una, va con su texto.' : ''}", "${' Al compartir una, va con su texto.'}"],
+  ['N3: «Compartir» manda la imagen de esa publicación con su texto, y copia el texto por si la app no lo pone', 'cuadrilla.js', 'p.texto ? { text: p.texto } : {}', '{}'],
+  ['N3: «Compartir» manda la imagen de esa publicación con su texto, y copia el texto por si la app no lo pone', 'cuadrilla.js', 'const i = Number(b.dataset.compartirPost), p = posts[i]', 'const i = 0, p = posts[i]'],
+  ['N3: «Compartir» manda la imagen de esa publicación con su texto, y copia el texto por si la app no lo pone', 'cuadrilla.js', "if (p.texto && (await copiar(p.texto))) avisar(aviso, 'También copiamos el texto, por si tu app no lo pone.');", ''],
+  ['N3: sin compartir archivos, el mismo toque baja la imagen de esa publicación y copia su texto', 'cuadrilla.js', 'document.body.append(a); a.click(); a.remove();', ''],
+  ['N3: sin compartir archivos, el mismo toque baja la imagen de esa publicación y copia su texto', 'cuadrilla.js', "(await copiar(p.texto)) ? 'Copiamos el texto y bajamos la imagen.'", "false ? 'Copiamos el texto y bajamos la imagen.'"],
+  ['N3: si cierra el menú de compartir sin elegir, no se baja ni se copia nada', 'cuadrilla.js', "if (!err || err.name !== 'AbortError') aMano(p, i, aviso); return;", 'aMano(p, i, aviso); return;'],
+  ['N3: una publicación vieja sin texto se comparte o se baja sola', 'cuadrilla.js', "if (!p.texto) { avisar(aviso, 'Bajamos la imagen.'); return; }", ''],
+  ['bajo las publicaciones dice dónde subirlas', 'cuadrilla.js', 'Sirven para Facebook, Instagram y WhatsApp.', 'Sirven para tu estado de WhatsApp y para Facebook.'],
   ['la entrega pone la foto que mandó junto a su página', 'cuadrilla.js', "img.onload = () => { fig.hidden = false;", 'img.onload = () => { fig.hidden = true;'],
   ['sin foto del encargo no queda un cuadro vacío en la entrega', 'cuadrilla.js', 'if (k < fuentes.length) img.src = fuentes[k]; else fig.remove();', 'if (k < fuentes.length) img.src = fuentes[k]; else fig.hidden = false;'],
-  ['cada publicación se descarga con su propio enlace', 'cuadrilla.js', 'href="${esc(p.url)}" download aria-label', 'href="${esc(p.url)}" aria-label'],
   ['copiar con permiso dice «Enlace copiado»', 'cuadrilla.js', 's.textContent = listo; nota.hidden = true;', 'nota.hidden = true;'],
   ['si no se puede copiar, dice cómo copiarlo a mano', 'cuadrilla.js', '} else {\n        nota.hidden = false;\n      }', '}'],
   ['al cambiar de pantalla el foco va al título', 'cuadrilla.js', 'if (h) h.focus({ preventScroll: true });', ''],
@@ -637,16 +751,28 @@ const INVERSIONES = [
   ['después de «Empezar de cero», un encargo de antes no lo vuelve a recordar', 'cuadrilla.js', 'if (m.desde && creado && Date.parse(creado) < Date.parse(m.desde)) return;', ''],
   ['el WhatsApp que respondió se recuerda para la próxima vez', 'cuadrilla.js', "recordar({ whatsapp: '52' + d }, e.creado);", ''],
   ['sin el módulo del personaje no hay contenedor ni botón', 'cuadrilla.js', "$('#personaje').hidden = !window.CuadrillaPersonaje || pjRoto;", "$('#personaje').hidden = false;"],
-  ['el personaje que llega tarde se monta y recibe el encargo de ahora con su rastro y la ficha, sin estado()', 'cuadrilla.js', "window.addEventListener('cuadrilla-personaje-listo', () => { if (pjUltimo) personaje(...pjUltimo); });", ''],
+  ['el personaje que llega tarde se monta y recibe el encargo de ahora con su rastro y la ficha, sin estado()', 'cuadrilla.js', "window.addEventListener('cuadrilla-personaje-listo', () => { verVestidor(); if (pjUltimo) personaje(...pjUltimo); });", ''],
   ['el personaje que llega tarde se monta y recibe el encargo de ahora con su rastro y la ficha, sin estado()', 'cuadrilla.js', "    pj('evento', { encargo: e, rastro });\n", "    pj('evento', { tipo: 'encargo', estado: e.estado });\n"],
   ['el personaje recibe {encargo, rastro} en cada sondeo y la ficha una sola vez', 'cuadrilla.js', 'if (ficha && f !== pjFicha) { pjFicha = f; pj(\'ficha\', ficha); }', "if (ficha) pj('ficha', ficha); pj('estado', 'esperando');"],
   ['con el personaje a la vista, «listo» se queda 2.5 s en Trabajando y luego pasa al comprobante', 'cuadrilla.js', '    if (festejar(e, m)) {\n', '    if (false) {\n'],
   ['en el celular el personaje va antes de la ficha', 'estilos.css', '  .relevo { display: contents; }\n', ''],
-  ['«Vestir a tu cuadrilla» abre el vestidor del personaje', 'cuadrilla.js', "$('#vestidor').addEventListener('click', () => pj('abrirVestidor'));", ''],
+  ['«Vestir a tu cuadrilla» sale en la entrega, después de «Hacer otro encargo», y abre el vestidor', 'cuadrilla.js', "$('#vestidor').addEventListener('click', () => pj('abrirVestidor'));", ''],
+  ['«Vestir a tu cuadrilla» sale en la entrega, después de «Hacer otro encargo», y abre el vestidor', 'index.html',
+    '<a class="boton boton-secundario" href="#/"><svg class="i"><use href="#i-lapiz"/></svg>Hacer otro encargo</a>\n      <!-- N11', '<!-- N11'],
+  ['N11: «Vestir a tu cuadrilla» no sale mientras la cuadrilla trabaja', 'index.html', '<div class="personaje-escena" id="personajeEscena"></div>',
+    '<div class="personaje-escena" id="personajeEscena"></div><button type="button" class="boton boton-secundario"><svg class="i"><use href="#i-marca"/></svg>Vestir a tu cuadrilla</button>'],
+  ['«Vestir a tu cuadrilla» aparece en la entrega si el personaje llega tarde', 'cuadrilla.js', "() => { verVestidor(); if (pjUltimo)", '() => { if (pjUltimo)'],
+  ['sin el módulo del personaje no hay contenedor ni botón', 'cuadrilla.js', "$('#vestidor').hidden = pjRoto || !P || typeof P.abrirVestidor !== 'function';", "$('#vestidor').hidden = false;"],
+  ['N5: el WhatsApp escrito con +52 o con 521 se acepta, como en Deska', 'cuadrilla.js', "if (d.length === 12 && d.startsWith('52') && d[2] !== '1') d = d.slice(2);", ''],
+  ['N5: el WhatsApp escrito con +52 o con 521 se acepta, como en Deska', 'cuadrilla.js', "else if (d.length === 13 && d.startsWith('521')) d = d.slice(3);", ''],
+  ['N5: el WhatsApp escrito con +52 o con 521 se acepta, como en Deska', 'cuadrilla.js', 'maxlength="20" aria-describedby="ayudaTel"', 'maxlength="14" aria-describedby="ayudaTel"'],
+  ['N5: un número que no es de 10 dígitos sigue pidiendo los 10, también con +52', 'cuadrilla.js', " && d[2] !== '1') d = d.slice(2);", ') d = d.slice(2);'],
+  ['N5: un número que no es de 10 dígitos sigue pidiendo los 10, también con +52', 'cuadrilla.js', '        if (d.length !== 10) {\n          ayuda.textContent', '        if (d.length < 10) {\n          ayuda.textContent'],
+  ['N13: el botón del comprobante dice que imprime', 'index.html', 'Imprimir comprobante</button>', 'Guardar comprobante</button>'],
   ['si el personaje falla, la pantalla sigue y su lugar se esconde', 'cuadrilla.js', "try { P[que](...a); } catch (_) { pjRoto = true; $('#personaje').hidden = true; }", 'P[que](...a);'],
   ['el color del negocio va solo en lo del negocio; marca y botones siguen en azul talavera', 'estilos.css', ':root[data-tipo="comida"] { --negocio: #9A3B0C;', ':root[data-tipo="comida"] { --anil: #9A3B0C; --negocio: #9A3B0C;'],
   ['el color del negocio va solo en lo del negocio; marca y botones siguen en azul talavera', 'estilos.css', '.del-negocio { color: var(--negocio);', '.del-negocio { color: var(--anil);'],
-  ['«Vestir a tu cuadrilla» abre el vestidor del personaje', 'index.html', 'Vestir a tu cuadrilla</button>', 'Tu cuadrilla</button>'],
+  ['«Vestir a tu cuadrilla» sale en la entrega, después de «Hacer otro encargo», y abre el vestidor', 'index.html', 'Vestir a tu cuadrilla</button>', 'Tu cuadrilla</button>'],
   ['A-F2: ninguna pantalla abre con un rótulo chico encima del título', 'index.html', '<h1 class="titulo-grande" id="c-titulo"', '<p class="antetitulo">Comprobante del revisor</p><h1 class="titulo-grande" id="c-titulo"'],
   ['A-F2: ninguna pantalla abre con un rótulo chico encima del título', 'cuadrilla.js', 'let h = `<h1 class="titulo-grande" id="p-texto"', 'let h = `<p class="antetitulo">El jefe de cuadrilla te pregunta:</p><h1 class="titulo-grande" id="p-texto"'],
   ['A-F2: la cinta de la pregunta dice quién la hace', 'cuadrilla.js', "'El revisor necesita algo de ti'", "'El jefe necesita algo de ti'"],

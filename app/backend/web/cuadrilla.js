@@ -591,7 +591,7 @@
       h += `<p class="aviso-publico chico"><svg class="i i-chico"><use href="#i-ojo"/></svg>Este número se va a ver en tu página y en tu cartel.</p>
         <label class="oculto" for="tel">Tu número de WhatsApp, 10 dígitos</label>
         <div class="campo-tel"><span aria-hidden="true">+52</span>
-          <input id="tel" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="10 dígitos" maxlength="14" aria-describedby="ayudaTel"></div>
+          <input id="tel" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="10 dígitos" maxlength="20" aria-describedby="ayudaTel"></div>
         <p class="ayuda-campo chico" id="ayudaTel">Escribe los 10 dígitos, sin el +52.</p>
         <div class="pregunta-acciones"><button class="boton boton-principal boton-ancho" type="submit">Usar este número</button></div>`;
     } else {
@@ -629,7 +629,12 @@
     f.onsubmit = (ev) => {
       ev.preventDefault();
       if (esTel) {
-        const tel = $('#tel'), ayuda = $('#ayudaTel'), d = tel.value.replace(/\D/g, '');
+        const tel = $('#tel'), ayuda = $('#ayudaTel');
+        let d = tel.value.replace(/\D/g, '');
+        // N5 (r9-impeccable): como lo ve en su perfil de WhatsApp, «+52 55…» o «+52 1 55…», igual que en Deska. Ningún
+        // número de 10 dígitos de México empieza con 1: «+52 1» con un dígito de menos no se toma por bueno.
+        if (d.length === 12 && d.startsWith('52') && d[2] !== '1') d = d.slice(2);
+        else if (d.length === 13 && d.startsWith('521')) d = d.slice(3);
         if (d.length !== 10) {
           ayuda.textContent = d.length > 10 ? 'Sobran números: escribe solo los 10 dígitos de tu WhatsApp, sin el +52.' : 'Faltan números: escribe los 10 dígitos de tu WhatsApp.';
           ayuda.classList.add('ayuda-error');
@@ -682,7 +687,8 @@
     $('#c-sello-texto').innerHTML = `${ok} de ${total}<br>${esc(fechaSello(e.actualizado))}`;
     $('#c-ver').href = `#/e/${e.id}/entrega`;
   }
-  // Al guardar o imprimir, el comprobante sale completo, con las pruebas técnicas abiertas.
+  // Al imprimir, el comprobante sale completo, con las pruebas técnicas abiertas. N13 (r9-impeccable): el botón dice
+  // «Imprimir comprobante», porque «Guardar» la obligaba a saber elegir «Guardar como PDF» en el diálogo.
   $('#c-guardar').addEventListener('click', () => window.print());
   window.addEventListener('beforeprint', () => { $('#c-tecnicas').open = true; });
 
@@ -731,7 +737,7 @@
     return i >= 0 ? rev.detalle.slice(i) + ' ' : '';
   }
   function pantallaEntrega(e) {
-    mostrar('s-entrega', 'Tu encargo está listo');
+    mostrar('s-entrega', 'Tu encargo está listo'); verVestidor();
     const en = e.entrega || { resumen: '', enlaces: [], archivos: [], comprobante: [] };
     const { ok, total } = cuenta(en.comprobante || []);
     $('#e-marca span').textContent = `Revisado: ${ok} de ${total} pruebas bien`;
@@ -778,17 +784,15 @@
     if (posts.length) {
       const n = posts.length, conTexto = posts.some((p) => p.texto);
       h += `<section class="tarjeta pieza pieza-posts" aria-labelledby="p-posts">
-        <div><h2 id="p-posts">${n} publicaciones para tus redes</h2><p class="suave">Imágenes listas para subir.${conTexto ? ' Cada una trae su texto para copiar y pegar.' : ''}</p></div>
+        <div><h2 id="p-posts">${n} publicaciones para tus redes</h2><p class="suave">Imágenes listas para subir.${conTexto ? ' Al compartir una, va con su texto.' : ''}</p></div>
         <ol class="lista-posts">${posts.map((p, i) => `<li class="post-uno">
           <img class="post-real" src="${esc(p.url)}" alt="Publicación ${i + 1}">
           ${p.texto ? `<p class="post-texto">${esc(p.texto)}</p>` : ''}
           <div class="botones">
-            ${p.texto ? `<button type="button" class="boton boton-secundario" data-copiar-texto="${i}"><svg class="i"><use href="#i-copiar"/></svg><span>Copiar texto</span></button>` : ''}
-            <a class="boton boton-secundario" href="${esc(p.url)}" download aria-label="Descargar la publicación ${i + 1}"><svg class="i"><use href="#i-descargar"/></svg>Descargar</a>
+            <button type="button" class="boton boton-secundario" data-compartir-post="${i}" aria-label="Compartir la publicación ${i + 1}"><svg class="i"><use href="#i-compartir"/></svg>Compartir</button>
           </div>
-          <p class="nota-copiar chico" role="alert" hidden>No se pudo copiar solo. Mantén presionado el texto y elige «Copiar».</p></li>`).join('')}</ol>
-        <p class="posts-donde nota-icono chico"><svg class="i i-chico"><use href="#i-telefono"/></svg>Sirven para tu estado de WhatsApp y para Facebook.</p>
-        <div class="botones"><button type="button" class="boton boton-secundario" data-compartir-archivos="posts"><svg class="i"><use href="#i-compartir"/></svg>Compartir las ${n}</button></div></section>`;
+          <p class="post-aviso chico" role="status" hidden></p></li>`).join('')}</ol>
+        <p class="posts-donde nota-icono chico"><svg class="i i-chico"><use href="#i-telefono"/></svg>Sirven para Facebook, Instagram y WhatsApp.</p></section>`;
     }
     const todoBien = total > 0 && ok === total;
     h += `<section class="tarjeta pieza pieza-comprobante" aria-labelledby="p-comp">
@@ -818,12 +822,37 @@
       r.selectNodeContents(d); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
       return b.closest('.pila').querySelector('.nota-copiar');
     }));
-    cont.querySelectorAll('[data-copiar-texto]').forEach((b) => botonCopiar(b, posts[Number(b.dataset.copiarTexto)].texto, 'Texto copiado',
-      () => b.closest('.post-uno').querySelector('.nota-copiar')));
+    // N3 (r9-impeccable): un solo «Compartir» por post, con su imagen y su texto. El archivo se prepara al pintar la
+    // entrega, para que share() salga dentro del toque. Si el navegador no comparte archivos, el mismo toque baja la
+    // imagen (primero, mientras dura el toque) y copia el texto. shortcut: en iPhone e Instagram el texto puede no llegar
+    // con share(), por eso también se copia después; un celular de verdad lo confirmaría.
+    const archivos = posts.map((p, i) => fetch(p.url).then((r) => (r.ok ? r.blob() : null))
+      .then((b) => b && new File([b], p.url.split('/').pop() || `publicacion-${i + 1}.png`, { type: b.type || 'image/png' })).catch(() => null));
+    const listos = [];
+    archivos.forEach((a, i) => a.then((f) => { listos[i] = f; }));
+    const avisar = (aviso, t) => { aviso.textContent = t; aviso.hidden = false; anunciar(t); };
+    const aMano = async (p, i, aviso) => {
+      const a = document.createElement('a');
+      a.href = p.url; a.download = p.url.split('/').pop() || `publicacion-${i + 1}.png`;
+      document.body.append(a); a.click(); a.remove();
+      if (!p.texto) { avisar(aviso, 'Bajamos la imagen.'); return; }
+      avisar(aviso, (await copiar(p.texto)) ? 'Copiamos el texto y bajamos la imagen.'
+        : 'Bajamos la imagen. El texto no se pudo copiar solo: mantén presionado el texto y elige «Copiar».');
+    };
+    cont.querySelectorAll('[data-compartir-post]').forEach((b) => b.addEventListener('click', async () => {
+      const i = Number(b.dataset.compartirPost), p = posts[i], aviso = b.closest('.post-uno').querySelector('.post-aviso');
+      const f = listos[i] !== undefined ? listos[i] : await archivos[i];
+      const datos = f && Object.assign({ files: [f], title: p.titulo || `Publicación ${i + 1}` }, p.texto ? { text: p.texto } : {});
+      if (datos && navigator.canShare && navigator.canShare(datos)) {
+        try { await navigator.share(datos); } catch (err) { if (!err || err.name !== 'AbortError') aMano(p, i, aviso); return; }
+        if (p.texto && (await copiar(p.texto))) avisar(aviso, 'También copiamos el texto, por si tu app no lo pone.');
+        return;
+      }
+      aMano(p, i, aviso);
+    }));
     const respaldoPagina = () => pagina && compartir(pagina.titulo, pagina.url);
     cont.querySelectorAll('[data-compartir-archivos]').forEach((b) => b.addEventListener('click', () => {
-      const urls = b.dataset.compartirArchivos === 'cartel' ? [pdf.url] : posts.map((p) => p.url);
-      compartirArchivos(urls, b.dataset.compartirArchivos === 'cartel' ? 'Cartel con QR para imprimir' : 'Publicaciones para tus redes', respaldoPagina);
+      compartirArchivos([pdf.url], 'Cartel con QR para imprimir', respaldoPagina);
     }));
   }
 
@@ -908,7 +937,9 @@
   let festejado = '';
   const festejar = (e, m) => e.estado === 'listo' && !m[2] && pantallaActual === 's-trabajo' && idPintado === e.id && pjMontado && !pjRoto
     && !$('#personaje').hidden && festejado !== e.id;
-  window.addEventListener('cuadrilla-personaje-listo', () => { if (pjUltimo) personaje(...pjUltimo); });
+  // N11 (r9-impeccable): «Vestir a tu cuadrilla» sale en la entrega, después de «Hacer otro encargo», y solo con el módulo.
+  function verVestidor() { const P = window.CuadrillaPersonaje; $('#vestidor').hidden = pjRoto || !P || typeof P.abrirVestidor !== 'function'; }
+  window.addEventListener('cuadrilla-personaje-listo', () => { verVestidor(); if (pjUltimo) personaje(...pjUltimo); });
   $('#vestidor').addEventListener('click', () => pj('abrirVestidor'));
 
   // ---- Ruta y sondeo ------------------------------------------------------------------------

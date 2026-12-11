@@ -146,7 +146,6 @@
            es la que se lee con lector de pantalla. -->
       <div class="personaje" id="personaje" hidden>
         <div class="personaje-escena" id="personajeEscena"></div>
-        <button type="button" class="boton boton-secundario" id="vestidor"><svg class="i"><use href="#i-marca"/></svg>Vestir a tu cuadrilla</button>
       </div>
       <section class="etapa" data-etapa="jefe" aria-labelledby="et-jefe">
         <h2 class="etapa-nombre" id="et-jefe"><span class="etapa-num" aria-hidden="true">1</span>El jefe reparte</h2>
@@ -211,7 +210,7 @@
     </article>
     <div class="botones comprobante-acciones">
       <a class="boton boton-principal" id="c-ver">Ver lo que te entregamos<svg class="i"><use href="#i-flecha"/></svg></a>
-      <button type="button" class="boton boton-secundario" id="c-guardar"><svg class="i"><use href="#i-imprimir"/></svg>Guardar comprobante</button>
+      <button type="button" class="boton boton-secundario" id="c-guardar"><svg class="i"><use href="#i-imprimir"/></svg>Imprimir comprobante</button>
     </div>
   </main>
 
@@ -226,6 +225,8 @@
     <div class="otra-vez">
       <p class="suave">¿Algo no quedó como querías? Haz otro encargo y dinos qué cambiar.</p>
       <a class="boton boton-secundario" href="#/"><svg class="i"><use href="#i-lapiz"/></svg>Hacer otro encargo</a>
+      <!-- N11 (r9-impeccable): vestir a la cuadrilla es un extra del final, no algo que decidir a mitad del trabajo. -->
+      <button type="button" class="boton boton-texto" id="vestidor" hidden><svg class="i"><use href="#i-marca"/></svg>Vestir a tu cuadrilla</button>
     </div>
   </main>
 
