@@ -55,6 +55,8 @@ const firmaPregunta = (d) => (d && d.pregunta ? JSON.stringify([d.pregunta.de ||
 const sigueEnviada = (firma, d) => firma !== undefined && firma !== '' && firma === firmaPregunta(d)
 // «Otro precio» ya lo da «Escribir otra respuesta»: no sale como botón (la API lo conserva), como la App (cuadrilla.js:565).
 const opcionesVisibles = (opciones) => (opciones || []).filter((o) => !/^otro precio$/i.test(String(o).trim()))
+// sin_cuota (núcleo 590be26): a Kiro se le acabaron los turnos. El encargo no estaba mal: es una pausa, no un fallo.
+const esPausa = (d) => !!d && d.estado === 'fallo' && d.sin_cuota === true
 
 function h(tag, props = {}, ...hijos) {
   const el = document.createElement(tag)
@@ -220,7 +222,7 @@ function anunciar(d) {
   if (partes.length) $('anuncio').textContent = partes.join('. ')
 }
 
-const titularDe = (d) => (esRechazo(d) ? 'Este encargo no lo podemos hacer' : TITULARES[d.estado] || d.estado)
+const titularDe = (d) => (esRechazo(d) ? 'Este encargo no lo podemos hacer' : esPausa(d) ? 'Tu encargo quedó en pausa' : TITULARES[d.estado] || d.estado)
 
 // --- sondeo ---------------------------------------------------------------------
 
@@ -415,7 +417,7 @@ const refrescar = {
       ...datos.encargos.map((e) => h('li', {},
         h('button', { class: 'fila-encargo', type: 'button', onclick: () => irA({ nombre: 'encargo', id: e.id }) },
           h('span', { class: 'texto' }, e.texto),
-          pastilla(...(CHIPS[e.estado] || ['pendiente', e.estado, 'espera'])),
+          pastilla(...(esPausa(datos.detalles[e.id]) ? ['pendiente', 'En pausa', 'pausa'] : CHIPS[e.estado] || ['pendiente', e.estado, 'espera'])),
           h('span', { class: 'hora' }, hora(e.creado))))),
     ]
     lista.replaceChildren(...(filas.length ? filas : [h('li', { class: 'vacio' }, 'Todavía no pides nada. Escribe arriba lo que necesitas.')]))
@@ -443,6 +445,7 @@ const refrescar = {
     let sub = `Empezó a las ${hora(d.creado)}`
     if (tareas.length > 1) sub += ` · ${listas} de ${tareas.length} tareas listas`
     if (rechazo) sub = 'El jefe de cuadrilla revisó tu encargo'
+    else if (esPausa(d)) sub = 'Pausa de nuestro lado'
     else if (d.estado === 'fallo') sub = 'Encargo detenido'
     $('d-sub').textContent = sub
     $('d-nota').hidden = !ACTIVOS.has(d.estado)
@@ -458,7 +461,8 @@ const refrescar = {
       h('div', { class: 'tarea-cabeza' },
         h('span', { class: 'icono-caja' }, icono(iconoRol(t))),
         h('span', { class: 'tarea-rol' }, nombreRol(t)),
-        d.estado === 'fallo' && t.estado === 'pendiente' ? pastilla('pendiente', 'No empezó', 'espera') : pastillaTarea(t.estado)),
+        d.estado === 'fallo' && t.estado === 'pendiente' ? pastilla('pendiente', 'No empezó', 'espera')
+          : esPausa(d) && t.estado === 'fallo' ? pastilla('pendiente', 'En pausa', 'pausa') : pastillaTarea(t.estado)),
       h('p', { class: 'tarea-titulo' }, t.titulo),
       h('p', { class: 'tarea-detalle' }, t.detalle || ''))))
   },
@@ -498,10 +502,15 @@ function pintarFallo(d, rechazo) {
   if (d.estado !== 'fallo') return
   const tareas = d.tareas || []
   const fallida = rechazo ? tareas[0] : tareas.find((t) => t.estado === 'fallo') || tareas[0]
+  // En pausa (sin_cuota) el encargo no estaba mal: no se ofrece cambiarlo, y reintentar enseguida vuelve a
+  // fallar, así que «Intentar otra vez» queda como secundario. Igual que la App (c4d1ddd).
+  const pausa = esPausa(d)
   $('f-etiqueta').textContent = rechazo ? 'Por qué' : 'Qué pasó'
   $('f-detalle').textContent = (fallida && fallida.detalle) || ''
   $('f-puede').hidden = !rechazo
   $('b-reintentar').hidden = rechazo
+  $('b-reintentar').className = pausa ? 'secundaria' : 'principal'
+  $('b-cambiar').hidden = pausa
   $('b-whatsapp').hidden = !rechazo
   const publicada = (d.entrega && (d.entrega.enlaces || []).length > 0) ||
     tareas.some((t) => (t.id === 'pagina' || t.rol === 'pagina') && t.estado === 'lista')
