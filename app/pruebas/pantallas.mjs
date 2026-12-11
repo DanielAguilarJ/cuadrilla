@@ -3,6 +3,7 @@
 // copiar sin permiso, el relevo por etapas, el foco y el movimiento reducido. API falsa (api_falsa.mjs), Chrome instalado.
 // Uso: node app/pruebas/pantallas.mjs              las pruebas (sale con 1 si una falla)
 //      node app/pruebas/pantallas.mjs --invertir   cada prueba contra una copia de web/ rota a propósito: debe fallar
+//      --solo <texto>                              con cualquiera de los dos: solo las pruebas cuyo nombre lo contiene
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -454,6 +455,19 @@ const PRUEBAS = {
     await espera(200);
     return p.evaluate(() => (JSON.parse(localStorage.getItem('cuadrilla:negocio') || '{}').whatsapp) === '525512345678');
   },
+  // Falla 7 (ensayo-personaje.md): con el módulo real de web/personaje/, ningún evento de la App queda sin acción.
+  'con el módulo real del personaje no llega ningún evento desconocido': async ({ abrir }) => {
+    const m = [];
+    for (const hash of ['#/e/trabajando', '#/e/trabajando-mas', '#/e/devuelto', '#/e/revisando']) {
+      const p = await abrir(hash, { personajeReal: true });
+      await p.waitForFunction(() => window.CuadrillaPersonaje && window.CuadrillaPersonaje.medidas().montajes > 0, null, { timeout: 10000 });
+      await espera(2500); // un sondeo más: llega el mismo encargo otra vez
+      m.push(await p.evaluate(() => window.CuadrillaPersonaje.medidas()));
+    }
+    const ok = m.every((x) => x.desconocidos === 0 && x.acciones + x.enCola > 0 && !x.error);
+    if (!ok) console.log('         medidas del personaje: ' + JSON.stringify(m.map(({ desconocidos, acciones, enCola, error }) => ({ desconocidos, acciones, enCola, error }))));
+    return ok;
+  },
   'sin el módulo del personaje no hay contenedor ni botón': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando');
     return !(await p.locator('#personaje').isVisible()) && !(await p.locator('#vestidor').isVisible()) && p.errores.length === 0;
@@ -545,6 +559,8 @@ const INVERSIONES = [
   ['la foto se nombra solo si el encargo traía foto', 'cuadrilla.js', "x.herramienta === 'cuadrilla_guardar_lectura' && !conFoto ?", 'false ?'],
   ['la foto se nombra solo si el encargo traía foto', 'cuadrilla.js', "en tu mensaje${conFoto ? ' y tu foto' : ''}:", 'en tu mensaje:'],
   ['en el fallo, «la misma foto» solo si hay una foto que volver a mandar', 'cuadrilla.js', "mismo = gf && gf.foto ? 'el mismo texto y la misma foto'", "mismo = true ? 'el mismo texto y la misma foto'"],
+  ['con el módulo real del personaje no llega ningún evento desconocido', 'cuadrilla.js', "pj('evento', { encargo: e, rastro });", "pj('evento', { estado: e.estado });"],
+  ['con el módulo real del personaje no llega ningún evento desconocido', 'index.html', '<script type="module" src="/web/personaje/personaje.js"></script>', ''],
   ['B6: la ficha dice cómo corregir algo', 'index.html', '¿Algo está mal? Espera a que termine y toca «Hacer otro encargo» para decirnos qué cambiar.', ''],
   ['B8: cuenta pasos, no partes', 'cuadrilla.js', 'pasos listos`', 'partes listas`'],
   ['B9 y B10: el comprobante explica el total y dice lo que hizo el revisor', 'cuadrilla.js', "(nPrecios ? `: ${nPrecios}", "(false ? `: ${nPrecios}"],
@@ -653,7 +669,9 @@ if (process.argv.includes('--invertir')) {
   const sinInversion = soloInv ? [] : Object.keys(PRUEBAS).filter((n) => !INVERSIONES.some(([m]) => m === n));
   if (sinInversion.length) { console.log('  FALLA  pruebas sin inversión: ' + sinInversion.join(', ')); fallas++; }
 } else {
-  const r = await correr(WEB);
+  // --solo <texto>: solo la primera prueba cuyo nombre lo contiene.
+  const solo = process.argv.includes('--solo') ? Object.keys(PRUEBAS).find((n) => n.includes(process.argv[process.argv.indexOf('--solo') + 1])) : null;
+  const r = await correr(WEB, solo);
   for (const [nombre, ok] of Object.entries(r)) {
     if (typeof ok === 'string') { console.log(`         ${nombre}: ${ok}`); if (nombre.endsWith('(error JS)')) fallas++; continue; }
     console.log(`  ${ok ? 'ok   ' : 'FALLA'}  ${nombre}`);
