@@ -1,10 +1,15 @@
 // posts: imágenes PNG de 1080x1080 para redes, cada una con su texto listo para copiar.
 // Entrada: {"negocio", "url", "carpeta_salida", "cantidad"}  Salida: {"posts": [{"png", "texto"}], "portada_productos"}
+// Qué productos lleva cada texto lo decide productosDelPost (lib/comun.mjs), la misma regla con la que comprobar los
+// revisa. 1: presentación, con el número de WhatsApp en grande. 2: la lista con precios. 3: horario y dónde (si la
+// persona los dio) con el QR; si no, cómo pedir con el QR. Del 4 en adelante, un producto por post.
+// Nada se dibuja como botón: un post no se puede tocar (r5-plan-ux, b12). Sin emojis.
 import { mkdirSync, existsSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import QRCode from 'qrcode';
 import {
-  correr, exigir, texto, validarNegocio, esc, precioTexto, ESTILO, abrirChrome, palabras, rutaLocal, leerArchivo, escribirArchivo,
+  correr, exigir, texto, validarNegocio, esc, precioTexto, abrirChrome, palabras, rutaLocal, leerArchivo, escribirArchivo,
+  paleta, papelPicado, numeroLegible, productosDelPost, escHora,
 } from '../lib/comun.mjs';
 
 const TIPOS = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
@@ -17,132 +22,121 @@ function fotoDatos(ruta) {
   return `data:${tipo};base64,${leerArchivo(ruta, 'La foto').toString('base64')}`;
 }
 
-const BASE = `*{margin:0;padding:0;box-sizing:border-box}
+function base(p, fondo) {
+  return `*{margin:0;padding:0;box-sizing:border-box}
 html,body{width:1080px;height:1080px;overflow:hidden}
-body{font-family:${ESTILO.sans};color:${ESTILO.tinta};background:${ESTILO.masa};display:flex;flex-direction:column}
-.picado{height:44px;flex:none;background:radial-gradient(circle at 24px 0,transparent 23px,${ESTILO.chile} 24px) 0 0/48px 44px repeat-x}
-.marca{font-size:26px;letter-spacing:.16em;text-transform:uppercase;color:${ESTILO.hoja};font-weight:700}
-.serif{font-family:${ESTILO.serif}}
-.pie{display:flex;align-items:center;justify-content:space-between;gap:24px;font-size:30px;font-weight:700}
-.pastilla{background:${ESTILO.hoja};color:#fff;border-radius:999px;padding:20px 36px;font-size:32px;font-weight:700;white-space:nowrap}
-.url{color:${ESTILO.suave};font-size:28px;font-weight:600}`;
-
-function tamNombre(nombre, grande, chico) {
-  return nombre.length > 26 ? chico : nombre.length > 16 ? Math.round((grande + chico) / 2) : grande;
+body{font-family:${p.letra};color:${p.tinta};background:${fondo};display:flex;flex-direction:column}
+.picado{height:66px;flex:none;background:${papelPicado({ ...p, hoja: fondo }, 66)}}
+.c{flex:1;display:flex;flex-direction:column;padding:${p.picado ? 58 : 96}px 96px 84px;min-height:0}
+.t{font-family:${p.titulo};font-weight:${p.pesoTitulo}}
+.filete{width:130px;height:12px;border-top:3px solid ${p.precio};border-bottom:3px solid ${p.precio};flex:none}
+.chico{font-size:28px;color:${p.suave}}
+.url{font-size:28px;font-weight:600;color:${p.suave}}`;
 }
 
-// Un nombre de más de 12 letras ya ocupa dos renglones: la lista empieza con 2 productos (comida y
-// servicio). Además, ajustarPortada mide en Chrome y quita productos mientras la lista tape el eslogan
-// o se salga del cuadro (letras anchas, eslogan largo).
-function diseñoPortada(n, url) {
-  return `<style>${BASE}
-.c{flex:1;display:flex;flex-direction:column;padding:90px 90px 80px}
-h1{font-size:${tamNombre(n.nombre, 150, 96)}px;line-height:.98;font-weight:700;margin-top:28px;text-wrap:balance}
-.es{font-style:italic;font-size:52px;color:${ESTILO.chile};margin-top:30px;line-height:1.15;text-wrap:balance}
-.lista{margin-top:auto;margin-bottom:56px;background:${ESTILO.papel};border-radius:28px;padding:10px 40px}
-.lista div{display:flex;justify-content:space-between;gap:24px;padding:20px 0;font-size:34px;border-bottom:3px dashed rgba(42,26,18,.14)}
-.lista div:last-child{border:0}
-.lista b{font-family:${ESTILO.serif};color:${ESTILO.chile};font-size:38px}</style>
-<div class="picado"></div><div class="c"><p class="marca">${palabras(n).marca}</p>
-<h1 class="serif">${esc(n.nombre)}</h1>${n.eslogan ? `<p class="es serif">${esc(n.eslogan)}</p>` : ''}
-<div class="lista">${n.productos.slice(0, n.nombre.length > 12 ? 2 : 3).map((p) => `<div><span>${esc(p.nombre)}</span><b>${esc(precioTexto(p.precio))}</b></div>`).join('')}</div>
-<div class="pie" style="margin-top:0"><span class="pastilla">${palabras(n).pastilla}</span><span class="url">${esc(url)}</span></div></div>`;
+// Más chico cuanto más larga la palabra más larga, para que el nombre no se corte ni deje una sílaba sola.
+function tamNombre(nombre, grande) {
+  const largo = Math.max(...nombre.split(/\s+/).map((x) => x.length), Math.ceil(nombre.length / 2));
+  return Math.round(largo > 16 ? grande * 0.62 : largo > 11 ? grande * 0.8 : grande);
 }
 
-// En servicio, la duración va junto al nombre («Corte de dama · 45 min»). En comida no se agrega nada.
-function conDuracion(n, p) {
-  return n.tipo === 'servicio' && p.duracion ? ` <small>· ${esc(p.duracion)}</small>` : '';
-}
-
-function diseñoMenu(n, url) {
+function diseñoPresentacion(n, url) {
+  const p = paleta(n);
   const w = palabras(n);
-  const lista = n.productos.slice(0, 6);
-  const fila = lista.length > 5 ? 34 : 38;
-  return `<style>${BASE}
-body{background:${ESTILO.papel}}
-.c{flex:1;display:flex;flex-direction:column;padding:72px 90px 70px}
-h2{font-size:96px;line-height:1;margin-top:18px}
-ul{list-style:none;margin-top:38px}
-li{display:flex;justify-content:space-between;align-items:baseline;gap:30px;padding:${lista.length > 5 ? 18 : 24}px 0;border-bottom:3px dashed rgba(42,26,18,.16);font-size:${fila}px}
-li:last-child{border:0}
-li b{font-family:${ESTILO.serif};color:${ESTILO.chile};font-size:${fila + 6}px}
-.pie{margin-top:auto}${n.tipo === 'servicio' ? `\nli small{font-size:${fila - 8}px;color:${ESTILO.suave};font-weight:600;white-space:nowrap}` : ''}</style>
-<div class="picado"></div><div class="c"><p class="marca">${esc(n.nombre)}</p><h2 class="serif">${w.tituloLista}</h2>
-<ul>${lista.map((p) => `<li><span>${esc(p.nombre)}${conDuracion(n, p)}</span><b>${esc(precioTexto(p.precio))}</b></li>`).join('')}</ul>
-<div class="pie"><span class="pastilla">${w.pastilla}</span><span class="url">${esc(url)}</span></div></div>`;
+  return `<style>${base(p, p.hoja)}
+h1{font-size:${tamNombre(n.nombre, 150)}px;line-height:.96;letter-spacing:-.012em;text-wrap:balance}
+.filete{margin-top:40px}
+.es{font-family:${p.titulo};font-style:italic;font-size:50px;line-height:1.18;margin-top:30px;text-wrap:balance}
+.abajo{margin-top:auto;border-top:2px solid ${p.tinta};padding-top:30px}
+.numero{font-size:76px;font-weight:800;letter-spacing:.01em;color:${p.accion};font-variant-numeric:tabular-nums;line-height:1.1;margin-top:6px}</style>
+${p.picado ? '<div class="picado"></div>' : ''}<div class="c"><h1 class="t">${esc(n.nombre)}</h1><div class="filete"></div>${n.eslogan ? `<p class="es">${esc(n.eslogan)}</p>` : ''}
+<div class="abajo"><p class="chico">${w.marca}</p><p class="numero">${esc(numeroLegible(n.whatsapp))}</p><p class="url">${esc(url)}</p></div></div>`;
 }
 
-function diseñoComoPedir(n, url, svgQr) {
-  return `<style>${BASE}
-body{background:${ESTILO.hoja};color:#fff}
-.picado{background:radial-gradient(circle at 24px 0,transparent 23px,${ESTILO.masa} 24px) 0 0/48px 44px repeat-x}
-.c{flex:1;display:grid;grid-template-columns:1fr 400px;gap:60px;align-items:center;padding:70px 90px}
-.marca{color:${ESTILO.masa}}
-h2{font-size:92px;line-height:1;margin-top:20px}
-ol{list-style:none;margin-top:44px;counter-reset:p}
-li{counter-increment:p;display:flex;gap:22px;align-items:center;font-size:36px;margin-bottom:26px;line-height:1.2}
-li::before{content:counter(p);flex:none;width:62px;height:62px;border-radius:50%;background:${ESTILO.masa};color:${ESTILO.tinta};font-family:${ESTILO.serif};font-weight:700;font-size:34px;display:flex;align-items:center;justify-content:center}
-.qr{background:#fff;border-radius:32px;padding:26px}
-.qr svg{display:block;width:100%;height:auto}
-.hor{grid-column:1/-1;font-size:30px;color:${ESTILO.masa};border-top:2px solid rgba(246,231,193,.35);padding-top:28px}</style>
-<div class="picado"></div><div class="c"><div><p class="marca">${esc(n.nombre)}</p><h2 class="serif">${palabras(n).tituloPasos}</h2>
-<ol>${palabras(n).pasos.map((p) => `<li>${esc(p)}</li>`).join('')}</ol></div>
-<div class="qr">${svgQr}</div>
-<p class="hor">${n.horario ? esc(n.horario) + '<br>' : ''}<span style="white-space:nowrap;font-weight:700">${esc(url)}</span></p></div>`;
+function diseñoLista(n, url) {
+  const p = paleta(n);
+  const w = palabras(n);
+  const lista = productosDelPost(n, 1);
+  const fila = lista.length > 4 ? 36 : 42;
+  return `<style>${base(p, p.fondo)}
+.marca{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:34px}
+h2{font-size:100px;line-height:1;margin-top:12px}
+ul{list-style:none;margin-top:44px;border-top:3px solid ${p.tinta}}
+li{display:flex;align-items:baseline;gap:18px;padding:${lista.length > 4 ? 20 : 26}px 0;border-bottom:2px solid ${p.linea};font-size:${fila}px;line-height:1.2}
+li span{min-width:0}
+li small{font-size:${fila - 10}px;color:${p.suave};font-weight:600;white-space:nowrap}
+li i{flex:1}
+li b{color:${p.precio};font-size:${fila + 4}px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pie{margin-top:auto;padding-top:26px}</style>
+${p.picado ? '<div class="picado"></div>' : ''}<div class="c"><p class="marca">${esc(n.nombre)}</p><h2 class="t">${w.tituloLista}</h2>
+<ul>${lista.map((x) => `<li><span>${esc(x.nombre)}${n.tipo === 'servicio' && x.duracion ? ` <small>${esc(x.duracion)}</small>` : ''}</span><i></i><b>${esc(precioTexto(x.precio))}</b></li>`).join('')}</ul>
+<div class="pie"><p class="chico">${w.llamado}</p><p class="url">${esc(url)}</p></div></div>`;
 }
 
-function diseñoProducto(n, url, p) {
-  const foto = fotoDatos(p.foto);
-  const dur = n.tipo === 'servicio' && p.duracion;
-  return `<style>${BASE}
-.c{flex:1;display:flex;flex-direction:column;padding:${foto ? 56 : 90}px 90px 70px}
-.f{width:100%;height:430px;object-fit:cover;border-radius:28px;margin-top:26px}
-h2{font-size:${foto ? 84 : tamNombre(p.nombre, 128, 92)}px;line-height:1;margin-top:${foto ? 30 : 34}px;text-wrap:balance}
-.precio{font-family:${ESTILO.serif};font-weight:700;color:${ESTILO.chile};font-size:${foto ? 70 : 110}px;margin-top:18px}
-.d{font-size:36px;color:${ESTILO.suave};margin-top:14px;line-height:1.3}
-.pie{margin-top:auto}${dur ? `\n.dur{font-size:40px;font-weight:700;color:${ESTILO.hoja};margin-top:10px}` : ''}</style>
-<div class="picado"></div><div class="c"><p class="marca">${esc(n.nombre)}</p>
+// Colores al revés (fondo de tinta) para que el tercero no se parezca a los otros dos.
+function diseñoDonde(n, url, svgQr) {
+  const p = paleta(n);
+  const w = palabras(n);
+  const datos = [];
+  if (n.horario) datos.push(`<div><p class="et">Horario</p><p class="dato">${escHora(n.horario)}</p></div>`);
+  if (n.direccion) datos.push(`<div><p class="et">Dónde estamos</p><p class="dato">${esc(n.direccion)}</p></div>`);
+  const cuerpo = datos.length ? datos.join('') : `<div><p class="et">${w.marca}</p><p class="dato grande">${esc(numeroLegible(n.whatsapp))}</p></div>`;
+  return `<style>${base(p, p.tinta)}
+body{color:${p.hoja}}
+.picado{background:${papelPicado({ ...p, hoja: p.tinta, tinta: p.hoja }, 66)}}
+.marca{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:40px}
+.datos{display:grid;gap:40px;margin-top:56px}
+.et{font-size:28px;color:${p.hoja};opacity:.78}
+.dato{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:${datos.length > 1 ? 54 : 66}px;line-height:1.12;margin-top:8px;text-wrap:balance}
+.dato.grande{font-family:${p.letra};font-weight:800;font-size:84px}
+.abajo{margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;gap:48px}
+.abajo p{font-size:30px;line-height:1.35}
+.abajo b{display:block;font-size:30px;font-weight:600;word-break:break-all}
+.qr{flex:none;width:270px;height:270px;background:#fff;padding:14px;border-radius:12px}
+.qr svg{display:block;width:100%;height:100%}</style>
+${p.picado ? '<div class="picado"></div>' : ''}<div class="c"><p class="marca">${esc(n.nombre)}</p><div class="datos">${cuerpo}</div>
+<div class="abajo"><p>Escanea o entra a<b>${esc(url)}</b></p><div class="qr">${svgQr}</div></div></div>`;
+}
+
+function diseñoProducto(n, url, x) {
+  const p = paleta(n);
+  const w = palabras(n);
+  const foto = fotoDatos(x.foto);
+  const dur = n.tipo === 'servicio' && x.duracion;
+  return `<style>${base(p, p.hoja)}
+.marca{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:34px}
+.f{width:100%;height:400px;object-fit:cover;border-radius:16px;margin-top:30px}
+h2{font-size:${foto ? 80 : tamNombre(x.nombre, 120)}px;line-height:1.02;margin-top:${foto ? 30 : 'auto'};text-wrap:balance}
+.precio{font-weight:800;color:${p.precio};font-size:${foto ? 84 : 150}px;line-height:1;margin-top:22px;font-variant-numeric:tabular-nums}
+.dur{font-size:40px;font-weight:700;color:${p.suave};margin-top:14px}
+.d{font-size:34px;color:${p.suave};margin-top:14px;line-height:1.3}
+.pie{margin-top:auto;padding-top:26px;border-top:2px solid ${p.tinta}}</style>
+${p.picado ? '<div class="picado"></div>' : ''}<div class="c"><p class="marca">${esc(n.nombre)}</p>
 ${foto ? `<img class="f" src="${foto}" alt="">` : ''}
-<h2 class="serif">${esc(p.nombre)}</h2><p class="precio">${esc(precioTexto(p.precio))}</p>${dur ? `<p class="dur">Dura ${esc(p.duracion)}</p>` : ''}${p.descripcion ? `<p class="d">${esc(p.descripcion)}</p>` : ''}
-<div class="pie"><span class="pastilla">${palabras(n).pastilla}</span><span class="url">${esc(url)}</span></div></div>`;
-}
-
-// Quita renglones de la lista de la portada (deja al menos 1) mientras quede a menos de 16 px del
-// eslogan (o del nombre) o el pie se coma más de la mitad del margen de abajo (80 px).
-// Devuelve cuántos renglones quedaron.
-async function ajustarPortada(pagina) {
-  return pagina.evaluate(() => {
-    const lista = document.querySelector('.lista');
-    const arriba = document.querySelector('.es') || document.querySelector('h1');
-    const pie = document.querySelector('.pie');
-    if (!lista || !arriba || !pie) return 0;
-    const choca = () => lista.getBoundingClientRect().top < arriba.getBoundingClientRect().bottom + 16
-      || pie.getBoundingClientRect().bottom > 1080 - 40;
-    while (lista.children.length > 1 && choca()) lista.lastElementChild.remove();
-    return lista.children.length;
-  });
+<h2 class="t">${esc(x.nombre)}</h2><p class="precio">${esc(precioTexto(x.precio))}</p>${dur ? `<p class="dur">Dura ${esc(x.duracion)}</p>` : ''}${x.descripcion ? `<p class="d">${esc(x.descripcion)}</p>` : ''}
+<div class="pie" style="${foto ? '' : 'margin-top:60px'}"><p class="chico">${w.llamado}</p><p class="url">${esc(url)}</p></div></div>`;
 }
 
 function etiqueta(nombre) {
   return '#' + nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]/g, '');
 }
 
+const punto = (s) => (/[.!?…]$/.test(s) ? s : s + '.');
+
+// Los textos solo dicen lo que la persona dio y cómo pedir. Cada producto se escribe «Nombre: $25» (en servicio,
+// «Nombre (45 min): $180»), que es como comprobar los busca.
 function textos(n, url, extra) {
   const servicio = n.tipo === 'servicio';
-  const tags = [etiqueta(n.nombre), ...extra.map(etiqueta), servicio ? '#NegocioLocal' : '#HechoEnMexico'].filter((t, i, a) => t.length > 1 && a.indexOf(t) === i).join(' ');
-  const menu = n.productos.slice(0, 6).map((p) => `• ${p.nombre}${servicio && p.duracion ? ` (${p.duracion})` : ''}: ${precioTexto(p.precio)}`).join('\n');
-  const horario = n.horario ? `\nHorario: ${n.horario}` : '';
-  if (servicio) return {
-    portada: `${n.nombre}${n.eslogan ? ': ' + n.eslogan : ''}.\n${n.descripcion ? n.descripcion + '\n' : ''}Agenda tu cita por WhatsApp desde nuestra página 👉 ${url}\n\n${tags}`,
-    menu: `Nuestros servicios 📋\n${menu}\n\nAgenda tu cita por WhatsApp aquí 👉 ${url}${horario}\n\n${tags}`,
-    pedir: `¿Cómo agendar tu cita? Muy fácil:\n1. Entra a ${url} o escanea el código.\n2. Elige tu servicio.\n3. Toca «Agenda por WhatsApp» y te decimos qué horarios tenemos libres.${n.horario ? '\n' + horario : ''}${n.direccion ? `\nDirección: ${n.direccion}` : ''}\n\n${tags}`,
-    producto: (p) => `${p.nombre}: ${precioTexto(p.precio)}${p.duracion ? `, dura ${p.duracion}` : ''}.${p.descripcion ? ' ' + p.descripcion : ''}\nAgenda tu cita por WhatsApp 👉 ${url}\n\n${tags}`,
-  };
+  const tags = [etiqueta(n.nombre), ...extra.map(etiqueta)].filter((t, i, a) => t.length > 1 && a.indexOf(t) === i).join(' ');
+  const linea = (x) => `${x.nombre}${servicio && x.duracion ? ` (${x.duracion})` : ''}: ${precioTexto(x.precio)}`;
+  const como = servicio ? 'Agenda tu cita por WhatsApp' : 'Haz tu pedido por WhatsApp';
+  const presentacion = punto(`${n.nombre}${n.eslogan ? `: ${n.eslogan}` : ''}`);
+  const datos = [n.horario && `Horario: ${n.horario}`, n.direccion && `Dónde estamos: ${n.direccion}`].filter(Boolean).join('\n');
   return {
-    portada: `${n.nombre}${n.eslogan ? ': ' + n.eslogan : ''}.\n${n.descripcion ? n.descripcion + '\n' : ''}Haz tu pedido por WhatsApp desde nuestra página 👉 ${url}\n\n${tags}`,
-    menu: `Nuestro menú 📋\n${menu}\n\nPide por WhatsApp aquí 👉 ${url}${n.horario ? `\nHorario: ${n.horario}` : ''}\n\n${tags}`,
-    pedir: `¿Cómo pedir? Muy fácil:\n1. Entra a ${url} o escanea el código.\n2. Elige lo que se te antoje.\n3. Toca «Pedir por WhatsApp» y listo.${n.horario ? `\n\nHorario: ${n.horario}` : ''}${n.direccion ? `\nDirección: ${n.direccion}` : ''}\n\n${tags}`,
-    producto: (p) => `${p.nombre} a ${precioTexto(p.precio)}.${p.descripcion ? ' ' + p.descripcion : ''}\nPídelo por WhatsApp 👉 ${url}\n\n${tags}`,
+    presentacion: `${presentacion}\n${n.descripcion ? punto(n.descripcion) + '\n' : ''}${como} al ${numeroLegible(n.whatsapp)} o desde nuestra página: ${url}\n\n${tags}`,
+    lista: `${servicio ? 'Servicios y precios' : 'Menú'} de ${n.nombre}:\n${productosDelPost(n, 1).map((x) => `• ${linea(x)}`).join('\n')}\n\n${como} desde nuestra página: ${url}${datos ? '\n' + datos : ''}\n\n${tags}`,
+    donde: `${datos ? datos + '\n' : ''}${como} desde nuestra página: ${url}\n\n${tags}`,
+    producto: (x) => `${linea(x)}.${x.descripcion ? ' ' + punto(x.descripcion) : ''}\n${servicio ? 'Agenda tu cita por WhatsApp' : 'Pídelo por WhatsApp'} desde nuestra página: ${url}\n\n${tags}`,
   };
 }
 
@@ -163,29 +157,29 @@ correr(async (entrada) => {
   // Campo opcional agregado al contrato: negocio.etiquetas = ["Tamales", "CDMX"] para los hashtags.
   const extra = Array.isArray(entrada.negocio?.etiquetas) ? entrada.negocio.etiquetas.filter((e) => typeof e === 'string').slice(0, 6) : [];
   const t = textos(negocio, url, extra);
-  const piezas = [
-    { html: diseñoPortada(negocio, urlCorta), texto: t.portada, portada: true },
-    { html: diseñoMenu(negocio, urlCorta), texto: t.menu },
-    { html: diseñoComoPedir(negocio, urlCorta, svgQr), texto: t.pedir },
-    ...negocio.productos.map((p) => ({ html: diseñoProducto(negocio, urlCorta, p), texto: t.producto(p) })),
-  ];
-  while (piezas.length < cantidad) piezas.push(...piezas.slice(3)); // más posts que productos: se repiten los destacados.
+  const pieza = (i) => {
+    if (i === 0) return { html: diseñoPresentacion(negocio, urlCorta), texto: t.presentacion };
+    if (i === 1) return { html: diseñoLista(negocio, urlCorta), texto: t.lista };
+    if (i === 2) return { html: diseñoDonde(negocio, urlCorta, svgQr), texto: t.donde };
+    const [x] = productosDelPost(negocio, i); // del 4 en adelante; si hay más posts que productos, se repiten en orden
+    return { html: diseñoProducto(negocio, urlCorta, x), texto: t.producto(x) };
+  };
 
   const posts = [];
-  let portada = 0; // renglones de productos que quedaron en la portada
   const navegador = await abrirChrome();
   try {
     const pagina = await navegador.newPage({ viewport: { width: 1080, height: 1080 }, deviceScaleFactor: 1 });
     for (let i = 0; i < cantidad; i++) {
-      await pagina.setContent(`<!doctype html><html lang="es"><head><meta charset="utf-8"></head><body>${piezas[i].html}</body></html>`, { waitUntil: 'load' });
-      if (piezas[i].portada) portada = await ajustarPortada(pagina);
+      const { html, texto: txt } = pieza(i);
+      await pagina.setContent(`<!doctype html><html lang="es"><head><meta charset="utf-8"></head><body>${html}</body></html>`, { waitUntil: 'load' });
       const png = join(carpeta, `post-${i + 1}.png`);
       escribirArchivo(png, await pagina.screenshot(), `La imagen del post ${i + 1}`);
-      escribirArchivo(join(carpeta, `post-${i + 1}.txt`), piezas[i].texto + '\n', `El texto del post ${i + 1}`);
-      posts.push({ png, texto: piezas[i].texto });
+      escribirArchivo(join(carpeta, `post-${i + 1}.txt`), txt + '\n', `El texto del post ${i + 1}`);
+      posts.push({ png, texto: txt });
     }
   } finally {
     await navegador.close();
   }
-  return { posts, portada_productos: portada };
+  // portada_productos queda en la salida por el contrato: la presentación ya no lleva lista de productos, así que es 0.
+  return { posts, portada_productos: 0 };
 });

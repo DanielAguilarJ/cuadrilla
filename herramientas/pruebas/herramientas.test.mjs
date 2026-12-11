@@ -130,17 +130,23 @@ test('posts: 3 PNG de 1080x1080 con texto que lleva la URL', async () => {
   assert.equal(mal.codigo, 1);
 });
 
-test('posts: con un nombre de 13 a 16 letras la lista de la portada no tapa el eslogan', async () => {
-  // Antes, «Tacos El Güero» (14 letras) con 3 productos dejaba la lista pegada al eslogan (núcleo r3, 19:2x).
+test('posts (b12): sin emojis, la presentación no repite el menú y el tercero dice horario y dónde, solo si la persona los dio', async () => {
   const url = 'https://cuadrilla-demo.pages.dev/';
-  const base = { eslogan: 'Los tacos de siempre, hechos al momento en tu esquina', descripcion: 'Tacos.', whatsapp: NUMERO,
-    productos: [{ nombre: 'Taco al pastor', precio: 18 }, { nombre: 'Taco de suadero', precio: 18 },
-      { nombre: 'Gringa de pastor', precio: 45 }, { nombre: 'Agua de horchata', precio: 25 }] };
-  const largo = await herramienta('posts', { negocio: { ...base, nombre: 'Tacos El Güero' }, url, carpeta_salida: join(tmp, 'portada-14'), cantidad: 3 });
-  assert.equal(largo.codigo, 0, JSON.stringify(largo.json));
-  assert.equal(largo.json.portada_productos, 2);
-  const corto = await herramienta('posts', { negocio: { ...base, nombre: 'Tacos Güero', eslogan: 'Al momento' }, url, carpeta_salida: join(tmp, 'portada-11'), cantidad: 3 });
-  assert.equal(corto.json.portada_productos, 3);
+  const p = await herramienta('posts', { negocio: DEMO, url, carpeta_salida: join(tmp, 'posts-b12'), cantidad: 5 });
+  assert.equal(p.codigo, 0, JSON.stringify(p.json));
+  assert.equal(p.json.portada_productos, 0, 'la presentación ya no lleva lista de productos');
+  for (const post of p.json.posts) {
+    assert.doesNotMatch(post.texto, /\p{Extended_Pictographic}/u, 'sin emojis');
+    assert.doesNotMatch(post.texto, /Muy fácil/);
+  }
+  assert.match(p.json.posts[0].texto, /al 55 0000 0000/, 'la presentación da el número');
+  assert.doesNotMatch(p.json.posts[0].texto, /\$/, 'y ningún precio: la lista va en el segundo');
+  assert.match(p.json.posts[2].texto, /^Horario: Lunes a sábado.*\nDónde estamos: Calle de los Tamales 123/);
+  assert.match(p.json.posts[3].texto, /^Tamal verde de pollo: \$25\. Salsa de tomate verde/);
+  // Sin horario ni dirección, el tercero no inventa nada: da el número y la página.
+  const sin = await herramienta('posts', { negocio: { ...DEMO, horario: '', direccion: '' }, url, carpeta_salida: join(tmp, 'posts-b12-sin'), cantidad: 3 });
+  assert.doesNotMatch(sin.json.posts[2].texto, /Horario|Dónde/);
+  assert.equal(leerQr(sin.json.posts[2].png), url);
 });
 
 test('B1: con CUADRILLA_RAIZ_ARCHIVOS ninguna ruta de entrada o salida sale de la carpeta de los encargos', async () => {
@@ -243,16 +249,37 @@ test('lib: tipo comida por omisión o servicio, y duracion opcional', () => {
   assert.throws(() => validarNegocio({ ...ESTETICA, productos: [{ nombre: 'Corte' }] }), /precio/, 'el precio sigue siendo obligatorio');
 });
 
-test('comida: Tamales sale idéntico a antes del campo tipo (página y textos de los posts)', async () => {
-  const url = 'https://cuadrilla-oficios-tamales.pages.dev/';
+// a6 (r5-plan-ux): antes esta prueba exigía que Tamales saliera idéntico byte a byte, y cualquier rediseño la
+// rompía. Ahora el diseño puede cambiar, pero no los datos: los mismos productos con sus precios y los mismos wa.me
+// que la referencia (pruebas/referencia/tamales), las clases que lee el revisor, nada de terceros y comprobar en verde.
+const productosDe = (h) => [...h.matchAll(/<h3>([^<]*)<\/h3>[\s\S]*?class="precio">([^<]*)</g)].map((m) => `${m[1]} = ${m[2]}`);
+const enlacesWa = (h) => [...h.matchAll(/href="(https:\/\/wa\.me\/[^"]+)"/g)].map((m) => m[1]).sort();
+const lineasLista = (t) => [...t.matchAll(/^• (.+): (\$[\d.,]+)$/gm)].map((m) => `${m[1]} = ${m[2]}`);
+
+test('a6: comida (con y sin tipo) cambia de diseño pero no de datos, y el revisor la sigue leyendo', async () => {
+  const ref = readFileSync(join(REFERENCIA, 'index.html'), 'utf8');
+  assert.equal(productosDe(ref).length, DEMO.productos.length, 'la referencia trae los 5 productos');
   for (const [nombre, negocio] of [['sin-tipo', DEMO], ['tipo-comida', { ...DEMO, tipo: 'comida' }]]) {
-    const a = await herramienta('armar_pagina', { negocio, carpeta_salida: join(tmp, 'igual', nombre, 'sitio') });
+    const carpeta = `sitio-a6-${nombre}`;
+    const a = await herramienta('armar_pagina', { negocio, carpeta_salida: join(tmp, carpeta) });
     assert.equal(a.codigo, 0, JSON.stringify(a.json));
-    assert.equal(readFileSync(join(a.json.carpeta, 'index.html'), 'utf8'), readFileSync(join(REFERENCIA, 'index.html'), 'utf8'), `${nombre}: index.html cambió`);
-    const p = await herramienta('posts', { negocio, url, carpeta_salida: join(tmp, 'igual', nombre, 'posts'), cantidad: 5 });
-    assert.equal(p.codigo, 0, JSON.stringify(p.json));
-    p.json.posts.forEach((post, i) => assert.equal(post.texto + '\n', readFileSync(join(REFERENCIA, `post-${i + 1}.txt`), 'utf8'), `${nombre}: texto del post ${i + 1} cambió`));
+    const html = readFileSync(join(a.json.carpeta, 'index.html'), 'utf8');
+    assert.deepEqual(productosDe(html), productosDe(ref), `${nombre}: los mismos productos con los mismos precios`);
+    assert.deepEqual(enlacesWa(html), enlacesWa(ref), `${nombre}: los mismos wa.me, al mismo número y con los mismos mensajes`);
+    for (const p of DEMO.productos) {
+      assert.match(html, new RegExp(`<li class="producto[^"]*">[\\s\\S]*?<h3>${p.nombre}</h3>[\\s\\S]*?class="precio">\\$${p.precio}<[\\s\\S]*?<a class="boton-wa[^"]*" data-producto="${p.nombre}"`), `${nombre}: ${p.nombre} con las clases del revisor`);
+    }
+    assert.doesNotMatch(html, /<(script|link|img|iframe|source)[^>]+(src|href)="(https?:)?\/\//i, 'ningún recurso de terceros');
+    assert.doesNotMatch(html, /<script/i, 'ni JavaScript');
+    const c = await herramienta('comprobar', { negocio, url: urlLocal.replace('/sitio/', `/${carpeta}/`), piezas: ['pagina'] });
+    assert.equal(c.json.todo_ok, true, `${nombre}: ${JSON.stringify(c.json.comprobante.filter((x) => x.resultado !== 'ok'))}`);
   }
+  // Los posts: la lista lleva los mismos productos y precios que la de la referencia, y comprobar los aprueba.
+  const url = 'https://cuadrilla-oficios-tamales.pages.dev/';
+  const p = await herramienta('posts', { negocio: DEMO, url, carpeta_salida: join(tmp, 'posts-a6'), cantidad: 5 });
+  assert.deepEqual(lineasLista(p.json.posts[1].texto), lineasLista(readFileSync(join(REFERENCIA, 'post-2.txt'), 'utf8')));
+  const c = await herramienta('comprobar', { negocio: DEMO, url, posts: p.json.posts, piezas: ['posts'] });
+  assert.equal(c.json.todo_ok, true, JSON.stringify(c.json.comprobante));
 });
 
 test('servicio: la página de la estética agenda citas, con duración y precio', async () => {
@@ -263,10 +290,26 @@ test('servicio: la página de la estética agenda citas, con duración y precio'
   assert.equal(enlaces.length, ESTETICA.productos.length + 2);
   assert.ok(enlaces.every((t) => t.includes('agendar una cita')), 'cada mensaje pide una cita');
   assert.ok(enlaces.some((t) => t.includes('Corte de dama ($180)')));
-  assert.equal((html.match(/<span>Agenda por WhatsApp<\/span>/g) || []).length, ESTETICA.productos.length + 2);
-  for (const t of ['Citas por WhatsApp', '>Servicios<', 'Ver los servicios', 'Servicios y precios', '45 min', '2 h']) assert.ok(html.includes(t), t);
-  for (const t of ['Pedir por WhatsApp', 'Menú', 'menú', 'pedido']) assert.ok(!html.includes(t), `no debe decir «${t}»`);
+  assert.equal((html.match(/<span>Agendar por WhatsApp<\/span>/g) || []).length, 2, 'el botón general arriba y en la barra');
+  assert.equal((html.match(/<span>Agendar<span class="sr">/g) || []).length, ESTETICA.productos.length, 'y uno discreto por servicio');
+  for (const t of ['>Servicios<', 'Toca «Agendar»', '45 min', '2 h']) assert.ok(html.includes(t), t);
+  for (const t of ['Pedir', 'Menú', 'menú', 'pedido', 'papel picado', 'class="picado"']) assert.ok(!html.includes(t), `no debe decir «${t}»`);
   assert.doesNotMatch(html, /<form/i);
+});
+
+test('b1: cada tipo y rubro tiene su paleta cerrada, y el papel picado es solo de comida', async () => {
+  const { paleta, PALETAS } = await import('../lib/comun.mjs');
+  assert.equal(paleta(validarNegocio(DEMO)), PALETAS.comida);
+  assert.equal(paleta(validarNegocio(ESTETICA)), PALETAS.belleza);
+  assert.equal(paleta(validarNegocio({ ...ESTETICA, nombre: 'Barbería El Chino', productos: [{ nombre: 'Afeitado', precio: 90 }] })), PALETAS.belleza);
+  const plomero = validarNegocio({ tipo: 'servicio', nombre: 'Plomería Hernández', whatsapp: NUMERO, productos: [{ nombre: 'Destape de drenaje', precio: 450 }] });
+  assert.equal(paleta(plomero), PALETAS.servicio);
+  assert.equal(paleta(validarNegocio({ ...DEMO, nombre: 'Tortas El Corte' })), PALETAS.comida, 'comida siempre es comida, aunque diga «corte»');
+  assert.deepEqual(Object.values(PALETAS).map((p) => p.picado), [true, false, false]);
+  const a = await herramienta('armar_pagina', { negocio: plomero, carpeta_salida: join(tmp, 'sitio-plomero') });
+  const html = readFileSync(join(a.json.carpeta, 'index.html'), 'utf8');
+  assert.match(html, new RegExp(`--precio:${PALETAS.servicio.precio}`));
+  assert.ok(!html.includes('class="picado"'));
 });
 
 test('servicio: cartel, posts y comprobar en verde con la estética', async () => {
@@ -278,11 +321,11 @@ test('servicio: cartel, posts y comprobar en verde con la estética', async () =
   assert.equal(p.codigo, 0, JSON.stringify(p.json));
   assert.equal(p.json.posts.length, 4);
   assert.equal(leerQr(p.json.posts[2].png), url);
-  assert.match(p.json.posts[0].texto, /Agenda tu cita por WhatsApp/);
-  assert.match(p.json.posts[1].texto, /^Nuestros servicios/);
-  assert.match(p.json.posts[1].texto, /Corte de dama \(45 min\): \$180/);
-  assert.match(p.json.posts[2].texto, /«Agenda por WhatsApp»/);
-  assert.match(p.json.posts[3].texto, /dura 45 min/);
+  assert.match(p.json.posts[0].texto, /Agenda tu cita por WhatsApp al 55 0000 0001/);
+  assert.match(p.json.posts[1].texto, /^Servicios y precios de Estética Lupita:/);
+  assert.match(p.json.posts[1].texto, /• Corte de dama \(45 min\): \$180/);
+  assert.match(p.json.posts[2].texto, /^Horario: Martes a domingo/);
+  assert.match(p.json.posts[3].texto, /^Corte de dama \(45 min\): \$180\./);
   for (const post of p.json.posts) assert.doesNotMatch(post.texto, /\bpedido|\bpide\b|menú/i);
   const { codigo, json } = await herramienta('comprobar', { negocio: ESTETICA, url, pdf: c.json.pdf, posts: p.json.posts });
   assert.equal(codigo, 0, JSON.stringify(json));
@@ -298,7 +341,7 @@ test('servicio: cartel, posts y comprobar en verde con la estética', async () =
 test('comprobar: una página con precios cambiados o con CSS de otro sitio da todo_ok false', async () => {
   // Parte de la página buena de Tamales (la arma la prueba de armar_pagina) y la altera.
   const buena = readFileSync(join(tmp, 'sitio', 'index.html'), 'utf8');
-  const alterada = buena.replace(/<p class="precio">[^<]*<\/p>/g, () => '<p class="precio">$1</p>')
+  const alterada = buena.replace(/<span class="precio">[^<]*<\/span>/g, () => '<span class="precio">$1</span>')
     .replace('</style>', 'body{background:url(https://otro.example/fondo.png)}</style>');
   assert.notEqual(alterada, buena);
   mkdirSync(join(tmp, 'sitio-alterado'), { recursive: true });
@@ -418,7 +461,7 @@ test('M-3: el texto de un post con otro precio, sin un producto o con un precio 
     [cambiar(1, (t) => t.replace('Champurrado: $30', () => 'Champurrado: $300')), /dice «Champurrado» a \$300/],
     [cambiar(1, (t) => t.replace(/[^\n]*Champurrado: \$30\n/, '')), /no trae «Champurrado» con su precio \(\$30\)/],
     [cambiar(1, (t) => t.replace('\n\n', () => '\n• Tamal de mole: $40\n\n')), /trae 1 precio de más que no es del negocio/],
-    [cambiar(3, (t) => t.replace('Tamal verde de pollo a $25', () => 'Tamal verde de pollo a $20')), /el texto del post 4 dice «Tamal verde de pollo» a \$20/],
+    [cambiar(3, (t) => t.replace('Tamal verde de pollo: $25', () => 'Tamal verde de pollo: $20')), /el texto del post 4 dice «Tamal verde de pollo» a \$20/],
   ]) {
     assert.notDeepEqual(posts, p.json.posts, `la mutación ${espera} no se aplicó`);
     const { json } = await herramienta('comprobar', { negocio: DEMO, url, posts, piezas: ['posts'] });

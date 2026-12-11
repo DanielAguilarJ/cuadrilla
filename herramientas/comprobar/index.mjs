@@ -41,11 +41,12 @@ function tipoImagen(b) {
 }
 
 // Dibuja la primera página del PDF con sips (viene con macOS). Es el lector real: si sips no lo puede abrir, el PDF
-// no sirve para imprimir. Devuelve el PNG leído o null.
+// no sirve para imprimir. Lo dibuja a 2200 px de alto (unos 200 ppp, como sale impreso): a los 72 ppp que usa sips
+// por omisión, jsQR no leyó el QR del cartel de Tamales que un celular sí lee en papel. Devuelve el PNG leído o null.
 function pdfAPng(pdf, carpeta) {
   const salida = join(carpeta, 'pagina-1.png');
   try {
-    execFileSync('sips', ['-s', 'format', 'png', pdf, '--out', salida], { stdio: 'ignore', timeout: 30000 });
+    execFileSync('sips', ['-s', 'format', 'png', '-Z', '2200', pdf, '--out', salida], { stdio: 'ignore', timeout: 30000 });
     return existsSync(salida) ? PNG.sync.read(readFileSync(salida)) : null; // carpeta temporal propia (mkdtemp)
   } catch {
     return null;

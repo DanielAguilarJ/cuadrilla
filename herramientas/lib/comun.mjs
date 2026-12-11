@@ -101,46 +101,93 @@ export function leerArchivo(ruta, que = 'El archivo') {
 // (estética, barbería, uñas, consultorio). Cada tipo cambia solo palabras, nunca la forma de los datos.
 export const TIPOS_NEGOCIO = ['comida', 'servicio'];
 
+// Solo dicen qué hacer o qué es cada cosa. Nada de lo que diga cómo es el negocio sale de aquí: eso lo da la persona
+// (nombre, eslogan, descripción, horario, dirección) y si no lo dio, no hay frase (r5-plan-ux, b2).
 export const PALABRAS = {
   comida: {
     marca: 'Pedidos por WhatsApp',
     boton: 'Pedir por WhatsApp',
-    pastilla: 'Pide por WhatsApp',
-    verLista: 'Ver el menú',
+    pedir: 'Pedir',
     ancla: 'menu',
     seccion: 'Menú',
-    subSeccion: 'Elige lo que se te antoje y mándanos tu pedido por WhatsApp.',
-    destacados: 'Lo más pedido',
-    subVisitanos: 'También puedes pasar por tu pedido.',
-    descripcionMeta: (nombre) => `Pide a ${nombre} por WhatsApp.`,
-    llamadoCartel: 'Escanea y haz tu pedido',
-    tituloLista: 'Nuestro menú',
-    tituloPasos: 'Así de fácil pides',
-    pasos: ['Escanea el código o entra a la página', 'Elige lo que se te antoje', 'Toca «Pedir por WhatsApp»'],
+    indicacion: 'Toca «Pedir» y se abre WhatsApp con tu pedido ya escrito.',
+    descripcionMeta: (nombre) => `Menú y precios de ${nombre}. Pedidos por WhatsApp.`,
+    llamadoCartel: 'Escanea para pedir',
+    tituloLista: 'Menú',
+    llamado: 'Pide por WhatsApp desde la página',
     cosas: 'productos',
+    cosa: 'producto',
     mensaje: 'pedido',
     pedidos: 'los pedidos',
   },
   servicio: {
     marca: 'Citas por WhatsApp',
-    boton: 'Agenda por WhatsApp',
-    pastilla: 'Agenda por WhatsApp',
-    verLista: 'Ver los servicios',
+    boton: 'Agendar por WhatsApp',
+    pedir: 'Agendar',
     ancla: 'servicios',
     seccion: 'Servicios',
-    subSeccion: 'Elige tu servicio y agenda tu cita por WhatsApp.',
-    destacados: 'Servicios y precios',
-    subVisitanos: 'Aquí te atendemos, con cita para que no esperes.',
-    descripcionMeta: (nombre) => `Agenda tu cita en ${nombre} por WhatsApp.`,
-    llamadoCartel: 'Escanea y agenda tu cita',
-    tituloLista: 'Nuestros servicios',
-    tituloPasos: 'Así de fácil agendas',
-    pasos: ['Escanea el código o entra a la página', 'Elige tu servicio', 'Toca «Agenda por WhatsApp»'],
+    indicacion: 'Toca «Agendar» y se abre WhatsApp para pedir tu cita.',
+    descripcionMeta: (nombre) => `Servicios y precios de ${nombre}. Citas por WhatsApp.`,
+    llamadoCartel: 'Escanea para agendar',
+    tituloLista: 'Servicios y precios',
+    llamado: 'Agenda tu cita por WhatsApp desde la página',
     cosas: 'servicios',
+    cosa: 'servicio',
     mensaje: 'cita',
     pedidos: 'las citas',
   },
 };
+
+// b1 (r5-plan-ux): una paleta cerrada por tipo y rubro, elegida aquí y no por el agente, así que no hay campo nuevo
+// en el contrato. Comida: maíz y chile, con papel picado. Belleza (estética, barbería, uñas): rosa viejo y tinta.
+// Otro servicio con cita: azul y arena. Contraste WCAG medido en cada pareja de texto: de 5.3:1 a 15:1.
+const LETRA = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
+export const PALETAS = {
+  comida: {
+    fondo: '#FBF4E6', hoja: '#F3E3BF', tinta: '#2B1B12', suave: '#5E4636', precio: '#A8321E', accion: '#2F5D3A', accionHonda: '#244A2E', sobreAccion: '#FFFFFF', linea: '#E2CFA6',
+    titulo: `"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif`, pesoTitulo: 700, producto: `"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif`, pesoProducto: 700,
+    letra: LETRA, picado: true,
+  },
+  belleza: {
+    fondo: '#FBF6F4', hoja: '#F3E5E2', tinta: '#2A2230', suave: '#5F5260', precio: '#94395A', accion: '#2A2230', accionHonda: '#46394F', sobreAccion: '#FFFFFF', linea: '#E6D2CE',
+    titulo: `Didot, "Bodoni 72", "Bodoni MT", "Noto Serif Display", Georgia, serif`, pesoTitulo: 400, producto: LETRA, pesoProducto: 600,
+    letra: LETRA, picado: false,
+  },
+  servicio: {
+    fondo: '#F7F3EA', hoja: '#ECE3D0', tinta: '#18222F', suave: '#4F5866', precio: '#1F4E8C', accion: '#1F4E8C', accionHonda: '#163A6A', sobreAccion: '#FFFFFF', linea: '#DCD1BA',
+    titulo: `"Avenir Next", Avenir, Futura, "Segoe UI", Roboto, ${LETRA}`, pesoTitulo: 700, producto: `"Avenir Next", Avenir, ${LETRA}`, pesoProducto: 600,
+    letra: LETRA, picado: false,
+  },
+};
+
+const BELLEZA = /\b(estetica|salon|belleza|barber|peluquer|corte|tinte|unas|manicur|pedicur|peinado|maquillaje|ceja|pestana|depilac|spa|keratina|alaciado|mechas|barba)/;
+
+export function paleta(n) {
+  if (n.tipo !== 'servicio') return PALETAS.comida;
+  const todo = [n.nombre, n.descripcion, ...n.productos.map((p) => p.nombre)].join(' ')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return BELLEZA.test(todo) ? PALETAS.belleza : PALETAS.servicio;
+}
+
+// Papel picado (solo comida): una tira de banderitas de papel colgadas de un hilo, en chile y verde, con sus cortes.
+// Es un SVG propio en un data: URL, así que no carga nada de otro sitio. alto en px de CSS (el tile es de 72 x 46).
+export function papelPicado(p, alto = 46) {
+  const corte = (x) => `<path d="M${x + 14} 12l5 7-5 7-5-7z"/><circle cx="${x + 7}" cy="26" r="2.2"/><circle cx="${x + 21}" cy="26" r="2.2"/><circle cx="${x + 14}" cy="31" r="1.6"/>`;
+  const bandera = (x, color) => `<path fill="${color}" d="M${x} 4H${x + 28}V33L${x + 24.5} 38L${x + 21} 33L${x + 17.5} 38L${x + 14} 33L${x + 10.5} 38L${x + 7} 33L${x + 3.5} 38L${x} 33Z"/><g fill="${p.hoja}">${corte(x)}</g>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="72" height="46" viewBox="0 0 72 46"><path d="M0 4H72" stroke="${p.tinta}" stroke-width="1.4"/>${bandera(4, p.precio)}${bandera(40, p.accion)}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 0 0/${Math.round(alto * 72 / 46)}px ${alto}px repeat-x`;
+}
+
+// El texto escapado para HTML, sin cortar «7:00 p. m.» ni «a. m.» en dos renglones.
+export function escHora(s) {
+  return esc(s).replace(/(\d) ?([ap])\. ?m\./gi, '$1&nbsp;$2.&nbsp;m.');
+}
+
+// 52 55 0000 0000 se lee «55 0000 0000»; otro país, con su lada.
+export function numeroLegible(n) {
+  if (n.startsWith('52') && n.length === 12) return `${n.slice(2, 4)} ${n.slice(4, 8)} ${n.slice(8)}`;
+  return '+' + n;
+}
 
 export function palabras(negocio) {
   return PALABRAS[negocio.tipo] || PALABRAS.comida;
@@ -338,18 +385,6 @@ export function tamanoPng(ruta) {
   exigir(b.length > 24 && b.toString('latin1', 1, 4) === 'PNG', `${ruta} no es un PNG.`);
   return { ancho: b.readUInt32BE(16), alto: b.readUInt32BE(20) };
 }
-
-// Paleta y tipografía comunes a página, cartel y posts (fuentes del sistema, sin terceros).
-export const ESTILO = {
-  masa: '#F6E7C1',
-  papel: '#FFF9EC',
-  chile: '#B3261E',
-  hoja: '#2F5D3A',
-  tinta: '#2A1A12',
-  suave: '#6B5444',
-  serif: `"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif`,
-  sans: `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`,
-};
 
 // Abre el Chrome instalado (sin bajar navegadores). Siempre cerrar con navegador.close().
 export async function abrirChrome() {

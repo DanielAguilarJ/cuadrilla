@@ -1,10 +1,12 @@
 // armar_pagina: arma un sitio estático de una página para un negocio, pensado primero para celular.
 // Entrada: {"negocio": {...}, "carpeta_salida": "<ruta>"}  Salida: {"carpeta", "archivos"}
+// Las clases que lee el revisor (.producto h3, .precio, .duracion, a.boton-wa[data-producto]) están en
+// herramientas/README.md, «Lo que lee el revisor». Quien las cambie cambia comprobar en el mismo commit.
 import { mkdirSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join, extname, relative } from 'node:path';
 import {
-  correr, exigir, texto, validarNegocio, enlaceWhatsapp, enlaceMapa, mensajePedido,
-  precioTexto, esc, ESTILO, abrirChrome, palabras, traerPublica, rutaLocal, leerArchivo, escribirArchivo,
+  correr, exigir, texto, validarNegocio, enlaceWhatsapp, enlaceMapa, mensajePedido, precioTexto, esc, abrirChrome,
+  palabras, traerPublica, rutaLocal, leerArchivo, escribirArchivo, paleta, papelPicado, numeroLegible, escHora,
 } from '../lib/comun.mjs';
 
 const TIPOS_FOTO = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
@@ -40,50 +42,45 @@ async function traerFoto(origen, carpeta, i) {
 }
 
 const ICONO_WA = `<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.6c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A7.9 7.9 0 1 1 12 19.8Zm4.4-5.9c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 5 5 0 0 0 1 2.6 11.3 11.3 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.3Z"/></svg>`;
-const ICONO_MAPA = `<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>`;
-const ICONO_RELOJ = `<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm.8-12.5h-1.6v5.3l4.4 2.7.8-1.3-3.6-2.2V7.5Z"/></svg>`;
+const ICONO_MAPA = `<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 21s-6.5-6.6-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 14.4 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
+const ICONO_RELOJ = `<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.2V12l3.2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
 
-function favicon(nombre) {
-  const letra = esc((nombre.match(/\p{L}|\p{N}/u) || ['C'])[0].toUpperCase());
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${ESTILO.chile}"/><text x="32" y="44" font-family="Georgia,serif" font-size="38" font-weight="700" text-anchor="middle" fill="${ESTILO.masa}">${letra}</text></svg>`;
+function favicon(n, p) {
+  const letra = esc((n.nombre.match(/\p{L}|\p{N}/u) || ['C'])[0].toUpperCase());
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${p.accion}"/><text x="32" y="45" font-family="Georgia,serif" font-size="40" font-weight="700" text-anchor="middle" fill="${p.sobreAccion}">${letra}</text></svg>`;
   return 'data:image/svg+xml,' + encodeURIComponent(svg);
 }
 
-// Solo para servicio: la duración de cada servicio. Comida no lleva nada de esto, así sale igual que antes.
-const CSS_SERVICIO = `
-.duracion{display:inline-flex;align-items:center;gap:6px;color:var(--hoja);font-weight:700;font-size:15px;margin-top:-4px}
-.destacados small{display:block;font-size:14px;color:var(--suave);font-weight:400;margin-top:1px}`;
+// El nombre como logotipo de letras: más chico cuanto más largo, para que no quede una palabra sola en un renglón.
+function tamNombre(nombre) {
+  const largo = Math.max(...nombre.split(/\s+/).map((x) => x.length), Math.ceil(nombre.length / 2));
+  return largo > 16 ? 'clamp(34px,9vw,64px)' : largo > 11 ? 'clamp(40px,11vw,76px)' : 'clamp(46px,13vw,92px)';
+}
 
-function duracionHtml(n, p) {
-  return n.tipo === 'servicio' && p.duracion ? `\n          <p class="duracion">${ICONO_RELOJ}<span>${esc(p.duracion)}</span></p>` : '';
+function filaProducto(n, w, p, foto) {
+  const enlace = enlaceWhatsapp(n.whatsapp, mensajePedido(n, p));
+  const duracion = n.tipo === 'servicio' && p.duracion ? `<span class="duracion">${ICONO_RELOJ}<span>${esc(p.duracion)}</span></span>` : '';
+  return `
+      <li class="producto${foto ? ' con-foto' : ''}">
+        ${foto ? `<img class="foto" src="${esc(foto)}" alt="${esc(p.nombre)}" loading="lazy" width="96" height="96">` : ''}
+        <div class="producto-texto">
+          <h3>${esc(p.nombre)}</h3>
+          <p class="cuanto"><span class="precio">${esc(precioTexto(p.precio))}</span>${duracion}</p>${p.descripcion ? `\n          <p class="producto-desc">${esc(p.descripcion)}</p>` : ''}
+        </div>
+        <a class="boton-wa pedir" data-producto="${esc(p.nombre)}" href="${esc(enlace)}" target="_blank" rel="noopener">${ICONO_WA}<span>${w.pedir}<span class="sr"> ${esc(p.nombre)} por WhatsApp</span></span></a>
+      </li>`;
 }
 
 function htmlPagina(n, fotos) {
   const w = palabras(n);
+  const p = paleta(n);
   const general = enlaceWhatsapp(n.whatsapp, mensajePedido(n));
   const descripcionMeta = n.descripcion || n.eslogan || w.descripcionMeta(n.nombre);
-  const tarjetas = n.productos.map((p, i) => {
-    const enlace = enlaceWhatsapp(n.whatsapp, mensajePedido(n, p));
-    const foto = fotos[i]
-      ? `<img class="foto" src="${esc(fotos[i])}" alt="${esc(p.nombre)}" loading="lazy" width="800" height="600">`
-      : '';
-    return `
-      <li class="producto${fotos[i] ? ' con-foto' : ''}">
-        ${foto}
-        <div class="producto-cuerpo">
-          <div class="producto-cabeza">
-            <h3>${esc(p.nombre)}</h3>
-            <p class="precio">${esc(precioTexto(p.precio))}</p>
-          </div>${duracionHtml(n, p)}
-          ${p.descripcion ? `<p class="producto-desc">${esc(p.descripcion)}</p>` : ''}
-          <a class="boton boton-wa" data-producto="${esc(p.nombre)}" href="${esc(enlace)}" target="_blank" rel="noopener">${ICONO_WA}<span>${w.boton}</span></a>
-        </div>
-      </li>`;
-  }).join('');
-
-  const datos = [];
-  if (n.horario) datos.push(`<div class="dato">${ICONO_RELOJ}<div><p class="dato-titulo">Horario</p><p>${esc(n.horario)}</p></div></div>`);
-  if (n.direccion) datos.push(`<div class="dato">${ICONO_MAPA}<div><p class="dato-titulo">Dónde estamos</p><p>${esc(n.direccion)}</p><a class="enlace-mapa" href="${esc(enlaceMapa(n.direccion))}" target="_blank" rel="noopener">Ver en el mapa</a></div></div>`);
+  const filas = n.productos.map((x, i) => filaProducto(n, w, x, fotos[i])).join('');
+  const hechos = [];
+  if (n.horario) hechos.push(`<li>${ICONO_RELOJ}<span><span class="sr">Horario: </span>${escHora(n.horario)}</span></li>`);
+  if (n.direccion) hechos.push(`<li>${ICONO_MAPA}<span><span class="sr">Dirección: </span>${esc(n.direccion)} · <a class="enlace-mapa" href="${esc(enlaceMapa(n.direccion))}" target="_blank" rel="noopener">Ver en el mapa</a></span></li>`);
+  const boton = `<a class="boton boton-wa" href="${esc(general)}" target="_blank" rel="noopener">${ICONO_WA}<span>${w.boton}</span></a>`;
 
   return `<!doctype html>
 <html lang="es-MX">
@@ -92,7 +89,7 @@ function htmlPagina(n, fotos) {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(n.nombre)}${n.eslogan ? ' · ' + esc(n.eslogan) : ''}</title>
 <meta name="description" content="${esc(descripcionMeta)}">
-<meta name="theme-color" content="${ESTILO.chile}">
+<meta name="theme-color" content="${p.hoja}">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="es_MX">
 <meta property="og:title" content="${esc(n.nombre)}">
@@ -103,120 +100,118 @@ function htmlPagina(n, fotos) {
 <meta property="og:image:alt" content="${esc(n.nombre)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="og.png">
-<link rel="icon" href="${favicon(n.nombre)}">
+<link rel="icon" href="${favicon(n, p)}">
 <style>
-:root{--masa:${ESTILO.masa};--papel:${ESTILO.papel};--chile:${ESTILO.chile};--hoja:${ESTILO.hoja};--tinta:${ESTILO.tinta};--suave:${ESTILO.suave};--serif:${ESTILO.serif};--sans:${ESTILO.sans}}
+:root{--fondo:${p.fondo};--hoja:${p.hoja};--tinta:${p.tinta};--suave:${p.suave};--precio:${p.precio};--accion:${p.accion};--accion-honda:${p.accionHonda};--sobre-accion:${p.sobreAccion};--linea:${p.linea};--titulo:${p.titulo};--producto:${p.producto};--letra:${p.letra}}
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
-body{font-family:var(--sans);color:var(--tinta);background:var(--papel);line-height:1.5;font-size:17px;padding-bottom:88px}
+body{font-family:var(--letra);color:var(--tinta);background:var(--fondo);line-height:1.5;font-size:17px;padding-bottom:96px}
 a{color:inherit}
-.envoltura{width:100%;max-width:1080px;margin:0 auto;padding:0 20px}
-.papel-picado{height:22px;background:radial-gradient(circle at 12px 0,transparent 11px,var(--chile) 12px) 0 0/24px 22px repeat-x;opacity:.92}
-header.portada{background:var(--masa);padding:36px 0 40px;position:relative}
-.marca{font-family:var(--sans);font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--hoja);font-weight:700;margin-bottom:14px}
-h1{font-family:var(--serif);font-size:clamp(40px,11vw,76px);line-height:1.02;font-weight:700;letter-spacing:-.01em;color:var(--tinta);text-wrap:balance}
-.eslogan{font-family:var(--serif);font-style:italic;font-size:clamp(20px,5.2vw,28px);color:var(--chile);margin-top:10px;line-height:1.25;text-wrap:balance}
-.descripcion{margin-top:18px;max-width:34em;color:var(--suave);font-size:17px}
-.acciones{margin-top:26px;display:flex;flex-wrap:wrap;gap:12px}
-.boton{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:12px 22px;border-radius:999px;font-weight:700;font-size:16px;text-decoration:none;transition:transform .15s ease,background-color .15s ease}
-.boton:active{transform:scale(.98)}
-.boton:focus-visible,.enlace-mapa:focus-visible{outline:3px solid var(--chile);outline-offset:3px}
-.boton-wa{background:var(--hoja);color:#fff}
-.boton-wa:hover{background:#244a2e}
-.boton-claro{background:transparent;color:var(--tinta);box-shadow:inset 0 0 0 2px var(--tinta)}
-section{padding:44px 0 8px}
-h2{font-family:var(--serif);font-size:clamp(30px,7.5vw,44px);line-height:1.1;margin-bottom:6px}
-.sub{color:var(--suave);margin-bottom:22px}
-.menu{list-style:none;display:grid;gap:16px;grid-template-columns:1fr}
-.producto{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px rgba(42,26,18,.08);display:flex;flex-direction:column}
-.foto{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--masa)}
-.producto-cuerpo{padding:18px 18px 20px;display:flex;flex-direction:column;gap:10px;flex:1}
-.producto-cabeza{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
-h3{font-family:var(--serif);font-size:23px;line-height:1.2}
-.precio{font-family:var(--serif);font-weight:700;font-size:24px;color:var(--chile);white-space:nowrap}
-.producto-desc{color:var(--suave);font-size:16px}
-.producto .boton{margin-top:auto;width:100%}
-.datos{display:grid;gap:14px;grid-template-columns:1fr}
-.dato{display:flex;gap:14px;align-items:flex-start;background:var(--masa);border-radius:18px;padding:18px}
-.dato svg{flex:none;margin-top:3px;color:var(--chile)}
-.dato-titulo{font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--hoja);margin-bottom:2px}
-.enlace-mapa{display:inline-block;margin-top:8px;font-weight:700;color:var(--chile);text-underline-offset:3px;min-height:24px}
-footer{padding:40px 0 24px;color:var(--suave);font-size:14px;text-align:center}
-.barra{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:rgba(255,249,236,.96);box-shadow:0 -1px 0 rgba(42,26,18,.1);z-index:5}
-.barra .boton{width:100%;max-width:520px;margin:0 auto;display:flex}
-@media (min-width:720px){
-  .menu{grid-template-columns:repeat(2,1fr)}
-  .datos{grid-template-columns:repeat(2,1fr)}
-  header.portada{padding:64px 0 72px}
-}
-.portada-rejilla{display:block}
-.destacados{display:none}
-@media (max-width:519px){.acciones .boton{width:100%}}
-@media (min-width:1024px){
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.envoltura{width:100%;max-width:1040px;margin:0 auto;padding:0 22px}
+${p.picado ? `.picado{height:34px;background:${papelPicado(p, 34)};background-color:var(--hoja)}\n` : ''}header.portada{background:var(--hoja);padding:${p.picado ? 26 : 44}px 0 34px;border-bottom:1px solid var(--linea)}
+.nombre{font-family:var(--titulo);font-weight:${p.pesoTitulo};font-size:${tamNombre(n.nombre)};line-height:.98;letter-spacing:-.012em;text-wrap:balance;max-width:12em}
+.filete{display:block;width:88px;height:8px;margin-top:20px;border-top:2px solid var(--precio);border-bottom:2px solid var(--precio)}
+.eslogan{font-family:var(--titulo);font-style:italic;font-size:clamp(20px,5.6vw,28px);line-height:1.25;margin-top:14px;text-wrap:balance}
+.descripcion{margin-top:12px;max-width:34em;color:var(--suave)}
+.hechos{list-style:none;margin-top:20px;display:grid;gap:8px;color:var(--tinta);font-size:16px}
+.hechos li{display:flex;gap:10px;align-items:flex-start}
+.hechos svg{flex:none;margin-top:3px;color:var(--precio)}
+.enlace-mapa{font-weight:700;color:var(--precio);text-underline-offset:3px;white-space:nowrap}
+.boton{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:54px;padding:14px 26px;border-radius:12px;font-weight:700;font-size:17px;text-decoration:none;background:var(--accion);color:var(--sobre-accion)}
+.boton:hover{background:var(--accion-honda)}
+a:focus-visible{outline:3px solid var(--precio);outline-offset:3px;border-radius:6px}
+.portada .boton{display:none;margin-top:26px}
+section.lista{padding:30px 0 12px}
+h2{font-family:var(--titulo);font-weight:${p.pesoTitulo};font-size:clamp(28px,7vw,40px);line-height:1.1}
+.indicacion{color:var(--suave);font-size:15px;margin-top:6px}
+.menu{list-style:none;margin-top:16px;border-top:2px solid var(--tinta)}
+.producto{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:15px 0 16px;border-bottom:1px solid var(--linea)}
+.producto.con-foto{grid-template-columns:64px minmax(0,1fr) auto}
+.foto{display:block;width:64px;height:64px;object-fit:cover;border-radius:10px;background:var(--hoja)}
+.producto h3{font-family:var(--producto);font-weight:${p.pesoProducto};font-size:20px;line-height:1.25;text-wrap:pretty}
+.cuanto{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-top:3px}
+.precio{font-size:20px;font-weight:750;line-height:1.25;color:var(--precio);font-variant-numeric:tabular-nums;white-space:nowrap}
+.duracion{display:inline-flex;align-items:center;gap:5px;color:var(--suave);font-size:15px;font-weight:600}
+.duracion svg{width:15px;height:15px;align-self:center}
+.producto-desc{color:var(--suave);font-size:15px;line-height:1.4;margin-top:4px}
+.pedir{display:inline-flex;align-items:center;gap:6px;min-height:44px;min-width:44px;padding:8px 14px;border:1.5px solid var(--accion);border-radius:10px;color:var(--accion);font-weight:700;font-size:15px;text-decoration:none;white-space:nowrap}
+.pedir svg{width:17px;height:17px}
+.pedir:hover{background:var(--accion);color:var(--sobre-accion)}
+footer{margin-top:28px;padding:26px 0 30px;border-top:1px solid var(--linea);color:var(--suave);font-size:15px}
+footer b{color:var(--tinta)}
+footer p+p{margin-top:4px}
+.barra{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--fondo);border-top:1px solid var(--linea);z-index:5}
+.barra .boton{display:flex;width:100%;max-width:520px;margin:0 auto}
+@media (min-width:900px){
   body{padding-bottom:0}
-  .portada-rejilla{display:grid;grid-template-columns:1.4fr 1fr;gap:56px;align-items:center}
-  .destacados{display:block;background:var(--papel);border-radius:22px;padding:22px 28px;box-shadow:0 0 0 1px rgba(42,26,18,.08)}
-  .destacados p{font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--hoja);margin-bottom:6px}
-  .destacados ul{list-style:none}
-  .destacados li{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:2px dashed rgba(42,26,18,.14);font-size:18px}
-  .destacados li:last-child{border:0}
-  .destacados b{font-family:var(--serif);color:var(--chile);font-size:20px}
-  .menu{grid-template-columns:repeat(3,1fr)}
   .barra{display:none}
+  header.portada{padding:${p.picado ? 40 : 72}px 0 56px}
+  .portada-rejilla{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:56px;align-items:end}
+  .portada .boton{display:inline-flex}
+  .hechos{margin-top:0}
+  section.lista{padding-top:52px}
+  .menu{display:grid;grid-template-columns:1fr 1fr;column-gap:56px}
 }
-@media (prefers-reduced-motion:reduce){.boton{transition:none}}${n.tipo === 'servicio' ? CSS_SERVICIO : ''}
+@media (prefers-reduced-motion:no-preference){.boton,.pedir{transition:background-color .15s ease,color .15s ease}}
+@media print{
+  body{background:#fff;padding:0;font-size:12pt}
+  .barra,.portada .boton,.pedir,.picado{display:none}
+  header.portada{background:none;border:0;padding:0 0 12pt}
+  .producto{break-inside:avoid}
+  .enlace-mapa{display:none}
+}
 </style>
 </head>
 <body>
-<div class="papel-picado" aria-hidden="true"></div>
-<header class="portada">
+${p.picado ? '<div class="picado" aria-hidden="true"></div>\n' : ''}<header class="portada">
   <div class="envoltura portada-rejilla">
-   <div>
-    <p class="marca">${w.marca}</p>
-    <h1>${esc(n.nombre)}</h1>
-    ${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
-    ${n.descripcion ? `<p class="descripcion">${esc(n.descripcion)}</p>` : ''}
-    <div class="acciones">
-      <a class="boton boton-wa" href="${esc(general)}" target="_blank" rel="noopener">${ICONO_WA}<span>${w.boton}</span></a>
-      <a class="boton boton-claro" href="#${w.ancla}">${w.verLista}</a>
+    <div>
+      <h1 class="nombre">${esc(n.nombre)}</h1>
+      <span class="filete" aria-hidden="true"></span>
+      ${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
+      ${n.descripcion ? `<p class="descripcion">${esc(n.descripcion)}</p>` : ''}
     </div>
-   </div>
-   <aside class="destacados" aria-label="${w.destacados}"><p>${w.destacados}</p><ul>${n.productos.slice(0, 4).map((p) => `<li><span>${esc(p.nombre)}${n.tipo === 'servicio' && p.duracion ? `<small>${esc(p.duracion)}</small>` : ''}</span><b>${esc(precioTexto(p.precio))}</b></li>`).join('')}</ul></aside>
+    <div>
+      ${hechos.length ? `<ul class="hechos">${hechos.join('')}</ul>` : ''}
+      ${boton}
+    </div>
   </div>
 </header>
 <main>
-  <section id="${w.ancla}">
+  <section class="lista" id="${w.ancla}" aria-labelledby="titulo-lista">
     <div class="envoltura">
-      <h2>${w.seccion}</h2>
-      <p class="sub">${w.subSeccion}</p>
-      <ul class="menu">${tarjetas}
+      <h2 id="titulo-lista">${w.seccion}</h2>
+      <p class="indicacion">${w.indicacion}</p>
+      <ul class="menu">${filas}
       </ul>
     </div>
   </section>
-  ${datos.length ? `<section id="visitanos"><div class="envoltura"><h2>Visítanos</h2><p class="sub">${w.subVisitanos}</p><div class="datos">${datos.join('')}</div></div></section>` : ''}
 </main>
-<footer><div class="envoltura">${esc(n.nombre)} · Página hecha con Cuadrilla</div></footer>
-<div class="barra"><a class="boton boton-wa" href="${esc(general)}" target="_blank" rel="noopener">${ICONO_WA}<span>${w.boton}</span></a></div>
+<footer><div class="envoltura"><p><b>${esc(n.nombre)}</b> · WhatsApp ${esc(numeroLegible(n.whatsapp))}</p><p>Página hecha con Cuadrilla</p></div></footer>
+<div class="barra">${boton}</div>
 </body>
 </html>
 `;
 }
 
+// La vista previa al compartir el enlace (1200 x 630): el nombre como logotipo y lo que la persona dio.
 function htmlOg(n) {
-  const productos = n.productos.slice(0, 3).map((p) => `<li><span>${esc(p.nombre)}</span><b>${esc(precioTexto(p.precio))}</b></li>`).join('');
+  const p = paleta(n);
+  const w = palabras(n);
+  const datos = [n.horario, n.direccion].filter(Boolean).map((d) => `<p>${escHora(d)}</p>`).join('');
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>
 *{margin:0;padding:0;box-sizing:border-box}
-body{width:1200px;height:630px;background:${ESTILO.masa};font-family:${ESTILO.sans};color:${ESTILO.tinta};display:flex;flex-direction:column;overflow:hidden}
-.picado{height:34px;background:radial-gradient(circle at 18px 0,transparent 17px,${ESTILO.chile} 18px) 0 0/36px 34px repeat-x}
-.cuerpo{flex:1;display:grid;grid-template-columns:1.25fr 1fr;gap:56px;padding:56px 72px;align-items:center}
-.marca{font-size:20px;letter-spacing:.16em;text-transform:uppercase;color:${ESTILO.hoja};font-weight:700;margin-bottom:18px}
-h1{font-family:${ESTILO.serif};font-size:84px;line-height:1;font-weight:700}
-.eslogan{font-family:${ESTILO.serif};font-style:italic;font-size:34px;color:${ESTILO.chile};margin-top:18px;line-height:1.2}
-ul{list-style:none;background:${ESTILO.papel};border-radius:24px;padding:20px 30px}
-li{display:flex;justify-content:space-between;gap:20px;padding:16px 0;font-size:28px;border-bottom:2px dashed rgba(42,26,18,.15)}
-li:last-child{border:0}
-li b{font-family:${ESTILO.serif};color:${ESTILO.chile}}
-</style></head><body><div class="picado"></div><div class="cuerpo"><div><p class="marca">${palabras(n).marca}</p><h1>${esc(n.nombre)}</h1>${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}</div><ul>${productos}</ul></div></body></html>`;
+body{width:1200px;height:630px;background:${p.hoja};font-family:${p.letra};color:${p.tinta};display:flex;flex-direction:column;overflow:hidden}
+.picado{height:52px;flex:none;background:${papelPicado(p, 52)}}
+.cuerpo{flex:1;display:flex;flex-direction:column;justify-content:center;padding:${p.picado ? '30px' : '64px'} 88px 64px}
+h1{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:${n.nombre.length > 24 ? 84 : 112}px;line-height:.98;letter-spacing:-.012em;max-width:1000px}
+.filete{width:120px;height:11px;margin-top:28px;border-top:3px solid ${p.precio};border-bottom:3px solid ${p.precio}}
+.eslogan{font-family:${p.titulo};font-style:italic;font-size:40px;margin-top:22px}
+.pie{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:40px;font-size:26px;color:${p.suave}}
+.pie b{color:${p.accion};font-size:28px}
+</style></head><body>${p.picado ? '<div class="picado"></div>' : ''}<div class="cuerpo"><h1>${esc(n.nombre)}</h1><div class="filete"></div>${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
+<div class="pie"><div>${datos}</div><b>${w.marca}</b></div></div></body></html>`;
 }
 
 function listar(carpeta, base = carpeta) {
