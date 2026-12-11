@@ -6,7 +6,7 @@ import { mkdirSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join, extname, relative } from 'node:path';
 import {
   correr, exigir, texto, validarNegocio, enlaceWhatsapp, enlaceMapa, mensajePedido, precioTexto, esc, abrirChrome,
-  palabras, traerPublica, rutaLocal, leerArchivo, escribirArchivo, paleta, papelPicado, numeroLegible, escHora,
+  palabras, traerPublica, rutaLocal, leerArchivo, escribirArchivo, paleta, papelPicado, numeroLegible, escHora, barrio,
 } from '../lib/comun.mjs';
 
 const TIPOS_FOTO = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
@@ -75,7 +75,7 @@ function htmlPagina(n, fotos) {
   const w = palabras(n);
   const p = paleta(n);
   const general = enlaceWhatsapp(n.whatsapp, mensajePedido(n));
-  const descripcionMeta = n.descripcion || n.eslogan || w.descripcionMeta(n.nombre);
+  const descripcionMeta = n.descripcion || n.eslogan || w.descripcionMeta(n.nombre, barrio(n.direccion));
   const filas = n.productos.map((x, i) => filaProducto(n, w, x, fotos[i])).join('');
   const hechos = [];
   if (n.horario) hechos.push(`<li>${ICONO_RELOJ}<span><span class="sr">Horario: </span>${escHora(n.horario)}</span></li>`);

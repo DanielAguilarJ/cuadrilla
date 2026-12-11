@@ -111,7 +111,7 @@ export const PALABRAS = {
     ancla: 'menu',
     seccion: 'Menú',
     indicacion: 'Toca «Pedir» y se abre WhatsApp con tu pedido ya escrito.',
-    descripcionMeta: (nombre) => `Menú y precios de ${nombre}. Pedidos por WhatsApp.`,
+    descripcionMeta: (nombre, lugar) => `Menú y precios de ${nombre}${lugar ? `, en ${lugar}` : ''}. Pedidos por WhatsApp.`,
     llamadoCartel: 'Escanea para pedir',
     tituloLista: 'Menú',
     llamado: 'Pide por WhatsApp desde la página',
@@ -127,7 +127,7 @@ export const PALABRAS = {
     ancla: 'servicios',
     seccion: 'Servicios',
     indicacion: 'Toca «Agendar» y se abre WhatsApp para pedir tu cita.',
-    descripcionMeta: (nombre) => `Servicios y precios de ${nombre}. Citas por WhatsApp.`,
+    descripcionMeta: (nombre, lugar) => `Servicios y precios de ${nombre}${lugar ? `, en ${lugar}` : ''}. Citas por WhatsApp.`,
     llamadoCartel: 'Escanea para agendar',
     tituloLista: 'Servicios y precios',
     llamado: 'Agenda tu cita por WhatsApp desde la página',
@@ -181,6 +181,20 @@ export function papelPicado(p, alto = 46) {
 // El texto escapado para HTML, sin cortar «7:00 p. m.» ni «a. m.» en dos renglones.
 export function escHora(s) {
   return esc(s).replace(/(\d) ?([ap])\. ?m\./gi, '$1&nbsp;$2.&nbsp;m.');
+}
+
+// El barrio, tal como lo escribió la persona en su dirección, o '' si no se distingue. Se copia, no se adivina:
+// «Santa María la Ribera, Ciudad de México» da «Santa María la Ribera»; «Calle 5 de Mayo 12, Col. Centro, CDMX» da
+// «Col. Centro». El último pedazo es la ciudad y nunca cuenta; uno con números o que empieza como calle tampoco.
+const PREFIJO_BARRIO = /^(col\.|colonia|barrio|bo\.|fracc\.|fraccionamiento|pueblo|unidad|u\. ?h\.|mercado)\s/i;
+const PREFIJO_CALLE = /^(calle|c\.|av\.|avenida|calz\.|calzada|blvd\.|bulevar|boulevard|privada|priv\.|cerrada|callejón|andador|esquina|esq\.|entre|carretera|camino|eje|circuito|periférico|viaducto|local|puesto|interior|int\.|núm\.|no\.|frente|junto|enfrente|atrás|cerca|a un lado|a una cuadra|sobre)\s/i;
+export function barrio(direccion) {
+  const partes = String(direccion || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (partes.length < 2) return '';
+  const candidatos = partes.slice(0, -1);
+  const conPrefijo = candidatos.find((x) => PREFIJO_BARRIO.test(x + ' ') && !/\d/.test(x));
+  if (conPrefijo) return conPrefijo;
+  return candidatos.find((x) => !/\d/.test(x) && !PREFIJO_CALLE.test(x + ' ') && x.length <= 40) || '';
 }
 
 // 52 55 0000 0000 se lee «55 0000 0000»; otro país, con su lada.

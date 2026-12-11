@@ -9,7 +9,7 @@ import { join, extname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PNG } from 'pngjs';
 import jsQR from 'jsqr';
-import { RAIZ, nombreSitio, numeroWhatsapp, tamanoPng, validarNegocio, esRedLocal, leerPrecio, precioTexto, abrirChrome } from '../lib/comun.mjs';
+import { RAIZ, nombreSitio, numeroWhatsapp, tamanoPng, validarNegocio, esRedLocal, leerPrecio, precioTexto, abrirChrome, barrio, numeroLegible } from '../lib/comun.mjs';
 
 const DEMO = JSON.parse(readFileSync(join(RAIZ, 'pruebas', 'demo-tamales.json'), 'utf8'));
 const ESTETICA = JSON.parse(readFileSync(join(RAIZ, 'pruebas', 'demo-estetica.json'), 'utf8'));
@@ -147,6 +147,74 @@ test('posts (b12): sin emojis, la presentación no repite el menú y el tercero 
   const sin = await herramienta('posts', { negocio: { ...DEMO, horario: '', direccion: '' }, url, carpeta_salida: join(tmp, 'posts-b12-sin'), cantidad: 3 });
   assert.doesNotMatch(sin.json.posts[2].texto, /Horario|Dónde/);
   assert.equal(leerQr(sin.json.posts[2].png), url);
+});
+
+test('lib: el barrio se copia de la dirección, nunca se adivina', () => {
+  assert.equal(barrio('Santa María la Ribera, Ciudad de México'), 'Santa María la Ribera');
+  assert.equal(barrio('Calle de los Tamales 123, Col. Centro, Ciudad de México'), 'Col. Centro');
+  assert.equal(barrio('Av. Revolución 1500, San Ángel, CDMX'), 'San Ángel');
+  assert.equal(barrio('Mercado de Jamaica, local 45, CDMX'), 'Mercado de Jamaica');
+  // Sin un pedazo que sea claramente el barrio, no hay barrio: una calle, una seña o la ciudad sola no cuentan.
+  for (const d of ['Calle Hidalgo, esquina Morelos, Puebla', 'Frente a la iglesia, San Juan', 'Av. Juárez 10, CDMX', 'Ciudad de México', '', undefined]) assert.equal(barrio(d), '', String(d));
+});
+
+// Todo lo que la página y los posts dicen por su cuenta, con los datos de la persona como {marcas}. Si una plantilla
+// agrega una frase que no sale de la persona («hechos con cariño», «la mejor calidad»), esta prueba falla y hay que
+// decidir a propósito si esa frase va (Daniel: nunca relleno).
+const FRASES_PROPIAS = new Set([
+  // página (también lo que lee un lector de pantalla)
+  'Menú', 'Servicios', 'Pedir', 'Agendar', 'Pedir por WhatsApp', 'Agendar por WhatsApp', '{producto} por WhatsApp',
+  'Toca «Pedir» y se abre WhatsApp con tu pedido ya escrito.', 'Toca «Agendar» y se abre WhatsApp para pedir tu cita.',
+  'Horario:', 'Dirección:', '{direccion} · Ver en el mapa', '{nombre} · WhatsApp {numero}', 'Página hecha con Cuadrilla',
+  'Menú y precios de {nombre}. Pedidos por WhatsApp.', 'Menú y precios de {nombre}, en {barrio}. Pedidos por WhatsApp.',
+  'Servicios y precios de {nombre}. Citas por WhatsApp.', 'Servicios y precios de {nombre}, en {barrio}. Citas por WhatsApp.',
+  '{nombre} · {eslogan}',
+  // textos de los posts
+  'Estamos en {barrio}.', 'Menú de {nombre}:', 'Servicios y precios de {nombre}:', '• {producto}: {precio}', '• {producto} ({duracion}): {precio}',
+  'Haz tu pedido por WhatsApp al {numero} o desde nuestra página: {url}', 'Agenda tu cita por WhatsApp al {numero} o desde nuestra página: {url}',
+  'Haz tu pedido por WhatsApp desde nuestra página: {url}', 'Agenda tu cita por WhatsApp desde nuestra página: {url}',
+  'Pídelo por WhatsApp desde nuestra página: {url}', 'Horario: {horario}', 'Dónde estamos: {direccion}',
+  '{producto}: {precio}.', '{producto}: {precio}. {detalle}', '{producto} ({duracion}): {precio}.', '{producto} ({duracion}): {precio}. {detalle}',
+]);
+
+function conMarcas(texto, original, url) {
+  const n = validarNegocio(structuredClone(original));
+  const pares = [[n.descripcion, '{descripcion}'], [n.eslogan, '{eslogan}'], [n.direccion, '{direccion}'], [n.horario, '{horario}'],
+    [barrio(n.direccion), '{barrio}'], [n.nombre, '{nombre}'], [url, '{url}'], [url.replace(/^https:\/\//, '').replace(/\/$/, ''), '{url}'],
+    [numeroLegible(n.whatsapp), '{numero}']];
+  for (const p of n.productos) pares.push([p.nombre, '{producto}'], [p.descripcion, '{detalle}'], [p.duracion, '{duracion}'], [precioTexto(p.precio), '{precio}']);
+  let t = texto.replace(/\u00a0/g, ' ').replace(/#\S+/g, '{etiqueta}');
+  for (const [dato, marca] of pares.filter(([d]) => d).sort((a, b) => b[0].length - a[0].length)) t = t.split(dato).join(marca);
+  return [...new Set(t.split('\n').map((x) => x.trim().replace(/(\{etiqueta\} ?)+/g, '{etiquetas}').trim()).filter(Boolean))];
+}
+
+test('Sin relleno: fuera de los datos de la persona, la página y los posts solo dicen cómo pedir', async () => {
+  const url = 'https://cuadrilla-demo.pages.dev/';
+  const minimo = { nombre: 'Gorditas La Güera', productos: [{ nombre: 'Gordita de chicharrón', precio: 20 }, { nombre: 'Agua de jamaica', precio: 15 }], whatsapp: '55 0000 0002' };
+  const barberia = { nombre: 'Barbería El Güero', tipo: 'servicio', productos: [{ nombre: 'Corte', precio: 120, duracion: '30 min' }], whatsapp: '55 0000 0003' };
+  const navegador = await abrirChrome();
+  try {
+    for (const [caso, negocio] of [['mínimo', minimo], ['servicio mínimo', barberia], ['Tamales', DEMO], ['estética', ESTETICA]]) {
+      const carpeta = join(tmp, 'sin-relleno', caso.replace(/\W/g, ''));
+      const pagina = await herramienta('armar_pagina', { negocio, carpeta_salida: join(carpeta, 'sitio') });
+      assert.equal(pagina.codigo, 0, JSON.stringify(pagina.json));
+      const posts = await herramienta('posts', { negocio, url, carpeta_salida: join(carpeta, 'posts'), cantidad: 4 });
+      assert.equal(posts.codigo, 0, JSON.stringify(posts.json));
+      const p = await navegador.newPage({ viewport: { width: 390, height: 844 } });
+      await p.goto(`file://${join(pagina.json.carpeta, 'index.html')}`);
+      const visto = await p.evaluate(() => [document.title, document.querySelector('meta[name=description]').content, document.body.innerText].join('\n'));
+      await p.close();
+      const lineas = [...conMarcas(visto, negocio, url), ...conMarcas(posts.json.posts.map((x) => x.texto).join('\n'), negocio, url)];
+      const ajenas = lineas.filter((l) => !/^(\{[a-z]+\}[\s.:]*)+$/.test(l) && !FRASES_PROPIAS.has(l));
+      assert.deepEqual(ajenas, [], `${caso}: frases que no salen de la persona`);
+      if (negocio === minimo || negocio === barberia) {
+        // Sin eslogan, descripción, horario ni dirección, no hay ninguna frase sobre eso.
+        assert.ok(!lineas.some((l) => /Horario|Dirección|Dónde|Estamos|\{(eslogan|descripcion|horario|direccion|barrio)\}/.test(l)), lineas.join(' | '));
+      }
+    }
+  } finally {
+    await navegador.close();
+  }
 });
 
 test('B1: con CUADRILLA_RAIZ_ARCHIVOS ninguna ruta de entrada o salida sale de la carpeta de los encargos', async () => {

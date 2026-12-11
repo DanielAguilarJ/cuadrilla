@@ -9,8 +9,10 @@ import { join, extname } from 'node:path';
 import QRCode from 'qrcode';
 import {
   correr, exigir, texto, validarNegocio, esc, precioTexto, abrirChrome, palabras, rutaLocal, leerArchivo, escribirArchivo,
-  paleta, papelPicado, numeroLegible, productosDelPost, escHora,
+  paleta, papelPicado, numeroLegible, productosDelPost, escHora, barrio,
 } from '../lib/comun.mjs';
+
+const ICONO_MAPA = `<svg aria-hidden="true" viewBox="0 0 24 24" width="40" height="40"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 21s-6.5-6.6-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 14.4 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
 
 const TIPOS = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
@@ -40,17 +42,23 @@ function tamNombre(nombre, grande) {
   return Math.round(largo > 16 ? grande * 0.62 : largo > 11 ? grande * 0.8 : grande);
 }
 
+// La presentación lleva solo lo que la persona dio: nombre, eslogan, descripción y su barrio (copiado de su dirección).
 function diseñoPresentacion(n, url) {
   const p = paleta(n);
   const w = palabras(n);
+  const lugar = barrio(n.direccion);
   return `<style>${base(p, p.hoja)}
 h1{font-size:${tamNombre(n.nombre, 150)}px;line-height:.96;letter-spacing:-.012em;text-wrap:balance}
 .filete{margin-top:40px}
 .es{font-family:${p.titulo};font-style:italic;font-size:50px;line-height:1.18;margin-top:30px;text-wrap:balance}
+.d{font-size:34px;line-height:1.36;color:${p.suave};margin-top:26px;max-width:860px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.lugar{margin-top:auto;display:flex;align-items:center;gap:14px;font-size:38px;font-weight:600;color:${p.tinta}}
+.lugar svg{flex:none;color:${p.precio}}
 .abajo{margin-top:auto;border-top:2px solid ${p.tinta};padding-top:30px}
+.lugar+.abajo{margin-top:30px}
 .numero{font-size:76px;font-weight:800;letter-spacing:.01em;color:${p.accion};font-variant-numeric:tabular-nums;line-height:1.1;margin-top:6px}</style>
-${p.picado ? '<div class="picado"></div>' : ''}<div class="c"><h1 class="t">${esc(n.nombre)}</h1><div class="filete"></div>${n.eslogan ? `<p class="es">${esc(n.eslogan)}</p>` : ''}
-<div class="abajo"><p class="chico">${w.marca}</p><p class="numero">${esc(numeroLegible(n.whatsapp))}</p><p class="url">${esc(url)}</p></div></div>`;
+${p.picado ? '<div class="picado"></div>' : ''}<div class="c"><h1 class="t">${esc(n.nombre)}</h1><div class="filete"></div>${n.eslogan ? `<p class="es">${esc(n.eslogan)}</p>` : ''}${n.descripcion ? `<p class="d">${esc(n.descripcion)}</p>` : ''}
+${lugar ? `<p class="lugar">${ICONO_MAPA}<span>${esc(lugar)}</span></p>` : ''}<div class="abajo"><p class="chico">${w.marca}</p><p class="numero">${esc(numeroLegible(n.whatsapp))}</p><p class="url">${esc(url)}</p></div></div>`;
 }
 
 function diseñoLista(n, url) {
@@ -133,7 +141,7 @@ function textos(n, url, extra) {
   const presentacion = punto(`${n.nombre}${n.eslogan ? `: ${n.eslogan}` : ''}`);
   const datos = [n.horario && `Horario: ${n.horario}`, n.direccion && `Dónde estamos: ${n.direccion}`].filter(Boolean).join('\n');
   return {
-    presentacion: `${presentacion}\n${n.descripcion ? punto(n.descripcion) + '\n' : ''}${como} al ${numeroLegible(n.whatsapp)} o desde nuestra página: ${url}\n\n${tags}`,
+    presentacion: `${presentacion}\n${n.descripcion ? punto(n.descripcion) + '\n' : ''}${barrio(n.direccion) ? `Estamos en ${barrio(n.direccion)}.\n` : ''}${como} al ${numeroLegible(n.whatsapp)} o desde nuestra página: ${url}\n\n${tags}`,
     lista: `${servicio ? 'Servicios y precios' : 'Menú'} de ${n.nombre}:\n${productosDelPost(n, 1).map((x) => `• ${linea(x)}`).join('\n')}\n\n${como} desde nuestra página: ${url}${datos ? '\n' + datos : ''}\n\n${tags}`,
     donde: `${datos ? datos + '\n' : ''}${como} desde nuestra página: ${url}\n\n${tags}`,
     producto: (x) => `${linea(x)}.${x.descripcion ? ' ' + punto(x.descripcion) : ''}\n${servicio ? 'Agenda tu cita por WhatsApp' : 'Pídelo por WhatsApp'} desde nuestra página: ${url}\n\n${tags}`,

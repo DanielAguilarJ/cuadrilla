@@ -37,8 +37,9 @@ Las herramientas que abren direcciones por su cuenta (`comprobar` con la página
 ```
 
 - `nombre`, `productos` (de 1 a 40, cada uno con `nombre` y `precio`) y `whatsapp` son obligatorios. Un precio vacío es un error, no `$0`.
-- `tipo` es opcional: `"comida"` (si no viene) o `"servicio"` (negocios con cita: estética, barbería, uñas, consultorio). Otro valor es un error. Servicio cambia las palabras: el botón dice «Agendar por WhatsApp» (y «Agendar» en cada servicio), el mensaje prellenado pide una cita («Hola, Estética Lupita. Quiero agendar una cita para: Corte de dama ($180). ¿Qué días y horarios tienen libres?»), la sección se llama «Servicios», el cartel dice «Escanea para agendar» y los posts hablan de citas. Todas las palabras de cada tipo están juntas en `PALABRAS`, en `lib/comun.mjs`. Ninguna describe al negocio: lo que dice cómo es el negocio sale solo de lo que dio la persona, y si no lo dio, no hay frase.
+- `tipo` es opcional: `"comida"` (si no viene) o `"servicio"` (negocios con cita: estética, barbería, uñas, consultorio). Otro valor es un error. Servicio cambia las palabras: el botón dice «Agendar por WhatsApp» (y «Agendar» en cada servicio), el mensaje prellenado pide una cita («Hola, Estética Lupita. Quiero agendar una cita para: Corte de dama ($180). ¿Qué días y horarios tienen libres?»), la sección se llama «Servicios», el cartel dice «Escanea para agendar» y los posts hablan de citas. Todas las palabras de cada tipo están juntas en `PALABRAS`, en `lib/comun.mjs`. Ninguna describe al negocio: lo que dice cómo es el negocio sale solo de lo que dio la persona, y si no lo dio, no hay frase. La prueba «Sin relleno» guarda la lista cerrada de todo lo que la página y los posts dicen por su cuenta; una frase nueva la rompe.
 - `productos[].duracion` es opcional: un texto corto como `"45 min"` (hasta 30 letras; un número se toma como minutos). Solo se muestra en servicio: junto al precio con un reloj, en el post de la lista y en el texto de cada servicio («Corte de dama (45 min): $180»).
+- `direccion` y `horario` son opcionales y se copian tal cual. Del primer pedazo de la dirección que es claramente un barrio (`barrio()` en `lib/comun.mjs`: «Col. Centro», «Santa María la Ribera», nunca una calle, una seña ni la ciudad sola) sale «Estamos en …» en la presentación de los posts y en la descripción para compartir. Si no se distingue, no se pone.
 - `whatsapp` acepta espacios, guiones y `+`. Un número de 10 dígitos se toma como de México y se le pone `52`.
 - `precio` es un número o un texto que se lee con las mismas reglas que `app/backend/validar.py` (`leerPrecio`, casos en `app/pruebas/vectores-precio.json`): `"$1,250"` es 1250, `"1,250.50"` es 1250.50, `"25,50"` y `"25.50"` son 25.50. Un precio ambiguo (`"2 x 25"`, `"25 o 30"`) es un error, igual que uno vacío o de $0. En pantalla sale con coma de miles: `$1,250`.
 - `foto` es opcional: una ruta local o una URL `https` a un JPG, PNG o WebP de hasta 6 MB. `armar_pagina` la copia dentro del sitio, así que la página no carga nada de otros servidores. `posts` solo usa fotos locales. Nunca se usan fotos de banco ni hechas por IA: solo las que dio la persona.
@@ -119,7 +120,7 @@ echo '{"negocio": '"$(cat pruebas/demo-tamales.json)"', "url": "https://cuadrill
 
 ### posts
 
-PNG de 1080x1080 con su texto listo para copiar (también queda en `post-N.txt`). `cantidad` va de 1 a 10 y vale 3 si no llega. Los tres primeros son: la presentación (el nombre, el eslogan y el número de WhatsApp en grande), la lista con precios, y el horario y dónde están con el QR (si la persona no dio horario ni dirección, el número y el QR). Del cuarto en adelante, un producto por post (con su foto si es local). Nada se dibuja como botón, porque un post no se toca, y los textos no llevan emojis. Cada producto se escribe «Nombre: $25» (en servicio, «Nombre (45 min): $180»); qué productos lleva cada texto lo decide `productosDelPost`, la misma regla con la que `comprobar` los revisa. `portada_productos` se queda en la salida por el contrato y vale 0: la presentación ya no lleva lista.
+PNG de 1080x1080 con su texto listo para copiar (también queda en `post-N.txt`). `cantidad` va de 1 a 10 y vale 3 si no llega. Los tres primeros son: la presentación (el nombre, el eslogan y la descripción si la persona los dio, su barrio y el número de WhatsApp en grande), la lista con precios, y el horario y dónde están con el QR (si la persona no dio horario ni dirección, el número y el QR). Del cuarto en adelante, un producto por post (con su foto si es local). Nada se dibuja como botón, porque un post no se toca, y los textos no llevan emojis. Cada producto se escribe «Nombre: $25» (en servicio, «Nombre (45 min): $180»); qué productos lleva cada texto lo decide `productosDelPost`, la misma regla con la que `comprobar` los revisa. `portada_productos` se queda en la salida por el contrato y vale 0: la presentación ya no lleva lista.
 
 ```sh
 echo '{"negocio": '"$(cat pruebas/demo-tamales.json)"', "url": "https://cuadrilla-demo-tamales.pages.dev/", "carpeta_salida": "salida/posts", "cantidad": 3}' | node posts/index.mjs
@@ -192,8 +193,8 @@ echo '{"nombre_sitio": "cuadrilla-demo-tamales"}' | node borrar_pagina/index.mjs
 ```sh
 cd herramientas
 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install
-npm test               # 26 pruebas sin red de Cloudflare (la 27.ª se salta)
-npm run test:publicar  # las 27, incluida una publicación real que se borra al final
+npm test               # 28 pruebas sin red de Cloudflare (la 29.ª se salta)
+npm run test:publicar  # las 29, incluida una publicación real que se borra al final
 node pruebas/capturas.mjs <archivo-o-url> <carpeta>   # capturas a 390 y 1280 px para revisar a ojo
 ```
 
