@@ -120,6 +120,7 @@ async function correr(base, salida) {
     await ctx.close();
   }
   // 3) el recorrido entero, a doble velocidad: el encargo con preguntas y el que tiene una devolución
+  const letrero = { muestras: 0, fuera: 0, capturas: 0, ultima: 0, ejemplo: null };
   for (const caso of ['preguntas', 'devolucion']) {
     const { ctx, pg, errores } = await pagina();
     await pg.goto(base + `demo.html?caso=${caso}&vel=2`);
@@ -128,6 +129,17 @@ async function correr(base, salida) {
       const s = await sonda(pg).catch(() => null);
       if (s && s.foco) {
         await vigilar(pg, s, caso, Date.now() - t0);
+        // r10 (N10): con alguien trabajando y la cámara asentada, la tabla del nombre se ve entera
+        if (s.trabajan && s.trabajan.length && !s.mueve && s.letreroFuera !== null) {
+          letrero.muestras++;
+          if (s.letreroFuera) {
+            if (!letrero.fuera) await pg.locator('.cp-escena').screenshot({ path: path.join(salida, `falla-letrero-${caso}.png`) });
+            letrero.fuera++; letrero.ejemplo = letrero.ejemplo || { caso, linea: s.linea, foco: s.foco };
+          } else if (letrero.capturas < 4 && Date.now() - letrero.ultima > 1500) {
+            letrero.capturas++; letrero.ultima = Date.now();
+            await pg.locator('.cp-escena').screenshot({ path: path.join(salida, `trabaja-390-${caso}-${letrero.capturas}.png`) });
+          }
+        }
         if (Date.now() - ultima > 4000) { ultima = Date.now(); await pg.locator('.cp-escena').screenshot({ path: path.join(salida, `recorrido-${caso}-${String(++n).padStart(2, '0')}.png`) }); }
         if (/^¡Listo!/.test(s.linea)) { if (fin) break; fin = true; await pg.waitForTimeout(1500); continue; }
       }
@@ -138,6 +150,9 @@ async function correr(base, salida) {
     await ctx.close();
   }
   r.encuadre = encuadre;
+  r.letrero390 = { muestras: letrero.muestras, fuera: letrero.fuera, ejemplo: letrero.ejemplo };
+  if (!letrero.muestras) fallas.push('letrero 390: ninguna muestra con alguien trabajando y la tabla puesta');
+  if (letrero.fuera) fallas.push(`letrero 390: la tabla del nombre sale cortada en ${letrero.fuera} de ${letrero.muestras} muestras de trabajo`);
   { // control a 1280 px (sin veredicto): el reparto y el sellado en escritorio
     const ctx = await nav.newContext({ viewport: { width: 1280, height: 760 } }); const pg = await ctx.newPage();
     await pg.goto(base + "demo.html?caso=preguntas&hasta=3"); await pg.waitForFunction(() => /reparte/.test(document.querySelector(".cp-linea").textContent), null, { timeout: 15000 }).catch(() => {});
@@ -154,21 +169,23 @@ async function correr(base, salida) {
     await pg.goto(base + "demo.html?caso=preguntas&hasta=18"); await pg.waitForTimeout(1200); await pg.screenshot({ path: path.join(salida, "control-1280-sellado.png") });
     // r7 (r8 A-F1), con veredicto: a 1280, en la demo y en una caja como la de la App (más angosta, 16:9),
     // quien trabaja queda entero en cuadro con la cámara asentada, en todo el recorrido.
-    for (const [nombre, estilo] of [['demo', ''], ['caja-app', '.cp { max-width: 760px; }']]) {
+    for (const [nombre, estilo] of [['demo', ''], ['caja-app', '.cp { max-width: 760px; }'], ['caja-app-604', '.cp { max-width: 604px; }']]) {
       await pg.goto(base + 'demo.html?caso=devolucion&vel=2');
       if (estilo) await pg.addStyleTag({ content: estilo });
-      const t0 = Date.now(); let fin = false, n = 0; const fuera = {};
+      const t0 = Date.now(); let fin = false, n = 0; const fuera = {}; const tabla = { muestras: 0, fuera: 0 };
       while (Date.now() - t0 < 75000) {
         const s = await sonda(pg).catch(() => null);
         if (s && !s.mueve) (s.fuera || []).forEach((k) => {
           if (!fuera[k]) pg.locator('.cp-escena').screenshot({ path: path.join(salida, `fuera-1280-${nombre}-${k}.png`) }).catch(() => {});
           fuera[k] = (fuera[k] || 0) + 1;
         });
+        if (s && !s.mueve && s.trabajan && s.trabajan.length && s.letreroFuera !== null) { tabla.muestras++; if (s.letreroFuera) tabla.fuera++; } // r10
         if (s && s.trabajan && s.trabajan.length && n < 3 && !s.mueve) { n++; await pg.locator('.cp-escena').screenshot({ path: path.join(salida, `trabaja-1280-${nombre}-${n}.png`) }); await pg.waitForTimeout(1500); }
         if (s && /^¡Listo!/.test(s.linea)) { fin = true; break; }
         await pg.waitForTimeout(90);
       }
-      r['trabaja-1280-' + nombre] = { fuera, llegoAlFinal: fin };
+      r['trabaja-1280-' + nombre] = { fuera, tabla, llegoAlFinal: fin };
+      if (tabla.fuera) fallas.push(`1280 ${nombre}: la tabla del nombre sale cortada en ${tabla.fuera} de ${tabla.muestras} muestras de trabajo`);
       if (!fin) fallas.push(`1280 ${nombre}: no llegó a «¡Listo!»`);
       Object.entries(fuera).forEach(([k, c]) => fallas.push(`1280 ${nombre}: ${k} trabaja fuera del cuadro en ${c} muestras`));
     }

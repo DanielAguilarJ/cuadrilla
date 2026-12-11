@@ -166,6 +166,15 @@ export const SELLO_ENTERO = true;
 export const TAPA_PLACA = 0.2;
 // r8: al devolver, Don Beto se para delante de la pieza y a su derecha, sin tapar su sello (antes se quedaba atrás, tapado por Toño)
 export const JUNTO_X = 0.62, JUNTO_Z = 0.5;
+// r10 (N10): en el celular, al trabajar, la caja del encuadre incluye la tabla del nombre (frente de la mesa, 2.6 de ancho)
+export const LETRERO_EN_TRABAJO = true;
+export const LETRERO = { ancho: 2.6, alto: 0.4, y: -0.25 };
+export function cajaConLetrero(caj, D) {
+  const out = caj.slice(), fz = D.mesa.z + D.mesa.d / 2 + 0.004, m = 0.1;
+  out[0] = Math.min(out[0], -LETRERO.ancho / 2 - m); out[1] = Math.max(out[1], LETRERO.ancho / 2 + m);
+  out[2] = Math.min(out[2], LETRERO.y - LETRERO.alto / 2 - m); out[5] = Math.max(out[5], fz + m);
+  return out;
+}
 export function juntoDe(D, p) {
   const [x, z] = D.pieza[p], lado = x + JUNTO_X + 0.3 < D.mesa.w / 2 ? 1 : -1; // a la derecha, o a la izquierda si no cabe en la mesa
   return { x: x + lado * JUNTO_X, z: z + JUNTO_Z };
@@ -690,6 +699,11 @@ export function crear(caja, opciones) {
       caj = D.caja.slice(); caj[4] = Math.min(caj[4], D.pasillo - 0.4); // y el pasillo de atrás entra en el cuadro
     } else if (modo === 'angosto' && foco && foco.length) {
       const b = cajaDe(foco); caj = b.caj; mira = b.mira; elev = alzar ? ELEV_RUTA : elevFoco || 0.4;
+      // r10 (r9-impeccable N10): mientras alguien trabaja, la tabla con el nombre del negocio entra entera
+      if (LETRERO_EN_TRABAJO && !alzar && trabajan.length && M.letrero) {
+        caj = cajaConLetrero(caj, D);
+        mira = [(caj[0] + caj[1]) / 2, mira[1], (caj[4] + caj[5]) / 2];
+      }
     }
     camObj = encajar(caj, mira, elev);
     // r6: con la cámara ya asentada, ninguna cabeza en cuadro queda cortada (con sombrero): quien quede en la
@@ -1374,6 +1388,14 @@ export function crear(caja, opciones) {
       const bm = mesa.geometry.boundingBox || (mesa.geometry.computeBoundingBox(), mesa.geometry.boundingBox);
       const rm = enPantalla([0, 1, 2, 3].map((i) => new Vector3(...[i & 1 ? bm.max.x : bm.min.x, bm.max.y, i & 2 ? bm.max.z : bm.min.z]).applyMatrix4(mesa.matrixWorld)));
       const mesaPantalla = { x0: +rm.x0.toFixed(2), x1: +rm.x1.toFixed(2) };
+      // r10 (N10): ¿la tabla con el nombre del negocio se ve entera? (null si no hay nombre todavía)
+      let letreroFuera = null;
+      if (M.letrero && letrero.visible && letrero.scale.y > 0.5) {
+        if (!letrero.geometry.boundingBox) letrero.geometry.computeBoundingBox();
+        const bl = letrero.geometry.boundingBox.clone().applyMatrix4(letrero.matrixWorld);
+        const rl = enPantalla([0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(i & 1 ? bl.max.x : bl.min.x, i & 2 ? bl.max.y : bl.min.y, i & 4 ? bl.max.z : bl.min.z)));
+        letreroFuera = fueraDe(rl);
+      }
       // r8: plaquitas tapadas por una pieza, una nota u otra cosa más cerca de la cámara
       const medirPlacas = () => { const placas = []; QUIENES.forEach((k) => {
         const pm = F[k].placa; if (!pm.geometry.boundingBox) pm.geometry.computeBoundingBox();
@@ -1404,7 +1426,7 @@ export function crear(caja, opciones) {
         const r2 = enPantalla([0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(i & 1 ? w0.max.x : w0.min.x, i & 2 ? w0.max.y : w0.min.y, i & 4 ? w0.max.z : w0.min.z)));
         sellos[p] = { tipo: m === mk.mal ? 'no_pasa' : 'revisado', px: Math.round(((r2.x1 - r2.x0) / 2) * anchoCss) };
       });
-      return { modo, mueve, cortadas, tapadas, fuera, cuerposFuera, mesa: mesaPantalla, placas, placasDestino, sellos, trabajan: trabajan.slice(), foco: foco ? foco.join('+') : 'general', d: +cam.d.toFixed(2), centro, tapado: { parte: +parte.toFixed(2), quien, x: +F.revisor.raiz.position.x.toFixed(2), z: +F.revisor.raiz.position.z.toFixed(2), elev: +cam.elev.toFixed(2) } };
+      return { modo, mueve, cortadas, tapadas, fuera, cuerposFuera, mesa: mesaPantalla, letreroFuera, placas, placasDestino, sellos, trabajan: trabajan.slice(), foco: foco ? foco.join('+') : 'general', d: +cam.d.toFixed(2), centro, tapado: { parte: +parte.toFixed(2), quien, x: +F.revisor.raiz.position.x.toFixed(2), z: +F.revisor.raiz.position.z.toFixed(2), elev: +cam.elev.toFixed(2) } };
     },
     destruir() {
       vivo = false;

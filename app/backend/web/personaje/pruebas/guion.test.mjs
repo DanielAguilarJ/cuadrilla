@@ -355,6 +355,17 @@ test('r9: en la escena ancha, al sellar, la línea de vista pasa por encima de q
   assert.ok((z - -0.9) * Math.tan(D.elev) < ALTO * 0.9, 'con el pasillo y la cámara de antes sí lo tapaban');
 });
 
+test('r10 (N10): en el celular, al trabajar, la caja del encuadre lleva la tabla del nombre entera', () => {
+  assert.equal(E.LETRERO_EN_TRABAJO, true);
+  const D = E.DISPOSICION.angosto, fz = D.mesa.z + D.mesa.d / 2;
+  const deLupe = [-3.0, -0.8, -0.05, 1.8, -0.2, 1.5]; // un acercamiento a Lupe, de su lado de la mesa
+  const c = E.cajaConLetrero(deLupe, D);
+  assert.ok(c[0] <= -E.LETRERO.ancho / 2 && c[1] >= E.LETRERO.ancho / 2, 'las dos orillas de la tabla');
+  assert.ok(c[2] <= E.LETRERO.y - E.LETRERO.alto / 2 && c[5] >= fz, 'el frente y lo bajo de la tabla');
+  assert.equal(c[0], -3.0, 'no achica la caja de quien trabaja');
+  assert.ok(deLupe[1] < E.LETRERO.ancho / 2, 'sin el cambio la tabla quedaba fuera');
+});
+
 test('r7 c3: la caja del acercamiento crece un 15 % y no se mueve de centro', () => {
   assert.equal(E.MARGEN_FOCO, 1.15);
   const c = E.agrandarCaja([0, 2, 0, 1, -1, 1], E.MARGEN_FOCO);
