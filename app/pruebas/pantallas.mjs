@@ -89,7 +89,7 @@ const PRUEBAS = {
     return (await texto(p, '#f-ante')) === 'Pausa de nuestro lado' && (await texto(p, '#f-titulo')) === 'Tu encargo quedó en pausa'
       && !(await p.locator('#f-cambiar').isVisible()) && (await p.locator('#f-otra').isVisible())
       && (await p.locator('#f-otra').getAttribute('class')).includes('boton-secundario')
-      && (await texto(p, '#f-motivo')).startsWith('Cuadrilla se quedó sin turnos de Kiro por ahora.')
+      && (await texto(p, '#f-motivo')) === 'La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está guardado: vuelve a intentarlo más tarde.'
       && (await texto(p, '#f-tareas')).includes('En pausa') && !(await texto(p, '#f-tareas')).includes('Falló');
   },
   'un fallo de verdad sigue ofreciendo cambiar el encargo e intentar otra vez': async ({ abrir }) => {
@@ -97,6 +97,69 @@ const PRUEBAS = {
     return (await texto(p, '#f-ante')) === 'Encargo detenido' && (await texto(p, '#f-titulo')) === 'No pudimos terminar tu encargo'
       && (await p.locator('#f-cambiar').isVisible()) && (await p.locator('#f-otra').getAttribute('class')).includes('boton-principal')
       && (await texto(p, '#f-tareas')).includes('Falló');
+  },
+  'B1: en el celular, el aviso de mandar vacío queda a la vista': async ({ abrir }) => {
+    const p = await abrir('#/');
+    await p.locator('#enviar').click();
+    await espera(300);
+    const r = await p.locator('#errorPedir').evaluate((x) => { const b = x.getBoundingClientRect(); return [b.top, b.bottom, innerHeight]; });
+    return r[0] >= 0 && r[1] <= r[2] && (await texto(p, '#errorPedir')).startsWith('Escribe tu encargo');
+  },
+  'B1: sin conexión, el aviso queda a la vista en el celular': async ({ abrir }) => {
+    const p = await abrir('#/');
+    await sinRed(p, '**/api/encargos');
+    await p.locator('#texto').fill('Quiero mi página');
+    await p.locator('#enviar').click();
+    await espera(400);
+    const r = await p.locator('#errorPedir').evaluate((x) => { const b = x.getBoundingClientRect(); return [b.top, b.bottom, innerHeight]; });
+    return r[0] >= 0 && r[1] <= r[2];
+  },
+  'la portada dice qué se entrega y cómo dictar': async ({ abrir }) => {
+    const p = await abrir('#/');
+    return (await texto(p, '.pedir-cabeza > p:not(.saludo)')) === 'Te hacemos tu página con pedidos o citas por WhatsApp, un cartel con QR y 3 publicaciones. Dilo con tus palabras o manda una foto de tu menú.'
+      && (await p.locator('#dictadoNotaTexto').textContent()) === 'Toca «Dictar» y habla: Chrome o Safari escriben tu voz en la caja.';
+  },
+  'cada frase una sola vez: «lo que únicamente tú sabes» solo en la pregunta, sin «lo hace, lo revisa y te lo entrega»': async ({ abrir }) => {
+    const p = await abrir('#/');
+    const t = await p.evaluate(() => document.body.textContent);
+    return t.split('únicamente tú sabes').length === 2 && t.includes('Solo te preguntamos lo que únicamente tú sabes.') && !t.includes('lo revisa y te lo entrega')
+      && (await texto(p, '#aviso')) === 'Tarda unos minutos. Si nos falta algo, como tu número de WhatsApp, te lo preguntamos.';
+  },
+  'B4: en el rechazo la salida buena es la principal y «Cambiar mi encargo» dice qué quitar': async ({ abrir }) => {
+    const p = await abrir('#/e/rechazado');
+    const principal = await p.locator('#s-rechazado .problema-acciones .boton-principal').innerText();
+    await p.locator('#r-cambiar').click();
+    await espera(400);
+    return principal.trim() === 'Pedir mi página con WhatsApp' && (await p.locator('#pistaRechazo').isVisible())
+      && (await texto(p, '#pistaRechazo')).startsWith('Quita lo que no podemos hacer') && (await p.locator('#texto').inputValue()).startsWith('Quiero que mi página cobre');
+  },
+  'B4: sin venir de un rechazo no sale la pista': async ({ abrir }) => {
+    const p = await abrir('#/pedir?texto=Hola');
+    return !(await p.locator('#pistaRechazo').isVisible()) && (await p.locator('#texto').inputValue()) === 'Hola';
+  },
+  'B6: la ficha dice cómo corregir algo': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando');
+    return (await texto(p, '.ficha-corregir')) === '¿Algo está mal? Espera a que termine y toca «Hacer otro encargo» para decirnos qué cambiar.';
+  },
+  'B8: cuenta pasos, no partes': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando');
+    return (await texto(p, '#subtitulo')).endsWith('1 de 5 pasos listos');
+  },
+  'B9 y B10: el comprobante explica el total y dice lo que hizo el revisor': async ({ abrir }) => {
+    const p = await abrir('#/e/listo');
+    return (await texto(p, '#c-resultado')) === '15 de 15 pruebas bien: 6 precios y 9 pruebas' && !(await p.locator('#c-que-hacer').isVisible())
+      && (await texto(p, '.recibo-pie p')).endsWith('Abrió cada enlace, pero no mandó ningún mensaje por ti.');
+  },
+  'B11: con algo que no funciona, el comprobante dice qué hacer': async ({ abrir }) => {
+    const p = await abrir('#/e/listo-con-falla');
+    return (await texto(p, '#c-que-hacer')) === 'Tu página sí sirve. Si quieres que lo arreglemos, haz otro encargo y dinos qué cambiar.';
+  },
+  'la entrega habla del negocio y su primer producto': async ({ abrir }) => {
+    const p = await abrir('#/e/listo/entrega');
+    const t = await p.locator('.pieza-pagina .pila > p.suave').first().innerText();
+    return t === 'Mándasela a tus clientes de Tamales Doña Chayo. Ahí ven tus 6 productos, como Tamal verde de pollo a $25, y te piden por WhatsApp.'
+      && (await texto(p, '.pieza-pagina .nota-icono')) === 'Cualquiera con el enlace puede ver la página de Tamales Doña Chayo.'
+      && (await texto(p, '.pieza-cartel p.suave')).endsWith('quien escanee el código llega a la página de Tamales Doña Chayo.');
   },
   'todo lo que se toca mide al menos 44 px': async ({ abrir }) => {
     const chicos = [];
@@ -348,33 +411,47 @@ const PRUEBAS = {
     const p = await abrir('#/e/trabajando');
     return !(await p.locator('#personaje').isVisible()) && !(await p.locator('#vestidor').isVisible()) && p.errores.length === 0;
   },
-  'el personaje que llega tarde se monta con la ficha y el estado de ahora, sin eventos pasados': async ({ abrir }) => {
+  'el personaje que llega tarde se monta y recibe el encargo de ahora con su rastro y la ficha, sin estado()': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando', { init: PERSONAJE_FALSO });
     // Desde aquí la App ya no responde: lo que se monte sale solo del evento «cuadrilla-personaje-listo».
     await p.route(/\/api\/encargos\/trabajando/, (r) => r.abort('connectionrefused'));
     await p.evaluate(() => window.__pjLlega());
     await espera(150);
     const l = await p.evaluate(() => window.__pj);
-    const [m, f, s] = l;
+    const [m, v, f] = l;
     return l.length === 3 && m[0] === 'montar' && m[1] === 'personajeEscena' && m[2].tipo === 'comida'
+      && v[0] === 'evento' && v[1].encargo.id === 'trabajando' && v[1].encargo.estado === 'trabajando' && v[1].rastro.herramientas.length === 2
       && f[0] === 'ficha' && f[1].nombre === 'Tamales Doña Chayo' && f[1].productos.length === 6 && f[1].whatsapp === '525500000000'
-      && s[0] === 'estado' && s[1] === 'esperando' && (await p.locator('#personaje').isVisible());
+      && !l.some((x) => x[0] === 'estado') && (await p.locator('#personaje').isVisible());
   },
-  'el personaje recibe cada evento nuevo del motor, una sola vez': async ({ abrir, falsa }) => {
+  'el personaje recibe {encargo, rastro} en cada sondeo y la ficha una sola vez': async ({ abrir, falsa }) => {
     const p = await abrir('#/e/trabajando', { init: PERSONAJE_FALSO, personajeYa: true });
-    const antes = await p.evaluate(() => window.__pj.filter((x) => x[0] === 'evento').length);
     // El motor avanza: el mismo encargo trae ahora lo de «trabajando-mas».
     const mas = await (await fetch(falsa.base + '/api/encargos/trabajando-mas')).json();
     const rastro = await (await fetch(falsa.base + '/api/encargos/trabajando-mas/rastro')).json();
     await p.route(/\/api\/encargos\/trabajando(\/rastro)?$/, (r) => r.fulfill({ json: r.request().url().endsWith('/rastro') ? rastro : { ...mas, id: 'trabajando' } }));
-    await espera(2600);
-    const ev = await p.evaluate(() => window.__pj.filter((x) => x[0] === 'evento').map((x) => x[1]));
-    await espera(2200);
-    const otra = await p.evaluate(() => window.__pj.filter((x) => x[0] === 'evento').length);
-    const hay = (o) => ev.some((x) => Object.entries(o).every(([k, v]) => x[k] === v));
-    return antes === 0 && hay({ tipo: 'tarea', id: 'pagina', estado: 'lista' }) && hay({ tipo: 'tarea', id: 'cartel', estado: 'trabajando' })
-      && hay({ tipo: 'paso', tarea: 'pagina', rol: 'pagina', hecho: 'La subió a internet', resultado: 'ok' })
-      && hay({ tipo: 'paso', tarea: 'cartel', resultado: 'error' }) && ev.length === 5 && otra === ev.length;
+    await espera(4400);
+    const l = await p.evaluate(() => window.__pj);
+    const ev = l.filter((x) => x[0] === 'evento').map((x) => x[1]), ultimo = ev[ev.length - 1];
+    return ev.length >= 3 && ev.every((x) => x.encargo && x.encargo.id === 'trabajando' && 'rastro' in x)
+      && ultimo.encargo.tareas.find((t) => t.id === 'pagina').estado === 'lista' && ultimo.rastro.herramientas.length === 4
+      && l.filter((x) => x[0] === 'ficha').length === 1 && !l.some((x) => x[0] === 'estado');
+  },
+  'con el personaje a la vista, «listo» se queda 2.5 s en Trabajando y luego pasa al comprobante': async ({ abrir, falsa }) => {
+    const p = await abrir('#/e/trabajando', { init: PERSONAJE_FALSO, personajeYa: true });
+    const listo = await (await fetch(falsa.base + '/api/encargos/listo')).json();
+    await p.route(/\/api\/encargos\/trabajando(\/rastro)?$/, (r) => r.fulfill({ json: r.request().url().endsWith('/rastro')
+      ? { id: 'trabajando', herramientas: [], turnos: [], comprobantes: [], devoluciones: [], historial: [] } : { ...listo, id: 'trabajando' } }));
+    await espera(2300);
+    const durante = (await p.locator('#s-trabajo').isVisible()) && (await texto(p, '#titular')) === 'Tu encargo está listo'
+      && (await p.evaluate(() => window.__pj.some((x) => x[0] === 'evento' && x[1].encargo.estado === 'listo')));
+    await espera(2800);
+    return durante && (await p.locator('#s-comprobante').isVisible());
+  },
+  'en el celular el personaje va antes de la ficha': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando', { init: PERSONAJE_FALSO, personajeYa: true });
+    const y = (s) => p.locator(s).first().evaluate((x) => x.getBoundingClientRect().y);
+    return (await p.locator('#personaje').isVisible()) && (await y('#personaje')) < (await y('#ficha')) && (await y('#ficha')) < (await y('#relevo .etapa'));
   },
   '«Tu cuadrilla» abre el vestidor del personaje': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando', { init: PERSONAJE_FALSO, personajeYa: true });
@@ -408,6 +485,19 @@ const INVERSIONES = [
   ['sin cuota de Kiro dice pausa, no ofrece cambiar el encargo y reintentar queda secundario', 'cuadrilla.js', "$('#f-cambiar').hidden = pausa;", ''],
   ['sin cuota de Kiro dice pausa, no ofrece cambiar el encargo y reintentar queda secundario', 'cuadrilla.js', 'const pausa = e.sin_cuota === true;', 'const pausa = false;'],
   ['un fallo de verdad sigue ofreciendo cambiar el encargo e intentar otra vez', 'cuadrilla.js', 'const pausa = e.sin_cuota === true;', 'const pausa = true;'],
+  ['B1: en el celular, el aviso de mandar vacío queda a la vista', 'cuadrilla.js', "if (r.top < 0 || r.bottom > innerHeight) caja.scrollIntoView({ block: 'center' });", ''],
+  ['B1: sin conexión, el aviso queda a la vista en el celular', 'cuadrilla.js', "if (r.top < 0 || r.bottom > innerHeight) caja.scrollIntoView({ block: 'center' });", ''],
+  ['la portada dice qué se entrega y cómo dictar', 'index.html', 'Te hacemos tu página con pedidos o citas por WhatsApp, un cartel con QR y 3 publicaciones. ', ''],
+  ['cada frase una sola vez: «lo que únicamente tú sabes» solo en la pregunta, sin «lo hace, lo revisa y te lo entrega»', 'index.html', 'Tarda unos minutos. Si nos falta algo, como tu número de WhatsApp, te lo preguntamos.',
+    'Tarda unos minutos. Solo te vamos a preguntar lo que únicamente tú sabes, como tu número de WhatsApp.'],
+  ['B4: en el rechazo la salida buena es la principal y «Cambiar mi encargo» dice qué quitar', 'cuadrilla.js', "$('#pistaRechazo').hidden = params.get('de') !== 'rechazo';", ''],
+  ['B4: sin venir de un rechazo no sale la pista', 'cuadrilla.js', "$('#pistaRechazo').hidden = params.get('de') !== 'rechazo';", "$('#pistaRechazo').hidden = false;"],
+  ['B6: la ficha dice cómo corregir algo', 'index.html', '¿Algo está mal? Espera a que termine y toca «Hacer otro encargo» para decirnos qué cambiar.', ''],
+  ['B8: cuenta pasos, no partes', 'cuadrilla.js', 'pasos listos`', 'partes listas`'],
+  ['B9 y B10: el comprobante explica el total y dice lo que hizo el revisor', 'cuadrilla.js', "(nPrecios ? `: ${nPrecios}", "(false ? `: ${nPrecios}"],
+  ['B9 y B10: el comprobante explica el total y dice lo que hizo el revisor', 'index.html', 'Abrió cada enlace, pero no mandó ningún mensaje por ti.', 'Comprueba los enlaces; no manda mensajes por ti.'],
+  ['B11: con algo que no funciona, el comprobante dice qué hacer', 'cuadrilla.js', 'queHacer.hidden = malas === 0;', 'queHacer.hidden = true;'],
+  ['la entrega habla del negocio y su primer producto', 'cuadrilla.js', '    const mandala = neg && uno\n', '    const mandala = false\n'],
   ['todo lo que se toca mide al menos 44 px', 'estilos.css', '--toque-min: 48px;', '--toque-min: 30px;'],
   ['«Tus encargos» muestra lo pedido en este navegador con su estado', 'cuadrilla.js', 'const vivos = estados ? l.filter((x) => x.id in estados) : l;', 'const vivos = l;'],
   ['al hacer un encargo queda en «Tus encargos» con lo que escribió', 'cuadrilla.js', 'misAgregar(d.id, cuerpo.texto, new Date().toISOString());', ''],
@@ -442,11 +532,11 @@ const INVERSIONES = [
   ['después de «Empezar de cero», un encargo de antes no lo vuelve a recordar', 'cuadrilla.js', 'if (m.desde && creado && Date.parse(creado) < Date.parse(m.desde)) return;', ''],
   ['el WhatsApp que respondió se recuerda para la próxima vez', 'cuadrilla.js', "recordar({ whatsapp: '52' + d }, e.creado);", ''],
   ['sin el módulo del personaje no hay contenedor ni botón', 'cuadrilla.js', "$('#personaje').hidden = !window.CuadrillaPersonaje || pjRoto;", "$('#personaje').hidden = false;"],
-  ['el personaje que llega tarde se monta con la ficha y el estado de ahora, sin eventos pasados', 'cuadrilla.js', "window.addEventListener('cuadrilla-personaje-listo', () => { if (pjUltimo) personaje(...pjUltimo); });", ''],
-  ['el personaje que llega tarde se monta con la ficha y el estado de ahora, sin eventos pasados', 'cuadrilla.js', 'const v = pjVisto && pjVisto.id === e.id ? pjVisto : null;',
-    "const v = pjVisto && pjVisto.id === e.id ? pjVisto : { id: e.id, encargo: '', tareas: {}, pasos: 0, devueltas: 0 };"],
-  ['el personaje recibe cada evento nuevo del motor, una sola vez', 'cuadrilla.js', '    if (v) {\n      const rol = (id)', '    if (false) {\n      const rol = (id)'],
-  ['el personaje recibe cada evento nuevo del motor, una sola vez', 'cuadrilla.js', '    pjVisto = ahora;\n', '\n'],
+  ['el personaje que llega tarde se monta y recibe el encargo de ahora con su rastro y la ficha, sin estado()', 'cuadrilla.js', "window.addEventListener('cuadrilla-personaje-listo', () => { if (pjUltimo) personaje(...pjUltimo); });", ''],
+  ['el personaje que llega tarde se monta y recibe el encargo de ahora con su rastro y la ficha, sin estado()', 'cuadrilla.js', "    pj('evento', { encargo: e, rastro });\n", "    pj('evento', { tipo: 'encargo', estado: e.estado });\n"],
+  ['el personaje recibe {encargo, rastro} en cada sondeo y la ficha una sola vez', 'cuadrilla.js', 'if (ficha && f !== pjFicha) { pjFicha = f; pj(\'ficha\', ficha); }', "if (ficha) pj('ficha', ficha); pj('estado', 'esperando');"],
+  ['con el personaje a la vista, «listo» se queda 2.5 s en Trabajando y luego pasa al comprobante', 'cuadrilla.js', '    if (festejar(e, m)) {\n', '    if (false) {\n'],
+  ['en el celular el personaje va antes de la ficha', 'estilos.css', '  .relevo { display: contents; }\n', ''],
   ['«Tu cuadrilla» abre el vestidor del personaje', 'cuadrilla.js', "$('#vestidor').addEventListener('click', () => pj('abrirVestidor'));", ''],
   ['si el personaje falla, la pantalla sigue y su lugar se esconde', 'cuadrilla.js', "try { P[que](...a); } catch (_) { pjRoto = true; $('#personaje').hidden = true; }", 'P[que](...a);'],
   ['con movimiento reducido nada se mueve', 'estilos.css', '*, *::before, *::after { animation: none !important; transition: none !important; }', '*, *::before, *::after { transition: none !important; }'],

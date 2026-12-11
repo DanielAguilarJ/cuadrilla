@@ -84,7 +84,13 @@
     if (que === 'respuesta') return 'No se mandó tu respuesta. Vuelve a intentarlo en un momento.';
     return 'Algo falló de nuestro lado. Vuelve a intentarlo en un momento; lo que escribiste sigue aquí.';
   }
-  function decirError(caja, t) { caja.textContent = t || ''; caja.hidden = !t; }
+  // B1 (r7-uso): un aviso que queda fuera de la pantalla se trae a la vista, o en el celular parece que el botón no hizo nada.
+  function decirError(caja, t) {
+    caja.textContent = t || ''; caja.hidden = !t;
+    if (!t) return;
+    const r = caja.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) caja.scrollIntoView({ block: 'center' });
+  }
   const guardar = (id, datos) => { try { sessionStorage.setItem('cuadrilla:' + id, JSON.stringify(datos)); } catch (_) { /* sin espacio: no pasa nada */ } };
   const leer = (id) => { try { return JSON.parse(sessionStorage.getItem('cuadrilla:' + id) || 'null'); } catch (_) { return null; } };
   let pantallaActual = null;
@@ -118,9 +124,10 @@
   // habla y queda editable. Electron (Deska) trae la API pero falla con «network», así que ahí no hay botón; y si el
   // primer intento falla con network, not-allowed o service-not-allowed, el botón se quita por esta sesión del navegador.
   const SIN_DICTADO = 'cuadrilla:sin-dictado';
-  const FALLA_DE_ENTRADA = ['network', 'not-allowed', 'service-not-allowed', 'language-not-supported'];
+  // B3 (r7-uso): «not-allowed» es la persona que dijo «Bloquear»; puede dar permiso y volver a tocar, así que el botón se queda.
+  const FALLA_DE_ENTRADA = ['network', 'service-not-allowed', 'language-not-supported'];
   const DICTADO_ERROR = {
-    'not-allowed': 'Tu navegador no dejó usar el micrófono. Puedes escribirlo con el teclado.',
+    'not-allowed': 'No diste permiso al micrófono. Para dictar, toca el candado junto a la dirección, elige Permitir y toca «Dictar» otra vez. También puedes escribirlo.',
     'service-not-allowed': 'Este navegador no tiene el dictado activado. Puedes escribirlo con el teclado.',
     'language-not-supported': 'Este navegador no dicta en español. Puedes escribirlo con el teclado.',
     network: 'El dictado necesita internet y no respondió. Revisa tu conexión o escríbelo con el teclado.',
@@ -262,7 +269,7 @@
 
   // ---- (a) Pedir -------------------------------------------------------------------
   const form = $('#form'), texto = $('#texto'), inputFoto = $('#foto'), errorPedir = $('#errorPedir');
-  const AVISO = 'Tarda unos minutos. Solo te vamos a preguntar lo que únicamente tú sabes, como tu número de WhatsApp.';
+  const AVISO = 'Tarda unos minutos. Si nos falta algo, como tu número de WhatsApp, te lo preguntamos.';
   function pintarRecuerdo() {
     const n = recordado();
     $('#recuerdo').hidden = !n;
@@ -277,7 +284,7 @@
     }
     // Quien ya vino sabe cómo funciona: los ejemplos son para la primera vez.
     $('.ejemplos').hidden = !!n;
-    $('#aviso').textContent = n && n.whatsapp ? 'Tarda unos minutos. Si nos falta algo que solo tú sabes, te lo preguntamos.' : AVISO;
+    $('#aviso').textContent = n && n.whatsapp ? 'Tarda unos minutos. Si nos falta algo, te lo preguntamos.' : AVISO;
     tono(n && n.tipo);
   }
   // Nada recordado se usa sin que se vea: solo lo que está a la vista en «Va con tu encargo…».
@@ -364,12 +371,12 @@
     terminarDictado();
     if (!texto.value.trim() && !fotoDatos) {
       decirError(errorPedir, hayDictado() ? 'Escribe tu encargo, díctalo o manda una foto para empezar.' : 'Escribe tu encargo o manda una foto para empezar.');
-      texto.focus(); return;
+      texto.focus({ preventScroll: true }); return;
     }
     if (!fotoDatos && (ejemploConFoto || diceFoto(texto.value)) && avisoFoto !== texto.value) {
       avisoFoto = texto.value;
       decirError(errorPedir, 'Falta tu foto: toca «Mandar una foto» y elige la de tu menú. Si no tienes, toca «Hacer mi encargo» otra vez.');
-      inputFoto.focus(); return;
+      inputFoto.focus({ preventScroll: true }); return;
     }
     const boton = $('#enviar');
     boton.disabled = true; boton.textContent = 'Mandando tu encargo…';
@@ -382,6 +389,7 @@
     mostrar('s-pedir');
     decirError(errorPedir, '');
     if (params.get('texto') !== null) texto.value = params.get('texto');
+    $('#pistaRechazo').hidden = params.get('de') !== 'rechazo';
     pintarRecuerdo();
     pintarMis();
   }
@@ -493,7 +501,7 @@
     titular.dataset.estado = e.estado; titular.textContent = TITULAR[e.estado] || e.estado;
     const repartidas = e.tareas.length > 1;
     $('#subtitulo').textContent = repartidas
-      ? `Empezó a las ${hora(e.creado)} · ${listas} de ${e.tareas.length} partes listas`
+      ? `Empezó a las ${hora(e.creado)} · ${listas} de ${e.tareas.length} pasos listos`
       : `Empezó a las ${hora(e.creado)}`;
     $('#tramos').innerHTML = repartidas ? e.tareas.map((t) => `<span data-estado="${esc(t.estado)}"></span>`).join('') : '';
     $('#ahora').textContent = ahoraTexto(e);
@@ -585,7 +593,7 @@
           <div class="dictado dictado-respuesta" data-dictado="libre" hidden>
             <button type="button" class="boton-medio boton-dictar" data-dictar aria-describedby="dictadoNotaLibre"><svg class="i"><use href="#i-microfono"/></svg><span>Dictar</span></button>
             <p class="dictado-estado chico" role="status"></p>
-            <p class="dictado-nota chico" id="dictadoNotaLibre">Tu navegador convierte tu voz en texto.</p>
+            <p class="dictado-nota chico" id="dictadoNotaLibre">Toca «Dictar» y habla: Chrome o Safari escriben tu voz en la caja.</p>
           </div>
           <button class="boton boton-principal boton-ancho" type="submit">Mandar mi respuesta</button></div>`;
     }
@@ -638,7 +646,14 @@
       : malas === 1 ? 'Revisé tu encargo: 1 cosa no funciona' : `Revisé tu encargo: ${malas} cosas no funcionan`;
     $('#c-encargo').textContent = `«${e.texto}»`;
     $('#c-fecha').textContent = fechaLarga(e.actualizado);
-    $('#c-resultado').textContent = `${ok} de ${total} pruebas bien`;
+    // B9 (r7-uso): el total cuenta cada precio releído, que se ven dentro de «Tus productos…».
+    const nPrecios = comp.filter(esPrecio).length;
+    $('#c-resultado').textContent = `${ok} de ${total} pruebas bien` + (nPrecios ? `: ${nPrecios} ${nPrecios === 1 ? 'precio' : 'precios'} y ${total - nPrecios} pruebas` : '');
+    // B11 (r7-uso): con algo que no funciona, qué puede hacer ella.
+    const abre = comp.find((f) => f.prueba === 'La página abre');
+    const queHacer = $('#c-que-hacer');
+    queHacer.hidden = malas === 0;
+    queHacer.textContent = (abre && abre.resultado === 'ok' ? 'Tu página sí sirve. ' : '') + 'Si quieres que lo arreglemos, haz otro encargo y dinos qué cambiar.';
     const [arriba, tecnicas, n] = repartirPruebas(comp);
     $('#c-pruebas').innerHTML = arriba;
     const det = $('#c-tecnicas');
@@ -714,25 +729,32 @@
     const vista = local(en.archivos.find((a) => a.tipo === 'vista'));
     const posts = en.archivos.filter((a) => a.tipo === 'png' || a.tipo === 'jpg').map(local);
     const servicio = e.tipo === 'servicio';
+    // Sección d de r7-uso: con el plan, los textos dicen el negocio y su primer producto o servicio; sin él, los de siempre.
+    const neg = negocioDe(e), uno = neg && neg.productos[0], k = neg ? neg.productos.length : 0;
+    const mandala = neg && uno
+      ? `Mándasela a tus clientes de ${neg.nombre}. Ahí ven tus ${k} ${cosas(neg, k)}, como ${uno.nombre} a ${verPrecio(uno.precio)}, y te piden ${servicio ? 'cita ' : ''}por WhatsApp.`
+      : (servicio ? 'Mándala a tus clientes. Desde ahí ven tus servicios y te piden cita por WhatsApp.' : 'Mándala a tus clientes. Desde ahí ven lo que vendes y te piden por WhatsApp.');
+    const publica = neg ? `Cualquiera con el enlace puede ver la página de ${neg.nombre}.` : 'Tu página es pública: cualquiera con el enlace la puede ver.';
+    const llega = neg ? `la página de ${neg.nombre}` : 'tu página';
     let h = '';
     en.enlaces.forEach((l, i) => {
       h += `<section class="tarjeta pieza pieza-pagina" aria-labelledby="p-pagina-${i}">
         <div class="pieza-vista" aria-hidden="true"><div class="cel cel-real"><iframe src="${esc(l.url)}" title="" tabindex="-1" loading="lazy" sandbox=""></iframe></div></div>
         <div class="pila"><div><h2 id="p-pagina-${i}">${esc(l.titulo)}</h2><span class="direccion" id="dir-${i}">${esc(direccion(l.url))}</span></div>
-          <p class="suave">${servicio ? 'Mándala a tus clientes. Desde ahí ven tus servicios y te piden cita por WhatsApp.' : 'Mándala a tus clientes. Desde ahí ven lo que vendes y te piden por WhatsApp.'}</p>
+          <p class="suave">${esc(mandala)}</p>
           <div class="botones">
             <a class="boton boton-principal boton-abrir" href="${esc(l.url)}" target="_blank" rel="noopener"><svg class="i"><use href="#i-abrir"/></svg>Abrir mi página</a>
             <button type="button" class="boton boton-secundario" data-compartir="${esc(l.url)}" data-titulo="${esc(l.titulo)}"><svg class="i"><use href="#i-compartir"/></svg>Compartir</button>
             <button type="button" class="boton boton-secundario" data-copiar="${esc(l.url)}" data-dir="dir-${i}"><svg class="i"><use href="#i-copiar"/></svg><span>Copiar enlace</span></button>
           </div>
           <p class="nota-copiar chico" role="alert" hidden>No se pudo copiar solo. Mantén presionada la dirección de arriba y elige «Copiar».</p>
-          <p class="chico suave nota-icono"><svg class="i i-chico"><use href="#i-ojo"/></svg>Tu página es pública: cualquiera con el enlace la puede ver.</p></div>
+          <p class="chico suave nota-icono"><svg class="i i-chico"><use href="#i-ojo"/></svg>${esc(publica)}</p></div>
         ${i === 0 ? '<figure class="de-tu-foto" hidden><img alt="La foto que mandaste"><figcaption>Con esta foto hicimos tu página.</figcaption></figure>' : ''}</section>`;
     });
     if (pdf) {
       h += `<section class="tarjeta pieza pieza-cartel" aria-labelledby="p-cartel">
         <div class="pieza-vista" aria-hidden="true">${vista ? `<img class="cartel-real" src="${esc(vista.url)}" alt="">` : ''}</div>
-        <div><h2 id="p-cartel">Cartel con QR para imprimir</h2><p class="suave">Tamaño carta. Pégalo en tu ${servicio ? 'local' : 'puesto'}: quien lo escanee llega a tu página.</p></div>
+        <div><h2 id="p-cartel">Cartel con QR para imprimir</h2><p class="suave">Tamaño carta. Pégalo en tu ${servicio ? 'local' : 'puesto'}: quien escanee el código llega a ${esc(llega)}.</p></div>
         <div class="botones">
           <a class="boton boton-secundario" href="${esc(pdf.url)}" download><svg class="i"><use href="#i-descargar"/></svg>Descargar cartel (PDF)</a>
           <button type="button" class="boton boton-secundario" data-compartir-archivos="cartel"><svg class="i"><use href="#i-compartir"/></svg>Compartir</button>
@@ -795,7 +817,7 @@
     mostrar('s-rechazado', 'Este encargo no lo podemos hacer');
     $('#r-motivo').textContent = e.tareas[0].detalle;
     $('#r-texto').textContent = `Tu encargo: «${e.texto}»`;
-    $('#r-cambiar').href = '#/pedir?texto=' + encodeURIComponent(e.texto);
+    $('#r-cambiar').href = '#/pedir?de=rechazo&texto=' + encodeURIComponent(e.texto);
   }
   function pantallaFallo(e) {
     // sin_cuota (núcleo 590be26): Kiro se quedó sin turnos. El encargo no estaba mal, así que no se ofrece cambiarlo,
@@ -845,15 +867,16 @@
   // Llega como módulo después de este archivo: pone window.CuadrillaPersonaje y lanza «cuadrilla-personaje-listo».
   // Se monta al verse la pantalla de trabajo; si llega a mitad de un encargo recibe la ficha y el estado de ahora, sin
   // los eventos pasados. Sin el módulo no hay contenedor ni botón, y un error suyo nunca rompe estas pantallas.
-  // evento(): {tipo:'encargo', estado} | {tipo:'tarea', id, rol, estado} | {tipo:'paso', tarea, rol, hecho, resultado}
-  //           | {tipo:'devuelta', tarea, rol}
-  let pjRoto = false, pjMontado = false, pjVisto = null, pjUltimo = null;
+  // En cada sondeo recibe lo que la App ya pidió, evento({encargo, rastro}) (personaje/LEEME.md, «API»): su guion no
+  // repite lo visto y, si se monta a mitad, pone lo pasado quieto. ficha() va solo cuando cambia el plan. No se usa
+  // estado(): el guion ya sabe si hay pregunta, listo o fallo, y «esperando» quiere decir «sin encargo todavía».
+  // (entregas/ensayo-personaje.md, fallas 1 y 2)
+  let pjRoto = false, pjMontado = false, pjFicha = '', pjUltimo = null;
   function pj(que, ...a) {
     const P = window.CuadrillaPersonaje;
     if (pjRoto || !P || typeof P[que] !== 'function') return;
     try { P[que](...a); } catch (_) { pjRoto = true; $('#personaje').hidden = true; }
   }
-  const pjEstado = (estado) => (estado === 'necesita_tu_ayuda' ? 'pregunta' : estado === 'listo' ? 'listo' : estado === 'fallo' ? 'error' : 'esperando');
   function personaje(e, rastro) {
     pjUltimo = [e, rastro];
     $('#personaje').hidden = !window.CuadrillaPersonaje || pjRoto;
@@ -863,22 +886,17 @@
       pjMontado = true;
       pj('montar', $('#personajeEscena'), { tipo: e.tipo || null });
     }
-    const n = negocioDe(e), herr = (rastro && rastro.herramientas) || [], dev = (rastro && rastro.devoluciones) || [];
-    const v = pjVisto && pjVisto.id === e.id ? pjVisto : null;
+    pj('evento', { encargo: e, rastro });
+    const n = negocioDe(e);
     const ficha = n ? { nombre: n.nombre, tipo: n.tipo || null, productos: n.productos.map(({ nombre, precio }) => ({ nombre, precio })), whatsapp: n.whatsapp } : null;
-    const ahora = { id: e.id, estado: pjEstado(e.estado), encargo: e.estado, tareas: Object.fromEntries(e.tareas.map((t) => [t.id, t.estado])),
-      pasos: rastro ? herr.length : (v ? v.pasos : 0), devueltas: rastro ? dev.length : (v ? v.devueltas : 0), ficha: JSON.stringify(ficha) };
-    if (v) {
-      const rol = (id) => (e.tareas.find((t) => t.id === id) || {}).rol || null;
-      if (v.encargo !== e.estado) pj('evento', { tipo: 'encargo', estado: e.estado });
-      e.tareas.forEach((t) => { if (v.tareas[t.id] !== t.estado) pj('evento', { tipo: 'tarea', id: t.id, rol: t.rol, estado: t.estado }); });
-      herr.slice(v.pasos).forEach((x) => pj('evento', { tipo: 'paso', tarea: x.tarea, rol: rol(x.tarea), hecho: HECHO[x.herramienta] || 'Trabajó en su parte', resultado: x.resultado }));
-      dev.slice(v.devueltas).forEach((d) => pj('evento', { tipo: 'devuelta', tarea: d.tarea, rol: rol(d.tarea) }));
-    }
-    if (ficha && (!v || v.ficha !== ahora.ficha)) pj('ficha', ficha);
-    if (!v || v.estado !== ahora.estado) pj('estado', ahora.estado);
-    pjVisto = ahora;
+    const f = JSON.stringify(ficha);
+    if (ficha && f !== pjFicha) { pjFicha = f; pj('ficha', ficha); }
   }
+  // Falla 6 (a): con el personaje a la vista, «listo» se queda 2.5 s en Trabajando para que se vea el festejo.
+  const FESTEJO_MS = 2500;
+  let festejado = '';
+  const festejar = (e, m) => e.estado === 'listo' && !m[2] && pantallaActual === 's-trabajo' && idPintado === e.id && pjMontado && !pjRoto
+    && !$('#personaje').hidden && festejado !== e.id;
   window.addEventListener('cuadrilla-personaje-listo', () => { if (pjUltimo) personaje(...pjUltimo); });
   $('#vestidor').addEventListener('click', () => pj('abrirVestidor'));
 
@@ -894,7 +912,7 @@
     let e, rastro = null;
     try {
       e = await api(`/api/encargos/${id}`);
-      if (!['listo', 'fallo'].includes(e.estado)) rastro = await api(`/api/encargos/${id}/rastro`).catch(() => null);
+      if (!['listo', 'fallo'].includes(e.estado) || festejar(e, m)) rastro = await api(`/api/encargos/${id}/rastro`).catch(() => null);
     } catch (err) {
       if (err.status === 404) { location.hash = '#/'; return; }
       // Sin conexión con la App: se dice y se sigue intentando, sin perder la pantalla.
@@ -906,6 +924,11 @@
     const n = negocioDe(e);
     if (n) recordar(n, e.creado);
     tono(e.tipo || (n && n.tipo) || (recordado() || {}).tipo);
+    if (festejar(e, m)) {
+      festejado = e.id;
+      pantallaTrabajo(e, rastro); personaje(e, rastro);
+      reloj = setTimeout(refrescar, FESTEJO_MS); return;
+    }
     if (e.estado === 'necesita_tu_ayuda') pantallaPregunta(e);
     else if (e.estado === 'listo') (m[2] ? pantallaEntrega : pantallaComprobante)(e);
     else if (e.estado === 'fallo') (e.rechazado === true ? pantallaRechazado : pantallaFallo)(e);

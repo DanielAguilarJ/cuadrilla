@@ -28,17 +28,18 @@
     <div class="pedir-cabeza">
       <p class="saludo" id="saludo" hidden>Hola otra vez, <b></b></p>
       <h1 class="titulo-grande" tabindex="-1">¿Qué necesitas que hagamos por ti?</h1>
-      <p>Dilo con tus palabras o manda una foto de tu menú. Una cuadrilla lo hace, lo revisa y te lo entrega terminado.</p>
+      <p>Te hacemos tu página con pedidos o citas por WhatsApp, un cartel con QR y 3 publicaciones. Dilo con tus palabras o manda una foto de tu menú.</p>
     </div>
     <form class="pedir-form" id="form" novalidate>
       <div class="tarjeta encargo-hoja">
         <label class="antetitulo" for="texto">Tu encargo</label>
+        <p class="pista-rechazo chico" id="pistaRechazo" hidden>Quita lo que no podemos hacer (por ejemplo, cobros o pagos) y vuelve a mandarlo.</p>
         <textarea class="caja-encargo" id="texto" name="texto" rows="5" maxlength="4000" placeholder="Por ejemplo: quiero vender mis tamales en línea" aria-describedby="aviso"></textarea>
         <div class="encargo-medios">
           <div class="dictado" data-dictado="texto" hidden>
             <button type="button" class="boton-medio boton-dictar" data-dictar aria-describedby="dictadoNotaTexto"><svg class="i"><use href="#i-microfono"/></svg><span>Dictar</span></button>
             <p class="dictado-estado chico" role="status"></p>
-            <p class="dictado-nota chico" id="dictadoNotaTexto">Tu navegador convierte tu voz en texto.</p>
+            <p class="dictado-nota chico" id="dictadoNotaTexto">Toca «Dictar» y habla: Chrome o Safari escriben tu voz en la caja.</p>
           </div>
           <label class="boton-medio foto-boton" id="fotoBoton">
             <svg class="i"><use href="#i-camara"/></svg><span>Mandar una foto</span>
@@ -61,7 +62,7 @@
         </div>
         <div class="encargo-pie">
           <button type="submit" class="boton boton-principal" id="enviar">Hacer mi encargo</button>
-          <p class="chico suave" id="aviso">Tarda unos minutos. Solo te vamos a preguntar lo que únicamente tú sabes, como tu número de WhatsApp.</p>
+          <p class="chico suave" id="aviso">Tarda unos minutos. Si nos falta algo, como tu número de WhatsApp, te lo preguntamos.</p>
           <p class="error-caja" id="errorPedir" role="alert" hidden></p>
         </div>
       </div>
@@ -94,7 +95,7 @@
     <aside class="pedir-lado como" aria-labelledby="t-como">
       <h2 class="titulo" id="t-como">Así trabaja tu cuadrilla</h2>
       <ol class="relevo-mini">
-        <li><span class="icono-caja"><svg class="i"><use href="#i-jefe"/></svg></span><p><b>El jefe lee tu encargo</b> y reparte el trabajo. Si le falta algo que solo tú sabes, te lo pregunta.</p></li>
+        <li><span class="icono-caja"><svg class="i"><use href="#i-jefe"/></svg></span><p><b>El jefe lee tu encargo</b> y reparte el trabajo. Si le falta un dato, te lo pregunta.</p></li>
         <li><span class="icono-caja"><svg class="i"><use href="#i-pagina"/></svg></span><p><b>Los ayudantes hacen su parte:</b> uno tu página, otro tu cartel y otro tus publicaciones. Tú los ves trabajar.</p></li>
         <li><span class="icono-caja"><svg class="i"><use href="#i-revisor"/></svg></span><p><b>El revisor comprueba cada pieza.</b> Si algo no funciona, se lo regresa al ayudante para que lo rehaga. Al final te da un comprobante.</p></li>
       </ol>
@@ -130,6 +131,7 @@
         <ul class="ficha-productos plegada" id="fichaProductos"></ul>
         <button type="button" class="boton-texto ficha-mas" id="fichaMas" aria-expanded="false" aria-controls="fichaProductos" hidden></button>
         <p class="chico suave">Antes de entregarte, el revisor vuelve a leer cada precio en lo que nos mandaste.</p>
+        <p class="chico suave ficha-corregir">¿Algo está mal? Espera a que termine y toca «Hacer otro encargo» para decirnos qué cambiar.</p>
       </section>
       <div class="tu-encargo">
         <p class="antetitulo">Tu encargo</p>
@@ -190,6 +192,7 @@
     <article class="recibo" aria-labelledby="c-titulo">
       <p class="antetitulo"><svg class="i i-chico"><use href="#i-revisor"/></svg>Comprobante del revisor</p>
       <h1 class="titulo-grande" id="c-titulo" tabindex="-1"></h1>
+      <p class="c-que-hacer" id="c-que-hacer" hidden></p>
       <dl class="datos">
         <dt>Encargo</dt><dd id="c-encargo"></dd>
         <dt>Revisado</dt><dd id="c-fecha"></dd>
@@ -205,7 +208,7 @@
       <hr class="corte">
       <div class="recibo-pie">
         <div class="sello" role="img" id="c-sello"><div><b>REVISADO</b><span id="c-sello-texto"></span></div></div>
-        <p>El revisor hizo cada prueba con tu página, tu cartel y tus publicaciones ya terminados. Comprueba los enlaces; no manda mensajes por ti.</p>
+        <p>El revisor hizo cada prueba con tu página, tu cartel y tus publicaciones ya terminados. Abrió cada enlace, pero no mandó ningún mensaje por ti.</p>
       </div>
     </article>
     <div class="botones comprobante-acciones">
@@ -246,8 +249,9 @@
       </ul>
     </section>
     <div class="problema-acciones">
-      <a class="boton boton-principal" id="r-cambiar"><svg class="i"><use href="#i-lapiz"/></svg>Cambiar mi encargo</a>
-      <a class="boton boton-secundario" href="#/pedir?texto=Quiero%20mi%20p%C3%A1gina%20para%20que%20me%20pidan%20por%20WhatsApp">Pedir mi página con WhatsApp</a>
+      <!-- B4 (r7-uso): la salida buena es la principal; «Cambiar mi encargo» trae la pista de qué quitar. -->
+      <a class="boton boton-principal" id="r-pedir" href="#/pedir?texto=Quiero%20mi%20p%C3%A1gina%20para%20que%20me%20pidan%20por%20WhatsApp">Pedir mi página con WhatsApp</a>
+      <a class="boton boton-secundario" id="r-cambiar"><svg class="i"><use href="#i-lapiz"/></svg>Cambiar mi encargo</a>
     </div>
     <p class="tranquila chico"><svg class="i i-chico"><use href="#i-check"/></svg>No se hizo ni se publicó nada con este encargo.</p>
   </main>

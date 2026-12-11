@@ -195,8 +195,13 @@ svg.i-chico { width: 18px; height: 18px; }
 .encargo-medios > .dictado { display: contents; }
 .encargo-medios .boton-medio { flex: 1 1 220px; order: 1; }
 .encargo-medios .dictado-estado, .encargo-medios .dictado-nota, .encargo-medios .foto-ayuda { flex-basis: 100%; order: 3; }
-.encargo-medios .dictado-nota { order: 4; }
-.encargo-medios .foto-lista { flex-basis: 100%; order: 2; }
+.encargo-medios .foto-lista { flex-basis: 100%; order: 3; }
+/* B3 (r7-uso): el aviso del dictado va justo debajo de «Dictar», no debajo de «Mandar una foto». */
+.encargo-medios .boton-dictar { order: 1; }
+.encargo-medios .dictado-estado { order: 2; }
+.encargo-medios .foto-boton { order: 3; }
+.encargo-medios .foto-ayuda { order: 4; }
+.encargo-medios .dictado-nota { order: 5; }
 .foto-boton input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .foto-boton:focus-within { outline: 3px solid var(--anil); outline-offset: 3px; }
 .foto-ayuda { color: var(--tinta-suave); }
@@ -220,6 +225,8 @@ svg.i-chico { width: 18px; height: 18px; }
 .recuerdo-datos .dato { display: inline-block; } /* «WhatsApp 55 0000 0000» no se parte */
 .recuerdo-datos .sep { color: var(--tinta-suave); font-weight: 400; }
 .recuerdo .boton-texto { justify-self: start; margin-left: -4px; font-size: var(--t-chico); }
+/* B4 (r7-uso): al volver de un rechazo, qué quitar antes de mandar otra vez. */
+.pista-rechazo { margin: 8px 20px 0; padding: 10px 12px; border-radius: 10px; border-left: 4px solid var(--cempa); background: var(--tinte-cempa); color: var(--tinta); }
 .encargo-pie { display: grid; gap: 12px; padding: 16px 20px 20px; border-top: 1px dashed var(--linea-fuerte); }
 .encargo-pie .error-caja { margin-top: 0; }
 
@@ -306,6 +313,7 @@ svg.i-chico { width: 18px; height: 18px; }
 .ficha-productos span { flex: 1 1 auto; min-width: 0; }
 .ficha-productos b { flex: none; font-weight: 650; font-variant-numeric: tabular-nums; }
 .ficha > .chico { margin-top: 12px; }
+.ficha > .ficha-corregir { margin-top: 6px; }
 /* En el celular la ficha enseña 3 productos y un botón para ver todos: los pasos de la cuadrilla quedan cerca. */
 .ficha-mas { margin-top: 2px; font-size: var(--t-chico); }
 @media (max-width: 899px) { .ficha-productos.plegada li:nth-child(n+4) { display: none; } }
@@ -320,7 +328,15 @@ svg.i-chico { width: 18px; height: 18px; }
 }
 /* Lugar del personaje 3D: lo llena su módulo; arriba del relevo, con su botón. */
 .personaje { display: grid; gap: 12px; margin-bottom: 24px; }
-.personaje-escena { min-height: 220px; border-radius: var(--radio); border: 1px solid var(--linea); background: var(--hoja); overflow: hidden; }
+.personaje-escena { min-width: 0; } /* el marco y la proporción los pone personaje.css (.cp-escena): un solo marco */
+/* En el celular el personaje va primero y la ficha después (el letrero de la escena ya lleva el nombre del negocio).
+   Sin el módulo, #personaje está oculto y el orden queda como antes. Medido: la escena sube de y = 868 a y = 427 a 390 px. */
+@media (max-width: 899px) {
+  .relevo { display: contents; }
+  .trabajo .ficha, .trabajo .etapa { order: 1; }
+  .trabajo .personaje { margin: 20px 0 0; }
+  .trabajo .etapa[data-etapa="jefe"] { margin-top: 28px; }
+}
 .personaje .boton { justify-self: start; }
 .encargo-cita { display: flex; gap: 14px; align-items: flex-start; margin-top: 6px; }
 .encargo-cita q { font: 500 1.125rem/1.4 var(--letra-titulo); quotes: "«" "»"; }
@@ -391,7 +407,6 @@ svg.i-chico { width: 18px; height: 18px; }
 @media (min-width: 900px) {
   .trabajo { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 56px; align-items: start; }
   .relevo { margin-top: 0; }
-  .personaje-escena { min-height: 280px; }
   .etapa[data-etapa="ayudantes"] .tareas { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; }
   .tarea { padding: 16px 16px 18px; }
 }
@@ -456,6 +471,7 @@ svg.i-chico { width: 18px; height: 18px; }
 .recibo::before { top: 10px; }
 .recibo::after { bottom: 10px; }
 .recibo .titulo-grande { margin-top: 10px; font-size: clamp(1.75rem, 1.2rem + 2.4vw, 2.5rem); }
+.c-que-hacer { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--tinte-cempa); color: var(--tinta); font-size: var(--t-chico); }
 .datos { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin-top: 18px; font-size: var(--t-chico); }
 .datos dt { color: var(--tinta-suave); }
 .datos dd { margin: 0; font-weight: 600; }

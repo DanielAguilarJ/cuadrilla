@@ -29,7 +29,7 @@ const CAR = {
 };
 const POS = {
   pendiente: tarea('posts', 'redes', '3 publicaciones', 'pendiente', 'Espera la dirección de tu página.'),
-  trabajando: tarea('posts', 'redes', '3 publicaciones', 'trabajando', 'Está escribiendo 3 publicaciones para Facebook e Instagram.', 160),
+  trabajando: tarea('posts', 'redes', '3 publicaciones', 'trabajando', 'Está escribiendo 3 publicaciones para tu estado de WhatsApp y para Facebook.', 160),
   lista: tarea('posts', 'redes', '3 publicaciones', 'lista', 'Las 3 llevan imagen, texto y el enlace a tu página.', 210),
 };
 const REV = {
@@ -39,19 +39,20 @@ const REV = {
 };
 const URL_PAG = 'https://cuadrilla-tamales-dona-chayo-0f3a9c21.pages.dev/';
 const PRODUCTOS = [['Tamal verde de pollo', 25], ['Tamal rojo de puerco', 25], ['Tamal de rajas con queso', 25], ['Tamal de dulce', 22], ['Atole de arroz', 20], ['Champurrado', 25]];
+// B16 (r7-uso): las evidencias en palabras, como las escribe hoy herramientas/comprobar (encargo real 20261211-65764e6c).
 const COMPROBANTE = [
   ...PRODUCTOS.map(([n, p]) => ({ prueba: `Precio: ${n}`, resultado: 'ok', evidencia: `El revisor leyó $${p} en tu foto: es el mismo precio de tu página.` })),
-  { prueba: 'La página abre', resultado: 'ok', evidencia: `Abrí ${URL_PAG} y respondió 200 con el nombre «Tamales Doña Chayo» a la vista.` },
-  { prueba: 'Productos y precios', resultado: 'ok', evidencia: 'En la página están los 6 productos con el mismo nombre y el mismo precio del plan.' },
-  { prueba: 'Botones de WhatsApp', resultado: 'ok', evidencia: 'Encontré 8 botones de WhatsApp, todos con el formato https://wa.me/<número>?text=<pedido> y al número 525500000000; cada uno de los 6 productos tiene su botón con su nombre en el mensaje.' },
-  { prueba: 'Sin formularios', resultado: 'ok', evidencia: 'La página no tiene ningún <form>: los pedidos salen de enlaces normales.' },
-  { prueba: 'Sin recursos de terceros', resultado: 'ok', evidencia: 'Todo lo que carga la página (estilos, imágenes, íconos, también lo que pide el CSS) viene del mismo sitio.' },
-  { prueba: 'Vista previa al compartir', resultado: 'ok', evidencia: `La imagen para compartir ${URL_PAG}og.png respondió 200 (image/png).` },
-  { prueba: 'Cartel en PDF', resultado: 'ok', evidencia: 'El PDF tiene 1 página tamaño carta (21.6 × 27.9 cm).' },
-  { prueba: 'QR del cartel', resultado: 'ok', evidencia: `Leí el QR en el PDF mismo y lleva a ${URL_PAG}, la misma dirección de la página.` },
-  { prueba: 'Posts para redes', resultado: 'ok', evidencia: `Los 3 posts son PNG de 1080x1080 con diseño (no en blanco) y cada texto trae la dirección de la página.` },
+  { prueba: 'La página abre', resultado: 'ok', evidencia: `Abrimos tu página desde internet (cuadrilla-tamales-dona-chayo-0f3a9c21.pages.dev) y se ve el nombre «Tamales Doña Chayo».` },
+  { prueba: 'Productos y precios', resultado: 'ok', evidencia: 'En tu página están tus 6 productos con su nombre y su precio (por ejemplo Tamal verde de pollo a $25).' },
+  { prueba: 'Botones de WhatsApp', resultado: 'ok', evidencia: 'Los 8 botones de WhatsApp de tu página llevan a tu número (55 0000 0000) y el de cada producto manda su nombre y su precio (por ejemplo «Hola, Tamales Doña Chayo. Quiero pedir: Tamal verde de pollo ($25). Cantidad:»).' },
+  { prueba: 'Sin formularios', resultado: 'ok', evidencia: 'Tu página no pide datos: los pedidos se mandan por WhatsApp.' },
+  { prueba: 'Sin recursos de terceros', resultado: 'ok', evidencia: 'Todo lo que se ve en tu página sale de tu propia página, sin depender de otros sitios.' },
+  { prueba: 'Vista previa al compartir', resultado: 'ok', evidencia: 'Al compartir tu enlace en WhatsApp o Facebook se ve la imagen de tu negocio.' },
+  { prueba: 'Cartel en PDF', resultado: 'ok', evidencia: 'Tu cartel es un PDF de 1 hoja tamaño carta y se abre bien para imprimirlo.' },
+  { prueba: 'QR del cartel', resultado: 'ok', evidencia: 'Leímos el código QR del cartel y lleva a tu página (cuadrilla-tamales-dona-chayo-0f3a9c21.pages.dev).' },
+  { prueba: 'Posts para redes', resultado: 'ok', evidencia: 'Tus 3 publicaciones tienen imagen, cada texto lleva la dirección de tu página y los precios son los de tu menú.' },
 ];
-const QR_MAL = { prueba: 'QR del cartel', resultado: 'fallo', evidencia: 'El QR del PDF lleva a https://cuadrilla-demo-tamales.pages.dev/, no a ' + URL_PAG + '.' };
+const QR_MAL = { prueba: 'QR del cartel', resultado: 'fallo', evidencia: 'Leímos el código QR del cartel y lleva a otra página (cuadrilla-demo-tamales.pages.dev), no a la tuya (cuadrilla-tamales-dona-chayo-0f3a9c21.pages.dev).' };
 const archivos = (id) => [
   { titulo: 'Cartel con QR', tipo: 'pdf', url: URL_PAG + 'piezas/cartel.pdf', url_local: `/archivos/${id}/piezas/cartel.pdf` },
   { titulo: 'Vista del cartel', tipo: 'vista', url: URL_PAG + 'piezas/cartel.png', url_local: `/archivos/${id}/piezas/cartel.png` },
@@ -113,12 +114,12 @@ export function encargos() {
   pon('listo-viejo', encargo('listo-viejo', 'listo', [JEFE_LISTO, PAG.lista, CAR.lista, POS.lista, REV.lista], { entrega: viejo }));
   // Una prueba técnica que falla: nunca se pliega.
   const conFalla = entrega('listo-con-falla');
-  conFalla.comprobante = COMPROBANTE.map((f) => (f.prueba === 'Vista previa al compartir' ? { ...f, resultado: 'fallo', evidencia: 'La página no declara og:image.' } : f));
+  conFalla.comprobante = COMPROBANTE.map((f) => (f.prueba === 'Vista previa al compartir' ? { ...f, resultado: 'fallo', evidencia: 'Al compartir tu enlace no se ve ninguna imagen de tu negocio.' } : f));
   pon('listo-con-falla', encargo('listo-con-falla', 'listo', [JEFE_LISTO, PAG.lista, CAR.lista, POS.lista, REV.lista], { entrega: conFalla }));
   pon('fallo', encargo('fallo', 'fallo', [JEFE_LISTO, PAG.fallo, CAR.pendiente, POS.pendiente, REV.pendiente], { entrega: null }));
-  // Kiro cortó por límite de uso (núcleo 590be26, motor.py SIN_CUOTA): fallo con sin_cuota y el motivo en la tarea cortada.
+  // Kiro cortó por límite de uso (núcleo 590be26, motor.py SIN_CUOTA, texto de r7-uso B5): fallo con sin_cuota y el motivo en la tarea cortada.
   pon('sin-cuota', encargo('sin-cuota', 'fallo', [JEFE_LISTO,
-    tarea('pagina', 'pagina', 'Tu página', 'fallo', 'Cuadrilla se quedó sin turnos de Kiro por ahora. Tu encargo está bien: vuelve a intentarlo en un rato.', 120),
+    tarea('pagina', 'pagina', 'Tu página', 'fallo', 'La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está guardado: vuelve a intentarlo más tarde.', 120),
     CAR.pendiente, POS.pendiente, REV.pendiente], { entrega: null, sin_cuota: true }));
   pon('rechazado', encargo('rechazado', 'fallo', [tarea('jefe', 'jefe', 'Entender tu encargo', 'fallo', 'Nos pediste cobrar con tarjeta desde tu página. La cuadrilla no maneja cobros ni dinero.', 30)],
     { rechazado: true, tipo: null, texto: 'Quiero que mi página cobre con tarjeta y me deposite cada día.' }));

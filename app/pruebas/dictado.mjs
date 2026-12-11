@@ -51,7 +51,7 @@ const PRUEBAS = {
     const p = await abrir('#/');
     const nota = (await p.locator('[data-dictado="texto"] .dictado-nota').textContent()).trim();
     return (await p.locator(BOTON).isVisible()) && (await p.locator(BOTON).innerText()).trim() === 'Dictar'
-      && nota === 'Tu navegador convierte tu voz en texto.';
+      && nota === 'Toca «Dictar» y habla: Chrome o Safari escriben tu voz en la caja.';
   },
   'arranca en es-MX, continuo y con texto parcial': async ({ abrir }) => {
     const p = await abrir('#/');
@@ -113,7 +113,6 @@ const PRUEBAS = {
     return (await ultima(p, 'return r.parado === true;')) && (await p.locator('#texto').inputValue()) === 'hola!';
   },
   ...Object.fromEntries([
-    ['not-allowed', 'Tu navegador no dejó usar el micrófono. Puedes escribirlo con el teclado.'],
     ['network', 'El dictado necesita internet y no respondió. Revisa tu conexión o escríbelo con el teclado.'],
     ['service-not-allowed', 'Este navegador no tiene el dictado activado. Puedes escribirlo con el teclado.'],
   ].map(([error, frase]) => [`«${error}» al primer intento quita el botón por la sesión y dice qué hacer`, async ({ abrir }) => {
@@ -125,6 +124,16 @@ const PRUEBAS = {
     await p.reload(); await espera(500);
     return ahora && !(await p.locator(BOTON).isVisible());
   }])),
+  // B3 (r7-uso): con el permiso negado el botón se queda (puede dar permiso y tocar otra vez) y dice cómo.
+  '«not-allowed» deja el botón y dice cómo dar permiso al micrófono': async ({ abrir }) => {
+    const p = await abrir('#/');
+    await p.locator(BOTON).click();
+    await ultima(p, "r.fallar('not-allowed');");
+    await espera(60);
+    const ahora = (await p.locator(BOTON).isVisible()) && (await p.locator(ESTADO).innerText()) === 'No diste permiso al micrófono. Para dictar, toca el candado junto a la dirección, elige Permitir y toca «Dictar» otra vez. También puedes escribirlo.';
+    await p.reload(); await espera(500);
+    return ahora && (await p.locator(BOTON).isVisible());
+  },
   '«no-speech» dice qué hacer y deja el botón': async ({ abrir }) => {
     const p = await abrir('#/');
     await p.locator(BOTON).click();
@@ -180,7 +189,7 @@ const PRUEBAS = {
 const INVERSIONES = [
   ['sin la API no hay botón', 'cuadrilla.js', "if (!Reconocedor || /\\bElectron\\//.test(navigator.userAgent)) return false;", "if (/\\bElectron\\//.test(navigator.userAgent)) return false;"],
   ['en Electron no hay botón aunque exista la API', 'cuadrilla.js', "if (!Reconocedor || /\\bElectron\\//.test(navigator.userAgent)) return false;", 'if (!Reconocedor) return false;'],
-  ['con la API sale «Dictar» y la nota de quién convierte la voz', 'index.html', 'Tu navegador convierte tu voz en texto.', 'Convierte tu voz en texto.'],
+  ['con la API sale «Dictar» y la nota de quién convierte la voz', 'index.html', 'Toca «Dictar» y habla: Chrome o Safari escriben tu voz en la caja.', 'Convierte tu voz en texto.'],
   ['arranca en es-MX, continuo y con texto parcial', 'cuadrilla.js', "r.lang = 'es-MX'; r.continuous = true;", "r.lang = 'es-MX'; r.continuous = false;"],
   ['mientras escucha dice «Te escucho» y el botón dice «Terminar»', 'cuadrilla.js', "etiqueta.textContent = escuchando ? 'Terminar' : 'Dictar';", "etiqueta.textContent = 'Dictar';"],
   ['el texto aparece mientras habla', 'cuadrilla.js', 'for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;', 'for (let i = 0; i < ev.results.length; i++) if (ev.results[i].isFinal) t += ev.results[i][0].transcript;'],
@@ -188,8 +197,8 @@ const INVERSIONES = [
   ['la caja sigue editable al dictar y después', 'cuadrilla.js', 'dictadoActivo = r;\n      poner(true);', 'dictadoActivo = r;\n      campo.readOnly = true;\n      poner(true);'],
   ['«Terminar» deja de escuchar y pide revisar', 'cuadrilla.js', "if (oido) decir('Revisa lo que escribimos y corrígelo si hace falta.', 'listo');", "if (oido) decir('Listo.', 'listo');"],
   ['si escribe mientras dicta, deja de escuchar', 'cuadrilla.js', 'const alEscribir = () => { if (!propio) terminarDictado(); };', 'const alEscribir = () => {};'],
-  ['«not-allowed» al primer intento quita el botón por la sesión y dice qué hacer', 'cuadrilla.js', "const FALLA_DE_ENTRADA = ['network', 'not-allowed',", "const FALLA_DE_ENTRADA = ['network',"],
-  ['«network» al primer intento quita el botón por la sesión y dice qué hacer', 'cuadrilla.js', "const FALLA_DE_ENTRADA = ['network', 'not-allowed',", "const FALLA_DE_ENTRADA = ['not-allowed',"],
+  ['«not-allowed» deja el botón y dice cómo dar permiso al micrófono', 'cuadrilla.js', "const FALLA_DE_ENTRADA = ['network', 'service-not-allowed',", "const FALLA_DE_ENTRADA = ['network', 'not-allowed', 'service-not-allowed',"],
+  ['«network» al primer intento quita el botón por la sesión y dice qué hacer', 'cuadrilla.js', "const FALLA_DE_ENTRADA = ['network', 'service-not-allowed',", "const FALLA_DE_ENTRADA = ['service-not-allowed',"],
   ['«service-not-allowed» al primer intento quita el botón por la sesión y dice qué hacer', 'cuadrilla.js', "try { sessionStorage.setItem(SIN_DICTADO, '1'); }", 'try { /* sin recordar */ }'],
   ['«no-speech» dice qué hacer y deja el botón', 'cuadrilla.js', "if (FALLA_DE_ENTRADA.includes(error) && !dictadoFunciono) {", "if (!dictadoFunciono) {"],
   ['si termina sin oír nada, lo dice', 'cuadrilla.js', "else decir(DICTADO_ERROR['no-speech'], 'error');", "else decir('', '');"],
