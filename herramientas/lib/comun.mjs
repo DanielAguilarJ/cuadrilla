@@ -6,6 +6,7 @@ import { basename, delimiter, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
+import { createHash } from 'node:crypto';
 
 export const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -145,9 +146,9 @@ export const PALABRAS = {
 //
 // Primero la familia, por el rubro (r6-paginas 1): en comida, por las palabras de los productos (maíz, carbón, rosa,
 // canela); en servicio, belleza u oficios. Dentro de la familia, cada pieza de la identidad sale de un hash del negocio.
-// Cada familia tiene 3 paletas x 3 acomodos x 6 pares de letras x 3 o 4 adornos x 3 sellos = de 486 a 648 identidades.
+// Cada familia tiene 5 paletas x 3 acomodos x 6 pares de letras x 3 o 4 adornos x 3 sellos = de 810 a 1080 identidades.
 // shortcut: no hay registro de las identidades ya dadas, así que dos negocios de la misma familia coinciden con
-// probabilidad de 1/486 a 1/648; para garantizarlo haría falta que el núcleo guarde las ya usadas.
+// probabilidad de 1/810 a 1/1080; para garantizarlo haría falta que el núcleo guarde las ya usadas.
 const LETRA = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
 const c = (fondo, hoja, tinta, suave, precio, accion, accionHonda, linea, campo, sobreCampo = '#FFFFFF') =>
   ({ fondo, hoja, tinta, suave, precio, accion, accionHonda, sobreAccion: '#FFFFFF', linea, campo, sobreCampo });
@@ -158,26 +159,38 @@ export const PALETAS = {
   comida: { ...c('#FBF4E6', '#F3E3BF', '#2B1B12', '#5E4636', '#A8321E', '#2F5D3A', '#244A2E', '#E2CFA6', '#A8321E'), picado: true },
   nopal: { ...c('#F4F6EE', '#E3EAD3', '#1B2617', '#4A5543', '#8E2F1B', '#2E5A34', '#23462A', '#CFD9BC', '#2E5A34'), picado: true },
   maizazul: { ...c('#F6F5F1', '#E5E3EE', '#1C1A33', '#4E4B63', '#9A3412', '#2D3A7C', '#222C60', '#D3D0E2', '#2D3A7C'), picado: true },
+  mole: { ...c('#F8F2EA', '#EBDDCB', '#2A1810', '#5A4334', '#9A3412', '#4A2418', '#361A11', '#DCC9B3', '#4A2418'), picado: true },
+  calabaza: { ...c('#FBF5EC', '#F1E2CC', '#2B1A0E', '#5C4532', '#9A3F0C', '#2F5D3A', '#244A2E', '#E2CDB0', '#8F4209'), picado: true },
   // Carbón: tacos, tortas, birria…
   carbon: { ...c('#F6F2EE', '#E9E2DA', '#1F1A17', '#564C45', '#B0281A', '#1F1A17', '#3A322D', '#D9CFC4', '#1F1A17'), picado: true },
   tabique: { ...c('#FAF4F0', '#F0E0D6', '#2A1712', '#5C4238', '#8C2A16', '#2A1712', '#47302A', '#E2CBBE', '#8C2A16'), picado: true },
   humo: { ...c('#F4F4F2', '#E6E6E1', '#1E2427', '#4A5257', '#A8261A', '#2E3B3F', '#222C30', '#D4D5CF', '#2E3B3F'), picado: true },
+  brasa: { ...c('#F7F1EE', '#EADDD7', '#221613', '#544440', '#A0281A', '#221613', '#3A2A26', '#DACAC3', '#7A1F12'), picado: true },
+  agave: { ...c('#F4F5EF', '#E3E6D6', '#1D2214', '#4B5240', '#A0281A', '#3D4A2A', '#2E3820', '#CFD3BD', '#3D4A2A'), picado: true },
   // Rosa: aguas, nieves, postres…
   rosa: { ...c('#FFF5F8', '#FBE1EA', '#3A1426', '#6A4256', '#A8144F', '#17695D', '#10524A', '#F0C6D5', '#A8144F'), picado: true },
   jamaica: { ...c('#FBF3F6', '#F2DDE6', '#2E0F1E', '#5E3A4B', '#7A1640', '#17695D', '#10524A', '#E6C5D3', '#6B1438'), picado: true },
   limon: { ...c('#F1F7F5', '#DCEDE8', '#0F2A26', '#3D5B56', '#A8144F', '#146356', '#0E4D43', '#C3E0D9', '#146356'), picado: true },
+  mango: { ...c('#FEF6EC', '#F8E4C8', '#2E1A08', '#5E452C', '#A8144F', '#17695D', '#10524A', '#EDD2AB', '#9A4400'), picado: true },
+  tamarindo: { ...c('#FAF4EF', '#EEE0D5', '#2A170D', '#5A4436', '#A8144F', '#6B3A1E', '#552D17', '#DFCBBC', '#6B3A1E'), picado: true },
   // Canela: pan, café, chocolate…
   canela: { ...c('#FAF3EA', '#EEDFCB', '#2E1D14', '#5E4838', '#8E4A1C', '#5B3A22', '#46301C', '#DECBB2', '#8E4A1C'), picado: true },
   cafe: { ...c('#F7F2EC', '#EADFD2', '#241710', '#54443A', '#8A4A1E', '#3B2619', '#553A28', '#DACBBA', '#3B2619'), picado: true },
   piloncillo: { ...c('#FAF5EA', '#EFE3C8', '#2A1E0C', '#5A4A30', '#7C4A0C', '#6A3F0A', '#523008', '#DECDA6', '#6A3F0A'), picado: true },
+  trigo: { ...c('#FAF6EC', '#EFE6CC', '#26200C', '#575032', '#8A4A1E', '#6E5410', '#55410C', '#DFD3AE', '#6E5410'), picado: true },
+  cacao: { ...c('#F8F3F3', '#EBDFE0', '#26171C', '#57464C', '#8A4A1E', '#4B2E39', '#3A232C', '#DCCACD', '#4B2E39'), picado: true },
   // Belleza: estética, barbería, uñas…
   belleza: { ...c('#FBF6F4', '#F3E5E2', '#2A2230', '#5F5260', '#94395A', '#2A2230', '#46394F', '#E6D2CE', '#2A2230', '#F3E5E2'), picado: false },
   ciruela: { ...c('#FAF5F8', '#EFE2EA', '#2B1A27', '#5C4A57', '#7E2E62', '#5A2350', '#451A3E', '#E2CFDA', '#5A2350'), picado: false },
   salvia: { ...c('#F4F6F3', '#E2E9E3', '#1E2A24', '#4A5850', '#8C3B4E', '#2F4A3E', '#233A30', '#CBD8CE', '#2F4A3E', '#F2EEE6'), picado: false },
+  terracota: { ...c('#FBF5F2', '#F2E3DD', '#2A1A16', '#5C4943', '#94395A', '#7E3626', '#64291D', '#E4CFC7', '#7E3626'), picado: false },
+  noche: { ...c('#F5F6F9', '#E4E7EF', '#151B2C', '#464D5F', '#94395A', '#1E2A44', '#151F35', '#D1D6E2', '#1E2A44', '#F1EEE8'), picado: false },
   // Oficios y otros servicios con cita.
   servicio: { ...c('#F7F3EA', '#ECE3D0', '#18222F', '#4F5866', '#1F4E8C', '#1F4E8C', '#163A6A', '#DCD1BA', '#1F4E8C'), picado: false },
   grafito: { ...c('#F5F5F3', '#E7E7E3', '#1C1F22', '#4B5157', '#9A4A0A', '#2D3439', '#1F2529', '#D5D6D1', '#2D3439'), picado: false },
   pino: { ...c('#F2F6F4', '#DFE9E4', '#12261E', '#3F5750', '#1C5C48', '#1C5C48', '#134537', '#C6D8D0', '#1C5C48'), picado: false },
+  ladrillo: { ...c('#F8F4EF', '#ECE2D6', '#221A14', '#544A42', '#8C3A1E', '#8C3A1E', '#6E2D17', '#DBCDBD', '#8C3A1E'), picado: false },
+  marino: { ...c('#F4F6F8', '#E2E8EE', '#12202E', '#435262', '#1F4E8C', '#16324F', '#0F263D', '#CCD6E0', '#16324F'), picado: false },
 };
 
 // Pares de letras (títulos y nombres de productos), todos de las que trae la Mac, con respaldo en Georgia o la letra
@@ -204,12 +217,12 @@ export const LETRAS = {
 export const ACOMODOS = ['bloque', 'centrado', 'columnas'];
 export const SELLOS = ['cuadro', 'redondo', 'hoja'];
 const FAMILIAS = {
-  comida: { paletas: ['comida', 'nopal', 'maizazul'], letras: ['iowan', 'clarendon', 'hoefler', 'gill', 'charter', 'cochin'], adornos: ['toldo', 'recto', 'arco', 'ola'] },
-  carbon: { paletas: ['carbon', 'tabique', 'humo'], letras: ['rockwell', 'clarendon', 'futura', 'gill', 'avenir', 'seravek'], adornos: ['toldo', 'recto', 'arco', 'ola'] },
-  rosa: { paletas: ['rosa', 'jamaica', 'limon'], letras: ['futura', 'optima', 'cochin', 'seravek', 'avenir', 'bodoni'], adornos: ['toldo', 'recto', 'arco', 'ola'] },
-  canela: { paletas: ['canela', 'cafe', 'piloncillo'], letras: ['baskerville', 'hoefler', 'iowan', 'charter', 'cochin', 'gill'], adornos: ['toldo', 'recto', 'arco', 'ola'] },
-  belleza: { paletas: ['belleza', 'ciruela', 'salvia'], letras: ['didot', 'bodoni', 'optima', 'cochin', 'avenir', 'baskerville'], adornos: ['recto', 'arco', 'ola'] },
-  servicio: { paletas: ['servicio', 'grafito', 'pino'], letras: ['avenir', 'futura', 'charter', 'seravek', 'gill', 'rockwell'], adornos: ['recto', 'arco', 'ola'] },
+  comida: { paletas: ['comida', 'nopal', 'maizazul', 'mole', 'calabaza'], letras: ['iowan', 'clarendon', 'hoefler', 'gill', 'charter', 'cochin'], adornos: ['toldo', 'recto', 'arco', 'ola'] },
+  carbon: { paletas: ['carbon', 'tabique', 'humo', 'brasa', 'agave'], letras: ['rockwell', 'clarendon', 'futura', 'gill', 'avenir', 'seravek'], adornos: ['toldo', 'recto', 'arco', 'ola'] },
+  rosa: { paletas: ['rosa', 'jamaica', 'limon', 'mango', 'tamarindo'], letras: ['futura', 'optima', 'cochin', 'seravek', 'avenir', 'bodoni'], adornos: ['toldo', 'recto', 'arco', 'ola'] },
+  canela: { paletas: ['canela', 'cafe', 'piloncillo', 'trigo', 'cacao'], letras: ['baskerville', 'hoefler', 'iowan', 'charter', 'cochin', 'gill'], adornos: ['toldo', 'recto', 'arco', 'ola'] },
+  belleza: { paletas: ['belleza', 'ciruela', 'salvia', 'terracota', 'noche'], letras: ['didot', 'bodoni', 'optima', 'cochin', 'avenir', 'baskerville'], adornos: ['recto', 'arco', 'ola'] },
+  servicio: { paletas: ['servicio', 'grafito', 'pino', 'ladrillo', 'marino'], letras: ['avenir', 'futura', 'charter', 'seravek', 'gill', 'rockwell'], adornos: ['recto', 'arco', 'ola'] },
 };
 
 const BELLEZA = /\b(estetica|salon|belleza|barber|peluquer|corte|tinte|unas|manicur|pedicur|peinado|maquillaje|ceja|pestana|depilac|spa|keratina|alaciado|mechas|barba)/;
@@ -241,12 +254,10 @@ export function familia(n) {
   return BELLEZA.test(normal([n.nombre, n.descripcion, ...n.productos.map((p) => p.nombre)].join(' '))) ? 'belleza' : 'servicio';
 }
 
-// FNV-1a de 32 bits con la mezcla final de MurmurHash3, para que cada sal dé un número distinto y parejo.
+// SHA-256 (node:crypto), los primeros 48 bits. Con un FNV-1a de 32 bits, «Tamales Doña Chayo» y «Gorditas La Güera»
+// coincidían en el resto de dividir entre 60 en dos de las cinco sales, y así compartían 4 de las 5 piezas.
 function hash(s) {
-  let h = 0x811c9dc5;
-  for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193); }
-  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
-  return h >>> 0;
+  return parseInt(createHash('sha256').update(s).digest('hex').slice(0, 12), 16);
 }
 
 export function identidad(n) {

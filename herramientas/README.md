@@ -55,24 +55,24 @@ Primero la familia, por el tipo y el rubro. En comida, cada producto vota por la
 
 | Familia | Cuándo | Paletas |
 |---|---|---|
-| maíz | tamal, atole, champurrado, elote, gordita, sope, quesadilla…, o sin otra que gane | `comida` (maíz y chile), `nopal`, `maizazul` |
-| carbón | taco, pastor, suadero, carnitas, birria, torta, gringa… | `carbon`, `tabique`, `humo` |
-| rosa | agua, jamaica, nieve, paleta, postre, pastel, fresa… | `rosa`, `jamaica`, `limon` |
-| canela | pan, concha, cuernito, bolillo, café, chocolate… | `canela`, `cafe`, `piloncillo` |
-| belleza | estética, salón, barbería, corte, tinte, uñas… | `belleza`, `ciruela`, `salvia` |
-| oficios | cualquier otro servicio con cita | `servicio`, `grafito`, `pino` |
+| maíz | tamal, atole, champurrado, elote, gordita, sope, quesadilla…, o sin otra que gane | `comida` (maíz y chile), `nopal`, `maizazul`, `mole`, `calabaza` |
+| carbón | taco, pastor, suadero, carnitas, birria, torta, gringa… | `carbon`, `tabique`, `humo`, `brasa`, `agave` |
+| rosa | agua, jamaica, nieve, paleta, postre, pastel, fresa… | `rosa`, `jamaica`, `limon`, `mango`, `tamarindo` |
+| canela | pan, concha, cuernito, bolillo, café, chocolate… | `canela`, `cafe`, `piloncillo`, `trigo`, `cacao` |
+| belleza | estética, salón, barbería, corte, tinte, uñas… | `belleza`, `ciruela`, `salvia`, `terracota`, `noche` |
+| oficios | cualquier otro servicio con cita | `servicio`, `grafito`, `pino`, `ladrillo`, `marino` |
 
 Dentro de la familia, cada pieza sale de un hash del tipo, el nombre y los nombres de los productos (sin mayúsculas, acentos ni espacios de más, y los productos en orden), así que el mismo negocio da siempre lo mismo:
 
-- **Paleta:** una de las 3 de su familia (18 en total). Cada una trae un `campo`, el color pleno del encabezado de la página, de la vista al compartir y del post 1, con su `sobreCampo` para el texto encima.
+- **Paleta:** una de las 5 de su familia (30 en total). Cada una trae un `campo`, el color pleno del encabezado de la página, de la vista al compartir y del post 1, con su `sobreCampo` para el texto encima.
 - **Acomodo de la página:** `bloque` (el de siempre), `centrado` (todo al centro y la lista en una columna de 720 px) o `columnas` (cada producto en su tarjeta; en escritorio, el encabezado es una columna fija a la izquierda). Los tres sirven a 390 y a 1280 px.
 - **Letras:** uno de 6 pares por familia, de los 14 que trae la Mac (Iowan Old Style, SuperClarendon, Hoefler Text, Gill Sans, Rockwell, Futura, Baskerville, Charter, Optima, Cochin, Didot, Bodoni 72, Avenir Next y Seravek), con respaldo en Georgia o la letra del sistema. El texto corrido va siempre en la del sistema. Nada se baja de la red.
 - **Adorno:** el borde de abajo del encabezado de la página y de la cabecera del post 2: toldo (solo comida), arco, ola o recto. El papel picado va solo en el cartel de comida.
 - **Sello:** la inicial del negocio en sus colores, en forma de cuadro, redondo u hoja. Va arriba del nombre en la página, la vista al compartir y el post 1, junto al nombre en los demás posts, junto al WhatsApp en el cartel y como ícono de la pestaña. Es un `::before` con `aria-hidden`: no es texto de la página.
 
-La firma es `paleta/acomodo/letras/adorno/sello` y hay de 486 a 648 por familia. No hay registro de las ya dadas, así que dos negocios de la misma familia pueden coincidir con probabilidad de 1/486 a 1/648; la prueba «r6 firmas» exige que 13 negocios parecidos salgan todos distintos.
+La firma es `paleta/acomodo/letras/adorno/sello` y hay de 810 a 1080 por familia. No hay registro de las ya dadas, así que dos negocios de la misma familia pueden coincidir con probabilidad de 1/810 a 1/1080; la prueba «r6 firmas» exige que 13 negocios parecidos salgan todos distintos.
 
-Contraste WCAG de cada pareja de texto (página, campo, cartel en blanco y post 3 al revés): 5:1 o más en las 18 paletas; la prueba b1 lo mide. El papel picado es un SVG propio dentro del cartel.
+Contraste WCAG de cada pareja de texto (página, campo, cartel en blanco y post 3 al revés): 5:1 o más en las 30 paletas; la prueba b1 lo mide. El papel picado es un SVG propio dentro del cartel.
 
 ### Lo que lee el revisor (no cambiar sin cambiar `comprobar`)
 

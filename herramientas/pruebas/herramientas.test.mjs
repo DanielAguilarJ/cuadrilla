@@ -41,6 +41,8 @@ function herramienta(nombre, entrada, { local = true, raiz = '' } = {}) {
   });
 }
 
+// Lo que dice el QR de la imagen, o null. jsQR a veces cree ver un QR en las letras y lo «lee» vacío (pasó con el
+// pie del post 2 de Gorditas, Páginas r6): eso no es un QR, así que las pruebas de «sin QR» aceptan null o ''.
 function leerQr(ruta) {
   const png = PNG.sync.read(readFileSync(ruta));
   return jsQR(new Uint8ClampedArray(png.data.buffer, png.data.byteOffset, png.data.length), png.width, png.height)?.data ?? null;
@@ -127,7 +129,7 @@ test('posts: 3 PNG de 1080x1080 con texto que lleva la URL', async () => {
     assert.deepEqual(tamanoPng(p.png), { ancho: 1080, alto: 1080 });
     assert.ok(p.texto.includes(url));
   }
-  assert.equal(leerQr(json.posts[2].png), null, 'el post 3 ya no lleva QR: se ve en el mismo celular con el que habría que escanearlo (r6-4)');
+  assert.ok(!leerQr(json.posts[2].png), 'el post 3 ya no lleva QR: se ve en el mismo celular con el que habría que escanearlo (r6-4)');
   const mal = await herramienta('posts', { negocio: DEMO, url, carpeta_salida: join(tmp, 'posts'), cantidad: 0 });
   assert.equal(mal.codigo, 1);
 });
@@ -149,7 +151,7 @@ test('posts (b12): sin emojis, la presentación no repite el menú y el tercero 
   const sin = await herramienta('posts', { negocio: { ...DEMO, horario: '', direccion: '' }, url, carpeta_salida: join(tmp, 'posts-b12-sin'), cantidad: 3 });
   assert.doesNotMatch(sin.json.posts[2].texto, /Horario|Dónde/);
   assert.match(sin.json.posts[2].texto, /^Tamal verde de pollo: \$25\./);
-  assert.equal(leerQr(sin.json.posts[2].png), null);
+  assert.ok(!leerQr(sin.json.posts[2].png));
 });
 
 test('lib: el barrio se copia de la dirección, nunca se adivina', () => {
@@ -257,7 +259,7 @@ test('r6-4: sin horario ni dirección el post 3 es un producto, ningún post lle
   assert.match(tres.texto, /^Gordita de chicharrón: \$20\./, 'el 3 es el primer producto, no el número otra vez');
   assert.match(cuatro.texto, /^Agua de jamaica: \$15\./, 'y el 4 el siguiente');
   assert.notEqual(tres.texto, uno.texto);
-  for (const x of p.json.posts) assert.equal(leerQr(x.png), null, 'un post se ve en el mismo celular: sin QR');
+  for (const x of p.json.posts) assert.ok(!leerQr(x.png), 'un post se ve en el mismo celular: sin QR');
   // Antes había 344 px vacíos entre el nombre y el número; el bloque se centra.
   assert.ok(huecoMayor(uno.png) < 200, `hueco de ${huecoMayor(uno.png)} px en el post 1`);
   const c = await herramienta('comprobar', { negocio: minimo, url, posts: p.json.posts, piezas: ['posts'] });
@@ -645,6 +647,15 @@ test('r6 firmas: dos negocios distintos nunca salen iguales y el mismo negocio s
     assert.ok(!paginas.has(huella + i.adorno), `${negocio.nombre}: su página sale igual que la de ${paginas.get(huella + i.adorno)}`);
     paginas.set(huella + i.adorno, negocio.nombre);
   }
+  // Y no solo distintos: dos negocios de la misma familia comparten 2 de las 5 piezas como mucho. Con el hash de 32
+  // bits de antes, Tamales Doña Chayo y Gorditas La Güera compartían paleta, letras, adorno y sello.
+  const piezas = ['paleta', 'acomodo', 'letras', 'adorno', 'sello'];
+  const todos = NEGOCIOS_PARECIDOS.map((x) => [x.nombre, id(x)]);
+  for (const [i, [na, a]] of todos.entries()) for (const [nb, b] of todos.slice(i + 1)) {
+    if (a.familia !== b.familia) continue;
+    const iguales = piezas.filter((k) => a[k] === b[k]);
+    assert.ok(iguales.length <= 2, `${na} y ${nb} se parecen demasiado: comparten ${iguales.join(', ')}`);
+  }
   // El mismo negocio, escrito de otra forma (mayúsculas, espacios, acentos, productos en otro orden), es el mismo.
   const [tacos] = NEGOCIOS_PARECIDOS;
   const otraForma = { ...tacos, nombre: '  TACOS   el guero ', productos: [...tacos.productos].reverse() };
@@ -657,8 +668,8 @@ test('r6 firmas: dos negocios distintos nunca salen iguales y el mismo negocio s
 
 test('b1: cada tipo y rubro tiene su paleta cerrada, y el papel picado es solo de comida', async () => {
   const { paleta, PALETAS, papelPicado, familia } = await import('../lib/comun.mjs');
-  // Páginas r6: cada negocio toma una de las 3 paletas de su familia; la familia sale del tipo y del rubro.
-  const FAM = { comida: ['comida', 'nopal', 'maizazul'], carbon: ['carbon', 'tabique', 'humo'], rosa: ['rosa', 'jamaica', 'limon'], canela: ['canela', 'cafe', 'piloncillo'], belleza: ['belleza', 'ciruela', 'salvia'], servicio: ['servicio', 'grafito', 'pino'] };
+  // Páginas r6: cada negocio toma una de las 5 paletas de su familia; la familia sale del tipo y del rubro.
+  const FAM = { comida: ['comida', 'nopal', 'maizazul', 'mole', 'calabaza'], carbon: ['carbon', 'tabique', 'humo', 'brasa', 'agave'], rosa: ['rosa', 'jamaica', 'limon', 'mango', 'tamarindo'], canela: ['canela', 'cafe', 'piloncillo', 'trigo', 'cacao'], belleza: ['belleza', 'ciruela', 'salvia', 'terracota', 'noche'], servicio: ['servicio', 'grafito', 'pino', 'ladrillo', 'marino'] };
   const enFamilia = (n, fam) => { assert.equal(familia(n), fam, n.nombre); assert.ok(FAM[fam].some((k) => paleta(n).campo === PALETAS[k].campo && paleta(n).precio === PALETAS[k].precio), `${n.nombre}: su paleta es de ${fam}`); };
   enFamilia(validarNegocio(DEMO), 'comida');
   enFamilia(validarNegocio(ESTETICA), 'belleza');
@@ -668,7 +679,7 @@ test('b1: cada tipo y rubro tiene su paleta cerrada, y el papel picado es solo d
   enFamilia(validarNegocio({ ...DEMO, nombre: 'Tortas El Corte' }), 'comida');
   const picados = Object.fromEntries(Object.entries(PALETAS).map(([k, p]) => [k, p.picado]));
   for (const [fam, ks] of Object.entries(FAM)) for (const k of ks) assert.equal(picados[k], fam !== 'belleza' && fam !== 'servicio', `${k}: papel picado solo en comida`);
-  assert.equal(Object.keys(PALETAS).length, 18, 'las 18 paletas curadas');
+  assert.equal(Object.keys(PALETAS).length, 30, 'las 30 paletas curadas');
   // r6-paginas 1: dentro de comida, la familia sale de las palabras de los productos. Tamales y Gorditas siguen en maíz.
   const comida = (nombre, productos) => validarNegocio({ nombre, whatsapp: NUMERO, productos: productos.map((x, i) => ({ nombre: x, precio: 10 + i })) });
   enFamilia(comida('Tacos El Güero', ['Taco de pastor', 'Taco de suadero', 'Gringa de pastor', 'Refresco']), 'carbon');
@@ -707,7 +718,7 @@ test('servicio: cartel, posts y comprobar en verde con la estética', async () =
   const p = await herramienta('posts', { negocio: ESTETICA, url, carpeta_salida: join(tmp, 'estetica', 'posts'), cantidad: 4 });
   assert.equal(p.codigo, 0, JSON.stringify(p.json));
   assert.equal(p.json.posts.length, 4);
-  assert.equal(leerQr(p.json.posts[2].png), null, 'el post 3 ya no lleva QR (r6-4)');
+  assert.ok(!leerQr(p.json.posts[2].png), 'el post 3 ya no lleva QR (r6-4)');
   assert.match(p.json.posts[0].texto, /Agenda tu cita por WhatsApp al 55 0000 0001/);
   assert.match(p.json.posts[1].texto, /^Servicios y precios de Estética Lupita:/);
   assert.match(p.json.posts[1].texto, /• Corte de dama \(45 min\): \$180/);
