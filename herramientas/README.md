@@ -1,6 +1,6 @@
 # Herramientas de Cuadrilla
 
-Las herramientas que llaman los agentes de Cuadrilla para encargos como «quiero vender mis tamales en línea» o «quiero que me agenden citas en mi estética»: armar la página, publicarla, hacer el cartel con QR, los posts y el comprobante del revisor. Sirven para dos tipos de negocio: comida (pedidos) y servicio con cita. Todo el código se escribió el 10 de diciembre de 2026, durante el Deskathon.
+Las herramientas que llaman los agentes de Cuadrilla para encargos como «quiero vender mis tamales en línea» o «quiero que me agenden citas en mi estética»: armar la página, publicarla, hacer el cartel con QR, los posts y el comprobante del revisor. Sirven para dos tipos de negocio: comida (pedidos) y servicio con cita. Todo el código se escribió el 10 y el 11 de diciembre de 2026, durante el Deskathon.
 
 ## Contrato (v1)
 
@@ -37,19 +37,47 @@ Las herramientas que abren direcciones por su cuenta (`comprobar` con la página
 ```
 
 - `nombre`, `productos` (de 1 a 40, cada uno con `nombre` y `precio`) y `whatsapp` son obligatorios. Un precio vacío es un error, no `$0`.
-- `tipo` es opcional: `"comida"` (si no viene) o `"servicio"` (negocios con cita: estética, barbería, uñas, consultorio). Otro valor es un error. Comida sale exactamente igual que antes de existir el campo. Servicio cambia solo palabras: el botón dice «Agenda por WhatsApp», el mensaje prellenado pide una cita («Hola, Estética Lupita. Quiero agendar una cita para: Corte de dama ($180). ¿Qué días y horarios tienen libres?»), la sección se llama «Servicios», el cartel dice «Escanea y agenda tu cita» y los posts hablan de citas. Todas las palabras de cada tipo están juntas en `PALABRAS`, en `lib/comun.mjs`.
-- `productos[].duracion` es opcional: un texto corto como `"45 min"` (hasta 30 letras; un número se toma como minutos). Solo se muestra en servicio: en cada tarjeta con un reloj, en «Servicios y precios», en el post de la lista («Corte de dama · 45 min») y en el post de cada servicio.
+- `tipo` es opcional: `"comida"` (si no viene) o `"servicio"` (negocios con cita: estética, barbería, uñas, consultorio). Otro valor es un error. Servicio cambia las palabras: el botón dice «Agendar por WhatsApp» (y «Agendar» en cada servicio), el mensaje prellenado pide una cita («Hola, Estética Lupita. Quiero agendar una cita para: Corte de dama ($180). ¿Qué días y horarios tienen libres?»), la sección se llama «Servicios», el cartel dice «Escanea para agendar» y los posts hablan de citas. Todas las palabras de cada tipo están juntas en `PALABRAS`, en `lib/comun.mjs`. Ninguna describe al negocio: lo que dice cómo es el negocio sale solo de lo que dio la persona, y si no lo dio, no hay frase.
+- `productos[].duracion` es opcional: un texto corto como `"45 min"` (hasta 30 letras; un número se toma como minutos). Solo se muestra en servicio: junto al precio con un reloj, en el post de la lista y en el texto de cada servicio («Corte de dama (45 min): $180»).
 - `whatsapp` acepta espacios, guiones y `+`. Un número de 10 dígitos se toma como de México y se le pone `52`.
-- `precio` es un número (también acepta `"$25"`).
-- `foto` es opcional: una ruta local o una URL `https` a un JPG, PNG o WebP de hasta 6 MB. `armar_pagina` la copia dentro del sitio, así que la página no carga nada de otros servidores. `posts` solo usa fotos locales.
+- `precio` es un número o un texto que se lee con las mismas reglas que `app/backend/validar.py` (`leerPrecio`, casos en `app/pruebas/vectores-precio.json`): `"$1,250"` es 1250, `"1,250.50"` es 1250.50, `"25,50"` y `"25.50"` son 25.50. Un precio ambiguo (`"2 x 25"`, `"25 o 30"`) es un error, igual que uno vacío o de $0. En pantalla sale con coma de miles: `$1,250`.
+- `foto` es opcional: una ruta local o una URL `https` a un JPG, PNG o WebP de hasta 6 MB. `armar_pagina` la copia dentro del sitio, así que la página no carga nada de otros servidores. `posts` solo usa fotos locales. Nunca se usan fotos de banco ni hechas por IA: solo las que dio la persona.
 
-Los ejemplos completos están en `pruebas/demo-tamales.json` (comida, sin `tipo`) y `pruebas/demo-estetica.json` (servicio, con duraciones). Los dos números son ficticios. `pruebas/referencia/tamales/` guarda la página y los textos de los posts de Tamales hechos con el código de antes del campo `tipo`; una prueba exige que salgan idénticos.
+Los ejemplos completos están en `pruebas/demo-tamales.json` (comida, sin `tipo`) y `pruebas/demo-estetica.json` (servicio, con duraciones). Los dos números son ficticios. `pruebas/referencia/tamales/` guarda la página y los textos de los posts de Tamales. Una prueba (a6) exige que el diseño nuevo conserve sus datos: los mismos productos con sus precios, los mismos `wa.me`, las clases que lee el revisor, nada de terceros y `comprobar` en verde. El diseño puede cambiar; los datos no.
+
+### Paletas (sin campo nuevo)
+
+`paleta(negocio)` en `lib/comun.mjs` elige una de tres paletas cerradas por tipo y rubro. El agente no la elige y el contrato no cambia.
+
+| Paleta | Cuándo | Colores | Letra del nombre |
+|---|---|---|---|
+| `comida` | `tipo` comida | maíz y chile, botones verdes, con papel picado | Iowan Old Style, Palatino, Georgia |
+| `belleza` | servicio cuyo nombre o servicios dicen estética, salón, barbería, corte, tinte, uñas, manicure, peinado… | rosa viejo y tinta, sin papel picado | Didot, Bodoni, Georgia |
+| `servicio` | cualquier otro servicio con cita | azul y arena, sin papel picado | Avenir Next, Futura, la del sistema |
+
+Contraste WCAG medido en cada pareja de texto: de 5.3:1 a 15:1. Todo con letras del sistema; nada se baja de otro sitio. El papel picado es un SVG propio dentro de la página.
+
+### Lo que lee el revisor (no cambiar sin cambiar `comprobar`)
+
+`comprobar` lee la página publicada por estas clases. Quien cambie una cambia `comprobar/index.mjs` y su prueba en el mismo commit. Después del viernes 11 a las 15:00 no se cambian.
+
+| Selector | Qué es | Qué revisa `comprobar` |
+|---|---|---|
+| `.producto` | cada producto o servicio, visible | que estén todos y ninguno de más |
+| `.producto h3` | su nombre, tal cual | que sea el del negocio |
+| `.producto .precio` | su precio, solo el número con `$` | que sea el del negocio (`leerPrecio`) |
+| `.producto .duracion` | en servicio, cuánto dura | que sea la del negocio |
+| `a.boton-wa[data-producto]` | el botón de ese producto; `data-producto` es su nombre | que exista, se vea y mande, letra por letra, `mensajePedido(negocio, producto)` |
+
+Cualquier otro enlace a `wa.me` (el botón general de arriba y la barra del celular) debe mandar `mensajePedido(negocio)`.
+
+Los nombres de las pruebas del comprobante (`La página abre`, `Productos y precios` o `Servicios y precios`, `Botones de WhatsApp`, `Cartel en PDF`, `QR del cartel`, `Posts para redes`, y las técnicas `Sin formularios`, `Sin recursos de terceros` y `Vista previa al compartir`) tampoco cambian: la App los usa como clave para traducirlos y plegar las técnicas. Las evidencias sí están en palabras de la persona (`entregas/ui-r1-textos.md`, R1 a R10).
 
 ## Cada herramienta
 
 ### armar_pagina
 
-Sitio estático de una página, pensado primero para celular: portada con nombre, eslogan y botón de WhatsApp; menú con precio y un botón «Pedir por WhatsApp» por producto (en servicio: «Servicios» con duración y precio y un botón «Agenda por WhatsApp» por servicio); horario y dirección con enlace al mapa; barra fija abajo en el celular; `og:image` de 1200x630 para compartir. Los botones son `<a href="https://wa.me/<número>?text=<pedido>">`, nunca un `<form>`. Usa solo fuentes del sistema y no carga nada de terceros. Abre Chrome para dibujar `og.png`.
+Sitio estático de una página, pensado primero para celular. Arriba, el nombre como logotipo de letras con un filete doble, el eslogan y la descripción si la persona los dio, y el horario y la dirección (con «Ver en el mapa») solo si los dio. Después, la lista como un menú impreso: cada producto con su nombre, su precio debajo y un botón discreto «Pedir» (en servicio, «Agendar», con la duración junto al precio). Un solo botón general «Pedir por WhatsApp»: en la barra fija del celular y arriba en escritorio. Al pie, el nombre y el WhatsApp escrito. `og:image` de 1200x630 para compartir. Los botones son `<a href="https://wa.me/<número>?text=<pedido>">`, nunca un `<form>`. Sin JavaScript, solo letras del sistema, nada de terceros, y al imprimir sale sin botones ni fondos. Abre Chrome para dibujar `og.png`.
 
 ```sh
 echo '{"negocio": '"$(cat pruebas/demo-tamales.json)"', "carpeta_salida": "salida/sitio"}' | node armar_pagina/index.mjs
@@ -79,7 +107,7 @@ Si wrangler no tiene sesión, falla con: «wrangler no tiene sesión de Cloudfla
 
 ### cartel_qr
 
-PDF tamaño carta para imprimir, con el nombre, el eslogan, un QR de 4.6 pulgadas a la URL, el WhatsApp y el horario. Al lado del PDF deja una vista PNG con el mismo nombre (1632x2112).
+PDF tamaño carta para imprimir al 100 %: hoja blanca (no gasta tinta en un fondo) con un marco de color a 0.4 pulgadas de la orilla, donde llega cualquier impresora de casa. Lleva el nombre (de 40 a 60 pt), el eslogan si lo hay, «Escanea para pedir» o «Escanea para agendar» a 34 pt, un QR de 4.2 pulgadas a la URL con su margen blanco, hasta 4 productos con su precio («y N más en la página»), el WhatsApp a 20 pt y el horario si lo hay. En comida, una tira de papel picado arriba. Al lado del PDF deja una vista PNG con el mismo nombre (1632x2112), que sirve para mostrarlo en pantalla y nunca para aprobarlo.
 
 ```sh
 echo '{"negocio": '"$(cat pruebas/demo-tamales.json)"', "url": "https://cuadrilla-demo-tamales.pages.dev/", "ruta_pdf": "salida/cartel/cartel.pdf"}' | node cartel_qr/index.mjs
@@ -91,7 +119,7 @@ echo '{"negocio": '"$(cat pruebas/demo-tamales.json)"', "url": "https://cuadrill
 
 ### posts
 
-PNG de 1080x1080 con su texto listo para copiar (también queda en `post-N.txt`). `cantidad` va de 1 a 10 y vale 3 si no llega. Los tres primeros son: presentación del negocio, el menú con precios y «Así de fácil pides» con el QR. Del cuarto en adelante, un producto por post (con su foto si es local).
+PNG de 1080x1080 con su texto listo para copiar (también queda en `post-N.txt`). `cantidad` va de 1 a 10 y vale 3 si no llega. Los tres primeros son: la presentación (el nombre, el eslogan y el número de WhatsApp en grande), la lista con precios, y el horario y dónde están con el QR (si la persona no dio horario ni dirección, el número y el QR). Del cuarto en adelante, un producto por post (con su foto si es local). Nada se dibuja como botón, porque un post no se toca, y los textos no llevan emojis. Cada producto se escribe «Nombre: $25» (en servicio, «Nombre (45 min): $180»); qué productos lleva cada texto lo decide `productosDelPost`, la misma regla con la que `comprobar` los revisa. `portada_productos` se queda en la salida por el contrato y vale 0: la presentación ya no lleva lista.
 
 ```sh
 echo '{"negocio": '"$(cat pruebas/demo-tamales.json)"', "url": "https://cuadrilla-demo-tamales.pages.dev/", "carpeta_salida": "salida/posts", "cantidad": 3}' | node posts/index.mjs
@@ -100,32 +128,35 @@ echo '{"negocio": '"$(cat pruebas/demo-tamales.json)"', "url": "https://cuadrill
 ```json
 {
   "posts": [
-    { "png": "salida/posts/post-1.png", "texto": "Tamales Doña Chayo: Recién salidos de la vaporera.\n…\n#TamalesDonaChayo #Tamales #CDMX #HechoEnMexico" },
-    { "png": "salida/posts/post-2.png", "texto": "Nuestro menú 📋\n• Tamal verde de pollo: $25\n…" },
-    { "png": "salida/posts/post-3.png", "texto": "¿Cómo pedir? Muy fácil:\n1. Entra a https://cuadrilla-demo-tamales.pages.dev/ o escanea el código.\n…" }
-  ]
+    { "png": "salida/posts/post-1.png", "texto": "Tamales Doña Chayo: Recién salidos de la vaporera.\n…\nHaz tu pedido por WhatsApp al 55 0000 0000 o desde nuestra página: https://cuadrilla-demo-tamales.pages.dev/\n\n#TamalesDonaChayo #Tamales #CDMX" },
+    { "png": "salida/posts/post-2.png", "texto": "Menú de Tamales Doña Chayo:\n• Tamal verde de pollo: $25\n…" },
+    { "png": "salida/posts/post-3.png", "texto": "Horario: Lunes a sábado, de 7:00 a 11:00 a. m.\nDónde estamos: …\nHaz tu pedido por WhatsApp desde nuestra página: https://cuadrilla-demo-tamales.pages.dev/\n…" }
+  ],
+  "portada_productos": 0
 }
 ```
 
 ### comprobar
 
-El revisor. Cada prueba lleva `resultado` (`ok` o `fallo`) y su evidencia en una frase simple. `todo_ok` es `true` solo si todas salen `ok`. Un fallo de las pruebas no es un error de la herramienta: termina con exit 0 y `todo_ok: false`.
+El revisor. Cada prueba lleva `resultado` (`ok` o `fallo`) y su evidencia en una frase en palabras de la persona (textos R1 a R10 de `entregas/ui-r1-textos.md`). `todo_ok` es `true` solo si todas salen `ok`. Un fallo de las pruebas no es un error de la herramienta: termina con exit 0 y `todo_ok: false`.
 
 `piezas` es opcional: la lista del plan, con algunas de `pagina`, `cartel` y `posts`. Solo corren las pruebas de esas piezas; si no viene, corren las de las tres. Un plan con solo `pagina` ya no falla por un PDF o unos posts que nadie pidió.
 
 | Pieza | Prueba | Qué revisa |
 |---|---|---|
-| pagina | La página abre | GET a la URL (solo https a internet pública, también en cada redirección): responde 200 y el nombre del negocio está en el texto que se ve. |
-| pagina | Productos y precios (en servicio: Servicios y precios) | Abre en Chrome, a 390 px, el mismo HTML que bajó (Chrome no sale a la red) y lee cada tarjeta visible: cada producto del negocio debe estar con su nombre y su precio (comparados como números, así «$25» y «$25.00» son iguales), y en servicio con su duración. Falla si un precio cambió, si falta un producto o si la página muestra uno que el negocio no tiene. |
-| pagina | Botones de WhatsApp | Cada `wa.me` tiene el formato `https://wa.me/<número>?text=<mensaje>`, va al número del negocio y cada producto tiene su botón con su nombre en el mensaje. |
+| pagina | La página abre | GET a la URL (solo https a internet pública, también en cada redirección): responde 200, llega como `text/html` y el nombre del negocio está en el texto que se ve. |
+| pagina | Productos y precios (en servicio: Servicios y precios) | Abre en Chrome, a 390 px, el mismo HTML que bajó (Chrome no sale a la red) y lee cada `.producto` visible: cada producto del negocio debe estar con su nombre y su precio (leído con `leerPrecio`, así «$25» y «$25.00» son iguales y «$1,250» es 1250), y en servicio con su duración. Falla si un precio cambió o es ambiguo, si falta un producto o si la página muestra uno que el negocio no tiene. |
+| pagina | Botones de WhatsApp | Cada `wa.me` tiene el formato `https://wa.me/<número>?text=<mensaje>` y va al número del negocio; cada producto tiene su `a.boton-wa[data-producto]` visible, y cada mensaje es, letra por letra, el general o el de su producto (nombre, precio y las palabras de su tipo de negocio). Solo se tolera la codificación. |
 | pagina | Sin formularios | La página no tiene `<form>`. |
 | pagina | Sin recursos de terceros | Nada se carga de otro sitio: atributos de etiquetas (también `object data`, `poster` y cada candidato de `srcset`), `url()` e `@import` del CSS en `<style>` y en `style=""`, `meta refresh`, y cualquier petición a otro sitio que Chrome intente al abrir la página. |
-| pagina | Vista previa al compartir | `og:image` existe y responde 200 con una imagen. |
-| cartel | Cartel en PDF | Es un PDF con al menos 1 página y **tamaño carta**; otro tamaño es fallo. |
-| cartel | QR del cartel | Lee el QR del PDF mismo (lo dibuja con `sips`, que trae macOS) y lo compara con la URL. Si no puede, lo lee de la vista PNG y la evidencia lo dice con palabras: «QR leído de la vista PNG del cartel, no del PDF: el PDF no se pudo leer». Nunca dice que leyó el PDF si no lo hizo. |
-| posts | Posts para redes | Llegan al menos 3; cada PNG mide 1080x1080, no está en blanco (al menos 4 % de puntos distintos del fondo y 16 colores; los posts reales tienen de 9 % a 34 %) y cada texto trae la URL. |
+| pagina | Vista previa al compartir | `og:image` existe, responde 200 como imagen y sus primeros bytes son de un PNG, JPG o WebP (Pages responde 200 con la portada a una ruta que no existe). |
+| cartel | Cartel en PDF | Es un PDF de **1 hoja tamaño carta** y `sips`, el lector de PDF de macOS, lo puede abrir. Un archivo que solo trae las marcas de PDF pero no se abre es fallo. |
+| cartel | QR del cartel | Dibuja el PDF mismo con `sips` a 2200 px de alto, lee su QR y lo compara con la URL. Si el PDF no se abre o no tiene QR, es fallo: la vista PNG de al lado no aprueba nada, porque lo que se imprime es el PDF. |
+| posts | Posts para redes | Llegan al menos 3; cada imagen es un PNG de verdad de 1080x1080, no está en blanco (al menos 4 % de puntos distintos del fondo y 16 colores; los posts reales tienen de 9 % a 34 %), cada texto trae la URL, y nombra cada producto que le toca (`productosDelPost`) con su precio, sin ningún precio de más. La imagen no se lee con OCR: se hace con los mismos datos que el texto. |
 
 `posts` acepta la salida de la herramienta `posts` tal cual, o una lista de rutas PNG.
+
+Cada archivo que se lee (el PDF, la imagen de cada post) o se escribe (index.html, og.png, fotos, cartel.pdf, cartel.png, post-N.png y .txt) pasa por `leerArchivo` o `escribirArchivo` de `lib/comun.mjs`: su ruta final se revisa con `CUADRILLA_RAIZ_ARCHIVOS` justo antes de abrirlo y se abre sin seguir un enlace simbólico. `publicar_pagina` no sube una carpeta que tenga enlaces simbólicos.
 
 ```sh
 echo '{"negocio": …, "url": "https://cuadrilla-demo-tamales.pages.dev/", "pdf": "salida/cartel/cartel.pdf", "posts": [{"png": "salida/posts/post-1.png", "texto": "…"}]}' | node comprobar/index.mjs
@@ -134,9 +165,9 @@ echo '{"negocio": …, "url": "https://cuadrilla-demo-tamales.pages.dev/", "pdf"
 ```json
 {
   "comprobante": [
-    { "prueba": "La página abre", "resultado": "ok", "evidencia": "Abrí https://cuadrilla-demo-tamales.pages.dev/ y respondió 200 con el nombre «Tamales Doña Chayo» a la vista." },
-    { "prueba": "Botones de WhatsApp", "resultado": "ok", "evidencia": "Encontré 7 botones de WhatsApp, todos con el formato https://wa.me/<número>?text=<pedido> y al número 525500000000; cada uno de los 5 productos tiene su botón con su nombre en el mensaje." },
-    { "prueba": "QR del cartel", "resultado": "ok", "evidencia": "Leí el QR en el PDF mismo y lleva a https://cuadrilla-demo-tamales.pages.dev/, la misma dirección de la página." }
+    { "prueba": "La página abre", "resultado": "ok", "evidencia": "Abrimos tu página desde internet (cuadrilla-demo-tamales.pages.dev) y se ve el nombre «Tamales Doña Chayo»." },
+    { "prueba": "Botones de WhatsApp", "resultado": "ok", "evidencia": "Los 7 botones de WhatsApp de tu página llevan a tu número (55 0000 0000) y el de cada producto manda su nombre y su precio (por ejemplo «Hola, Tamales Doña Chayo. Quiero pedir: Tamal verde de pollo ($25). ¿Cuántos tienen disponibles?»)." },
+    { "prueba": "QR del cartel", "resultado": "ok", "evidencia": "Leímos el código QR del cartel y lleva a tu página (cuadrilla-demo-tamales.pages.dev)." }
   ],
   "todo_ok": true
 }
@@ -161,8 +192,8 @@ echo '{"nombre_sitio": "cuadrilla-demo-tamales"}' | node borrar_pagina/index.mjs
 ```sh
 cd herramientas
 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install
-npm test               # 17 pruebas sin red de Cloudflare (la 18.ª se salta)
-npm run test:publicar  # las 18, incluida una publicación real que se borra al final
+npm test               # 26 pruebas sin red de Cloudflare (la 27.ª se salta)
+npm run test:publicar  # las 27, incluida una publicación real que se borra al final
 node pruebas/capturas.mjs <archivo-o-url> <carpeta>   # capturas a 390 y 1280 px para revisar a ojo
 ```
 
