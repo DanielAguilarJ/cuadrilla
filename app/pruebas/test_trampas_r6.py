@@ -327,5 +327,52 @@ class PruebasDesde(unittest.TestCase):
                                                        "dice: «Desde $450, depende del largo».")
 
 
+# -- falla 6 (punto 5 del coordinador) ------------------------------------------------------------------
+FRENO = ("AcpError: Kiro is limiting how fast you can send requests, so it is throttling requests for now. "
+         "Wait a minute, then retry. (request_id: 0d89c896-0000)")
+MENSUAL = "AcpError: You've reached your monthly usage limit. Retrying will not help until the limit resets."
+
+
+class TurnosFalsos:
+    def __init__(self, errores):
+        self.errores, self.llamadas = list(errores), 0
+
+    async def run(self, prompt, **kw):
+        self.llamadas += 1
+        if self.errores:
+            raise RuntimeError(self.errores.pop(0))
+        return type("R", (), {"reply": "listo", "credits": 0.3, "turns": 2, "stopped": ""})()
+
+
+class PruebasFrenoPorVelocidad(unittest.TestCase):
+    def turno(self, errores):
+        m = nuevo_motor()
+        m.turnos = TurnosFalsos(errores)
+        m.espera_freno = 0.01
+        e = correr(m.almacen.crear("Vendo tamales", None, None))
+        try:
+            correr(m._turno(e["id"], "pagina", "trabajador", "cuadrilla-trabajador", "haz la página", []))
+            salio = None
+        except Exception as exc:  # noqa: BLE001
+            salio = type(exc).__name__
+        return m, m.almacen.obtener(e["id"])["turnos"], salio
+
+    def test_un_freno_espera_y_reintenta_una_vez(self):
+        m, turnos, salio = self.turno([FRENO])
+        self.assertEqual((m.turnos.llamadas, salio), (2, None))
+        self.assertTrue(turnos[0]["error"].startswith("RuntimeError: AcpError: Kiro is limiting how fast"), turnos)
+        self.assertEqual(turnos[1]["error"], "")
+        self.assertEqual(turnos[1]["creditos"], 0.3)
+
+    def test_dos_frenos_seguidos_no_reintentan_mas(self):
+        m, turnos, _ = self.turno([FRENO, FRENO])
+        self.assertEqual(m.turnos.llamadas, 2)
+        self.assertEqual(len(turnos), 2)
+
+    def test_el_limite_mensual_nunca_se_reintenta(self):
+        m, turnos, salio = self.turno([MENSUAL])
+        self.assertEqual((m.turnos.llamadas, salio), (1, "SinCuota"))
+
+
 if __name__ == "__main__":
     unittest.main()

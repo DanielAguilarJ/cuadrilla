@@ -68,6 +68,9 @@ _MENCIONA_FOTO = re.compile(r"\b(fotos?|imagen(es)?|adjunt\w*|captura)\b")
 # no sirve, así que ningún paso lanza su segundo intento, y la persona no debe leer que pidió algo mal.
 # shortcut: se reconoce por el texto del error; si Kiro Crew da un código propio, mirar ese código.
 _ERROR_CUOTA = re.compile(r"usage limit|quota|cuota|l[ií]mite de uso", re.IGNORECASE)
+# Núcleo r12: «Kiro is limiting how fast you can send requests, so it is throttling requests for now.»
+_ERROR_FRENO = re.compile(r"throttl|limiting how fast|too many requests", re.IGNORECASE)
+ESPERA_FRENO = 60
 # B5 (revision/r7-uso.md): sin «Kiro» ni «turnos», que la persona no conoce, y sin prometer «en un rato».
 # No se distingue el límite mensual: el 11-dic se resolvió en horas cambiando la cuenta de la copia, así
 # que «el próximo mes» tampoco sería cierto para la persona.
@@ -196,6 +199,7 @@ class Motor:
         self.cola: asyncio.Queue[str] = asyncio.Queue()
         self._tarea: asyncio.Task | None = None
         self._en_curso: str | None = None
+        self.espera_freno = ESPERA_FRENO  # las pruebas la bajan
 
     # -- ciclo de vida -------------------------------------------------------------
     def arrancar(self) -> None:
@@ -711,33 +715,41 @@ class Motor:
                      herramientas: list[str], con_foto: bool = False) -> None:
         modelo = self.ajustes.get("modelo", "") if con_foto else (
             self.ajustes.get("modelo_texto") or self.ajustes.get("modelo", ""))
-        registro = {"rol": rol, "tarea": tid, "agente": agente, "modelo": modelo,
-                    "inicio": ahora(), "fin": None, "segundos": None,
-                    "creditos": None, "llamadas": None, "respuesta": "", "error": ""}
-        t0 = time.monotonic()
-        try:
-            r = await self.turnos.run(
-                prompt, agent=agente, label=f"{tid}-{eid[-6:]}", work_dir=self.almacen.carpeta(eid),
-                tools=herramientas, model=modelo, timeout_secs=int(self.ajustes.get("tiempo_turno", 600)),
-            )
-            registro["respuesta"] = _resumen(getattr(r, "reply", "") or "", 400)
-            registro["creditos"] = getattr(r, "credits", None)
-            registro["llamadas"] = getattr(r, "turns", None)
-            if getattr(r, "stopped", ""):
-                registro["error"] = f"detenido por tope: {r.stopped}"
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            registro["error"] = _resumen(f"{type(exc).__name__}: {exc}", 400)
-            log.warning("turno %s de %s falló: %s", tid, eid, registro["error"])
-            sin_cuota = bool(_ERROR_CUOTA.search(str(exc)))
-        else:
-            sin_cuota = False
-        registro["fin"] = ahora()
-        registro["segundos"] = round(time.monotonic() - t0, 1)
-        await self.almacen.cambiar(eid, lambda e: e["turnos"].append(registro))
-        if sin_cuota:
-            raise SinCuota(tid, registro["error"])  # lo atrapa procesar: sin segundo intento
+        for vuelta in (1, 2):
+            registro = {"rol": rol, "tarea": tid, "agente": agente, "modelo": modelo,
+                        "inicio": ahora(), "fin": None, "segundos": None,
+                        "creditos": None, "llamadas": None, "respuesta": "", "error": ""}
+            t0 = time.monotonic()
+            frenado = False
+            try:
+                r = await self.turnos.run(
+                    prompt, agent=agente, label=f"{tid}-{eid[-6:]}", work_dir=self.almacen.carpeta(eid),
+                    tools=herramientas, model=modelo, timeout_secs=int(self.ajustes.get("tiempo_turno", 600)),
+                )
+                registro["respuesta"] = _resumen(getattr(r, "reply", "") or "", 400)
+                registro["creditos"] = getattr(r, "credits", None)
+                registro["llamadas"] = getattr(r, "turns", None)
+                if getattr(r, "stopped", ""):
+                    registro["error"] = f"detenido por tope: {r.stopped}"
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                registro["error"] = _resumen(f"{type(exc).__name__}: {exc}", 400)
+                log.warning("turno %s de %s falló: %s", tid, eid, registro["error"])
+                sin_cuota = bool(_ERROR_CUOTA.search(str(exc)))
+                frenado = not sin_cuota and bool(_ERROR_FRENO.search(str(exc)))
+            else:
+                sin_cuota = False
+            registro["fin"] = ahora()
+            registro["segundos"] = round(time.monotonic() - t0, 1)
+            await self.almacen.cambiar(eid, lambda e, r=registro: e["turnos"].append(r))
+            if sin_cuota:
+                raise SinCuota(tid, registro["error"])  # lo atrapa procesar: sin segundo intento
+            if not (frenado and vuelta == 1):
+                return
+            # Núcleo r12 (r6-trampas, falla 6): Kiro frena por velocidad («Wait a minute, then retry»):
+            # se espera un minuto y se reintenta una sola vez. El límite mensual nunca llega aquí.
+            await asyncio.sleep(self.espera_freno)
 
     def _prompt_jefe(self, e: dict[str, Any], recordatorio: bool) -> str:
         partes = [
