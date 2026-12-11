@@ -112,6 +112,15 @@ function lineaPrecios(d) {
   if (/\btu mensaje\b/.test(dijo)) return 'El revisor volvió a leer cada precio en tu mensaje:'
   return 'El revisor volvió a leer cada precio:'
 }
+// r9, como la App r3 (A-F6, cuadrilla.js, pantallaComprobante): «Todo bien: revisó 9 cosas y 6 precios», o
+// «14 de 15 bien: …» si algo falló; singular para 1 y sin precios si no hay. Cada «Precio: X» cuenta como precio.
+function resultadoDe(comp) {
+  const ok = comp.filter((f) => f.resultado === 'ok').length
+  const nPrecios = comp.filter(esPrecio).length
+  const plural = (k, uno, varios) => `${k} ${k === 1 ? uno : varios}`
+  return (ok === comp.length ? 'Todo bien' : `${ok} de ${comp.length} bien`) + `: revisó ${plural(comp.length - nPrecios, 'cosa', 'cosas')}`
+    + (nPrecios ? ` y ${plural(nPrecios, 'precio', 'precios')}` : '')
+}
 // --- fin de las pruebas en palabras ---------------------------------------------
 
 function h(tag, props = {}, ...hijos) {
@@ -286,7 +295,13 @@ function anunciar(d) {
   if (partes.length) $('anuncio').textContent = partes.join('. ')
 }
 
-const titularDe = (d) => (esRechazo(d) ? 'Este encargo no lo podemos hacer' : esPausa(d) ? 'Tu encargo quedó en pausa' : TITULARES[d.estado] || d.estado)
+// r9, como la App r3 (entregas/ui-r3.md): la pausa en un solo título, y en una pregunta el título dice quién la hace
+// (la App lo pone en la cinta; el panel no tiene cinta desde r8, D-F3). La lista, el título de Deska y el aviso
+// siguen con «Necesitamos algo de ti»: ahí no llega quién pregunta.
+const titularDe = (d) => (esRechazo(d) ? 'Este encargo no lo podemos hacer'
+  : esPausa(d) ? 'Tu encargo quedó en pausa de nuestro lado'
+    : d.estado === 'necesita_tu_ayuda' && d.pregunta ? (d.pregunta.de === 'revisor' ? 'El revisor necesita algo de ti' : 'El jefe necesita algo de ti')
+      : TITULARES[d.estado] || d.estado)
 
 // --- sondeo ---------------------------------------------------------------------
 
@@ -509,9 +524,8 @@ const refrescar = {
     let sub = `Empezó a las ${hora(d.creado)}`
     // D-F6 (r8-impeccable): «pasos listos», como la App (cuadrilla.js, B8 de r7-uso.md).
     if (tareas.length > 1) sub += ` · ${listas} de ${tareas.length} pasos listos`
-    if (rechazo) sub = 'El jefe de cuadrilla revisó tu encargo'
-    else if (esPausa(d)) sub = 'Pausa de nuestro lado'
-    else if (d.estado === 'fallo') sub = 'Encargo detenido'
+    // r9: sin «El jefe de cuadrilla revisó tu encargo», «Pausa de nuestro lado» ni «Encargo detenido»: la App r3
+    // quitó esos rótulos; el título ya dice qué pasó y aquí queda la hora y el avance.
     $('d-sub').textContent = sub
     $('d-nota').hidden = !ACTIVOS.has(d.estado)
 
@@ -539,7 +553,6 @@ function pintarPregunta(d) {
   if (!d.pregunta) return
   const enviada = sigueEnviada(respondidas.get(d.id), d)
   // pregunta.de (nucleo, 10-dic 17:40): el revisor pregunta cuando su lectura de los precios no coincide con la del jefe.
-  $('p-quien').textContent = d.pregunta.de === 'revisor' ? 'El revisor te pregunta:' : 'El jefe de cuadrilla te pregunta:'
   // La primera oración que termina en «?» va en grande; el resto, debajo.
   const m = String(d.pregunta.texto || '').match(/^([\s\S]*?\?)\s*([\s\S]*)$/)
   $('p-texto').textContent = m ? m[1] : d.pregunta.texto
@@ -594,13 +607,15 @@ function pintarComprobante(d) {
   if (!pruebas.length) return
   const ok = pruebas.filter((p) => p.resultado === 'ok').length
   const malas = pruebas.length - ok
-  $('c-etiqueta').textContent = d.estado === 'fallo' ? 'Lo que encontró el revisor' : 'Comprobante del revisor'
+  // r9, como la App r3: sin «Comprobante del revisor» encima del título (el sello lo dice). En un fallo no hay
+  // sello, y queda «Lo que encontró el revisor», que la App también conserva.
+  $('c-etiqueta').closest('p').hidden = d.estado !== 'fallo'
   $('c-titulo').textContent = !malas
     ? 'Revisé tu encargo y todo funciona'
     : malas === 1 ? 'Revisé tu encargo: 1 cosa no funciona' : `Revisé tu encargo: ${malas} cosas no funcionan`
   $('c-encargo').textContent = d.texto
   $('c-fecha').textContent = `${dia(d.actualizado)}, ${hora(d.actualizado)}`
-  $('c-resultado').textContent = `${ok} de ${pruebas.length} pruebas bien`
+  $('c-resultado').textContent = resultadoDe(pruebas)
   // Una fila por prueba, como el recibo de la App: círculo con palomita o equis, nombre en palabras, resultado y evidencia.
   const { arriba, tecnicas } = repartirPruebas(pruebas)
   const linea = lineaPrecios(d)

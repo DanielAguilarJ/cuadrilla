@@ -21,8 +21,8 @@ test('es pausa solo con sin_cuota: true en un encargo detenido', () => {
 })
 
 test('en pausa: sus textos, sin «Cambiar mi encargo» e «Intentar otra vez» como secundario', () => {
-  assert.match(app, /esPausa\(d\) \? 'Tu encargo quedó en pausa'/)
-  assert.match(app, /else if \(esPausa\(d\)\) sub = 'Pausa de nuestro lado'/)
+  // r9: el título de la App r3, sin rótulo aparte (lo prueba textos-r9.test.mjs).
+  assert.match(app, /esPausa\(d\) \? 'Tu encargo quedó en pausa de nuestro lado'/)
   assert.match(app, /\$\('b-cambiar'\)\.hidden = pausa/)
   assert.match(app, /\$\('b-reintentar'\)\.className = pausa \? 'secundaria' : 'principal'/)
   assert.match(app, /pastilla\('pendiente', 'En pausa', 'pausa'\)/, 'la tarea cortada dice «En pausa», no «Falló»')
