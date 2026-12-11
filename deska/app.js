@@ -53,6 +53,8 @@ const esRechazo = (d) => (d.rechazado !== undefined ? d.rechazado === true : d.e
 // La identidad lleva la hora del encargo: el núcleo la cambia al poner otra pregunta, aunque sea igual a la anterior.
 const firmaPregunta = (d) => (d && d.pregunta ? JSON.stringify([d.pregunta.de || '', d.pregunta.texto || '', d.pregunta.opciones || [], d.actualizado || '']) : '')
 const sigueEnviada = (firma, d) => firma !== undefined && firma !== '' && firma === firmaPregunta(d)
+// «Otro precio» ya lo da «Escribir otra respuesta»: no sale como botón (la API lo conserva), como la App (cuadrilla.js:565).
+const opcionesVisibles = (opciones) => (opciones || []).filter((o) => !/^otro precio$/i.test(String(o).trim()))
 
 function h(tag, props = {}, ...hijos) {
   const el = document.createElement(tag)
@@ -474,8 +476,8 @@ function pintarPregunta(d) {
   $('p-texto').textContent = m ? m[1] : d.pregunta.texto
   $('p-resto').textContent = m ? m[2] : ''
   $('p-resto').hidden = !(m && m[2])
-  const opciones = d.pregunta.opciones || []
-  const telefono = !opciones.length && /whatsapp|tel[eé]fono|n[uú]mero/i.test(d.pregunta.texto || '')
+  const opciones = opcionesVisibles(d.pregunta.opciones)
+  const telefono = !(d.pregunta.opciones || []).length && /whatsapp|tel[eé]fono|n[uú]mero/i.test(d.pregunta.texto || '')
   const otra = escribiendo.has(d.id)
   $('p-opciones').replaceChildren(...opciones.map((o) => {
     const [arriba, origen] = partesOpcion(o)
