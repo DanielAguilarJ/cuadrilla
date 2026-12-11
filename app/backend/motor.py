@@ -13,6 +13,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import shutil
 import time
 import urllib.error
@@ -58,6 +59,9 @@ ESPERA_URL = 300
 # respuestas, las preguntas, los motivos) «/» y «\» se cambian por «∕» (U+2215) y «∖» (U+2216): se leen
 # igual y ya no forman una ruta.
 _SIN_RUTAS = str.maketrans({"/": "\u2215", "\\": "\u2216"})
+
+# Núcleo r6, parte 2: el texto dice que trae foto (ya sin acentos y en minúsculas).
+_MENCIONA_FOTO = re.compile(r"\b(fotos?|imagen(es)?|adjunt\w*|captura)\b")
 
 
 def _unir(partes: list[str], foto: str = "") -> str:
@@ -570,6 +574,12 @@ class Motor:
         if e["foto"]:
             foto = self._linea_foto(e)
             partes.append(foto)
+        elif _MENCIONA_FOTO.search(validar._sin_acentos(e["texto"].lower())):
+            # Núcleo r6, parte 2: dice que manda foto y no llegó ninguna; que no la adivine.
+            partes.append("Ojo: la persona habla de una foto, pero no llegó ninguna foto con su encargo. No adivines "
+                          "sus productos ni sus precios: pregúntale con cuadrilla_preguntar este texto exacto, sin "
+                          "opciones: «No pude ver bien tu foto. ¿Me la mandas otra vez o me escribes tus productos "
+                          "con su precio?»")
         hechas = [c for c in e["conversacion"] if c.get("respuesta") is not None]
         if hechas:
             partes.append("Lo que ya se le preguntó y lo que respondió:")
