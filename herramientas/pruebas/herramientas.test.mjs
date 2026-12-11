@@ -262,6 +262,39 @@ test('r6-4: sin horario ni dirección el post 3 es un producto, ningún post lle
   assert.equal(c.json.todo_ok, true, JSON.stringify(c.json.comprobante));
 });
 
+// Renglones vacíos entre lo último dibujado y el borde de abajo del marco, en la vista del cartel (816x1056 a escala 2).
+// El marco termina a 0.4 in de la orilla con 5 pt de borde: su orilla de adentro cae en y = 2022. Si lo de adentro no
+// cabe, el marco lo corta y la tinta llega hasta el borde (0 px); si cabe, queda su margen de 0.28 in (unos 54 px).
+function margenAbajoDelCartel(ruta) {
+  const png = PNG.sync.read(readFileSync(ruta));
+  let ultimo = 0;
+  for (let y = 120; y < 2014; y++) {
+    for (let x = 110; x < png.width - 110; x += 2) {
+      const i = (y * png.width + x) * 4;
+      if (png.data[i] + png.data[i + 1] + png.data[i + 2] < 450) { ultimo = y; break; }
+    }
+  }
+  return 2022 - ultimo;
+}
+
+test('r6-6: el cartel lleva 3 precios a 26 pt y el WhatsApp a 28 pt sin salirse del marco, y el QR de 3.8 in se lee en el PDF', async () => {
+  const url = 'https://cuadrilla-demo-tamales.pages.dev/';
+  const largo = {
+    ...DEMO,
+    nombre: 'Antojitos y Tamales Doña Chayo de Santa María',
+    eslogan: 'Calientitos desde las 7 de la mañana, de lunes a sábado',
+    horario: 'Lunes a viernes de 7:00 a. m. a 11:00 a. m., sábados y domingos de 8:00 a. m. a 1:00 p. m.',
+  };
+  for (const [nombre, negocio] of [['demo', DEMO], ['largo', largo]]) {
+    const c = await herramienta('cartel_qr', { negocio, url, ruta_pdf: join(tmp, `cartel-r6-6-${nombre}`, 'cartel.pdf') });
+    assert.equal(c.codigo, 0, JSON.stringify(c.json));
+    const margen = margenAbajoDelCartel(c.json.png_vista);
+    assert.ok(margen >= 30, `${nombre}: lo de adentro llega a ${margen} px del borde de abajo; no cabe en el marco`);
+    const r = await herramienta('comprobar', { negocio, url, pdf: c.json.pdf, piezas: ['cartel'] });
+    assert.equal(r.json.todo_ok, true, `${nombre}: ${JSON.stringify(r.json.comprobante)}`);
+  }
+});
+
 test('B1: con CUADRILLA_RAIZ_ARCHIVOS ninguna ruta de entrada o salida sale de la carpeta de los encargos', async () => {
   const raiz = join(tmp, 'encargos-b1');
   mkdirSync(join(raiz, 'e1'), { recursive: true });

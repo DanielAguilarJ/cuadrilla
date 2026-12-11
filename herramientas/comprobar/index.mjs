@@ -28,6 +28,7 @@ function desescapar(s) {
 }
 
 function leerQr(png) {
+  if (!png) return null;
   const r = jsQR(new Uint8ClampedArray(png.data.buffer, png.data.byteOffset, png.data.length), png.width, png.height);
   return r ? r.data : null;
 }
@@ -43,10 +44,12 @@ function tipoImagen(b) {
 // Dibuja la primera página del PDF con sips (viene con macOS). Es el lector real: si sips no lo puede abrir, el PDF
 // no sirve para imprimir. Lo dibuja a 2200 px de alto (unos 200 ppp, como sale impreso): a los 72 ppp que usa sips
 // por omisión, jsQR no leyó el QR del cartel de Tamales que un celular sí lee en papel. Devuelve el PNG leído o null.
-function pdfAPng(pdf, carpeta) {
-  const salida = join(carpeta, 'pagina-1.png');
+// jsQR también falla con algunos tamaños de módulo (el QR de 3.8 in con una dirección de 29 letras, a 2200 px), así
+// que el QR se busca después en el mismo PDF dibujado a 1800 px (r6-paginas 6). Los dos dibujos son del PDF.
+function pdfAPng(pdf, carpeta, alto = 2200) {
+  const salida = join(carpeta, `pagina-1-${alto}.png`);
   try {
-    execFileSync('sips', ['-s', 'format', 'png', '-Z', '2200', pdf, '--out', salida], { stdio: 'ignore', timeout: 30000 });
+    execFileSync('sips', ['-s', 'format', 'png', '-Z', String(alto), pdf, '--out', salida], { stdio: 'ignore', timeout: 30000 });
     return existsSync(salida) ? PNG.sync.read(readFileSync(salida)) : null; // carpeta temporal propia (mkdtemp)
   } catch {
     return null;
@@ -297,7 +300,7 @@ function pruebaPdf(pdf, url, c) {
     c.push({ prueba: 'Cartel en PDF', resultado: esPdf && carta && dibujo && paginas === 1 ? 'ok' : 'fallo', evidencia });
 
     // sips lo abrió (o no) con el lector real; el QR se lee en ese dibujo del PDF, nunca en la imagen de muestra.
-    const leido = dibujo ? leerQr(dibujo) : null;
+    const leido = dibujo ? (leerQr(dibujo) ?? leerQr(pdfAPng(copia, tmp, 1800))) : null;
     let qr;
     if (!dibujo) qr = 'No pudimos leer el código QR porque el PDF de tu cartel no se pudo abrir. La imagen de muestra no cuenta: lo que se imprime es el PDF.';
     else if (leido === null) qr = 'Abrimos el PDF de tu cartel y no encontramos un código QR que se pueda leer.';

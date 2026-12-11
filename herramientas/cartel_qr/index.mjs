@@ -1,7 +1,8 @@
 // cartel_qr: cartel tamaño carta para imprimir, con nombre, eslogan, un QR grande a la URL, precios y el WhatsApp.
 // Entrada: {"negocio", "url", "ruta_pdf"}  Salida: {"pdf", "png_vista"}
 // Hoja blanca con marco a 0.4 in de la orilla: la impresora de casa no imprime hasta el borde y así sale completo al
-// 100 %, sin gastar tinta en un fondo (r5-plan-ux, b13). Letras para leerse a 2 m: nombre de 44 a 60 pt, llamado de 34 pt.
+// 100 %, sin gastar tinta en un fondo (r5-plan-ux, b13). Letras para leerse a 2 m (r6-paginas 6): nombre de 40 a 60 pt,
+// llamado de 34 pt, precios a 26 pt en una columna (3 como máximo) y el WhatsApp a 28 pt; el QR mide 3.8 in.
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import QRCode from 'qrcode';
@@ -9,7 +10,7 @@ import {
   correr, exigir, texto, validarNegocio, esc, abrirChrome, palabras, rutaLocal, escribirArchivo, paleta, papelPicado, numeroLegible, precioTexto, escHora,
 } from '../lib/comun.mjs';
 
-const PRECIOS_EN_CARTEL = 4;
+const PRECIOS_EN_CARTEL = 3;
 
 function htmlCartel(n, url, svgQr) {
   const p = paleta(n);
@@ -30,18 +31,19 @@ h1{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:${tam}pt;line-h
 .filete{width:1.1in;height:7pt;margin-top:.14in;border-top:1.6pt solid ${p.precio};border-bottom:1.6pt solid ${p.precio};flex:none}
 .eslogan{font-family:${p.titulo};font-style:italic;font-size:20pt;line-height:1.2;margin-top:.1in;text-wrap:balance}
 .llamado{font-family:${p.titulo};font-weight:${p.pesoTitulo === 400 ? 400 : 700};font-size:34pt;line-height:1.05;margin-top:auto;padding-top:.16in}
-.qr{width:4.2in;height:4.2in;margin-top:.02in;flex:none}
+.qr{width:3.8in;height:3.8in;margin-top:.02in;flex:none}
 .qr svg{width:100%;height:100%;display:block}
 .url{font-size:12pt;color:${p.suave};margin-top:.02in;word-break:break-all}
-.precios{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:.06in .4in;width:100%;margin-top:auto;padding-top:.18in;text-align:left}
-.precios li{display:flex;align-items:baseline;gap:.08in;font-size:16pt;line-height:1.25}
+.precios{list-style:none;display:grid;gap:.04in;width:100%;max-width:6.2in;margin-top:auto;padding-top:.16in;text-align:left}
+.precios li{display:flex;align-items:baseline;gap:.1in;font-size:26pt;line-height:1.2}
 .precios li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .precios li i{flex:1;border-bottom:1.4pt dotted ${p.linea};min-width:.2in}
 .precios b{color:${p.precio};font-variant-numeric:tabular-nums}
-.mas{font-size:12pt;color:${p.suave};margin-top:.06in}
-.pie{display:flex;justify-content:center;gap:.5in;align-items:baseline;margin-top:auto;padding-top:.16in;border-top:1pt solid ${p.linea};width:100%;font-size:13pt;color:${p.suave}}
-.pie span{white-space:nowrap}.pie span+span{white-space:normal}
-.pie b{color:${p.tinta};font-size:20pt;font-variant-numeric:tabular-nums}
+.mas{font-size:14pt;color:${p.suave};margin-top:.04in}
+.pie{margin-top:auto;padding-top:.14in;border-top:1pt solid ${p.linea};width:100%;font-size:16pt;color:${p.suave}}
+.pie .wa{white-space:nowrap}
+.pie b{color:${p.tinta};font-size:28pt;font-variant-numeric:tabular-nums}
+.pie .horario{margin-top:.04in;text-wrap:balance}
 </style></head><body><div class="marco">
 ${p.picado ? '<div class="picado"></div>' : ''}
 <h1>${esc(n.nombre)}</h1>
@@ -52,7 +54,7 @@ ${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
 <p class="url">${esc(corta)}</p>
 <ul class="precios">${lista.map((x) => `<li><span>${esc(x.nombre)}</span><i></i><b>${esc(precioTexto(x.precio))}</b></li>`).join('')}</ul>
 ${resto > 0 ? `<p class="mas">y ${resto} más en la página</p>` : ''}
-<div class="pie"><span>WhatsApp <b>${esc(numeroLegible(n.whatsapp))}</b></span>${n.horario ? `<span>${escHora(n.horario)}</span>` : ''}</div>
+<div class="pie"><p class="wa">WhatsApp <b>${esc(numeroLegible(n.whatsapp))}</b></p>${n.horario ? `<p class="horario">${escHora(n.horario)}</p>` : ''}</div>
 </div></body></html>`;
 }
 
@@ -74,6 +76,13 @@ correr(async (entrada) => {
   try {
     const pagina = await navegador.newPage({ viewport: { width: 816, height: 1056 }, deviceScaleFactor: 2 });
     await pagina.setContent(html, { waitUntil: 'load' });
+    // Un nombre, un eslogan o un horario largos no caben con las letras grandes: el nombre baja de 2 en 2 pt (hasta
+    // 30 pt) antes que los precios, el WhatsApp o el QR, que son lo que se lee de lejos y lo que se escanea.
+    await pagina.evaluate(() => {
+      const marco = document.querySelector('.marco');
+      const h1 = document.querySelector('h1');
+      for (let pt = parseFloat(getComputedStyle(h1).fontSize) * 0.75; marco.scrollHeight > marco.clientHeight + 1 && pt > 30; pt -= 2) h1.style.fontSize = `${pt - 2}pt`;
+    });
     escribirArchivo(pdf, await pagina.pdf({ format: 'Letter', printBackground: true, preferCSSPageSize: true }), 'El PDF');
     escribirArchivo(pngVista, await pagina.screenshot(), 'La vista del cartel');
   } finally {

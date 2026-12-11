@@ -109,7 +109,7 @@ Si wrangler no tiene sesión, falla con: «wrangler no tiene sesión de Cloudfla
 
 ### cartel_qr
 
-PDF tamaño carta para imprimir al 100 %: hoja blanca (no gasta tinta en un fondo) con un marco de color a 0.4 pulgadas de la orilla, donde llega cualquier impresora de casa. Lleva el nombre (de 40 a 60 pt), el eslogan si lo hay, «Escanea para pedir» o «Escanea para agendar» a 34 pt, un QR de 4.2 pulgadas a la URL con su margen blanco, hasta 4 productos con su precio («y N más en la página»), el WhatsApp a 20 pt y el horario si lo hay. En comida, una tira de papel picado arriba. Al lado del PDF deja una vista PNG con el mismo nombre (1632x2112), que sirve para mostrarlo en pantalla y nunca para aprobarlo.
+PDF tamaño carta para imprimir al 100 %: hoja blanca (no gasta tinta en un fondo) con un marco de color a 0.4 pulgadas de la orilla, donde llega cualquier impresora de casa. Lleva el nombre (de 40 a 60 pt), el eslogan si lo hay, «Escanea para pedir» o «Escanea para agendar» a 34 pt, un QR de 3.8 pulgadas a la URL con su margen blanco, hasta 3 productos con su precio a 26 pt en una columna («y N más en la página»), el WhatsApp a 28 pt y el horario, si lo hay, en su propio renglón. Así los precios y el número se leen a unos 2 metros. Si un nombre, un eslogan o un horario largos no caben, el nombre baja de tamaño (hasta 30 pt) antes que los precios, el número o el QR. En comida, una tira de papel picado arriba. Al lado del PDF deja una vista PNG con el mismo nombre (1632x2112), que sirve para mostrarlo en pantalla y nunca para aprobarlo.
 
 ```sh
 echo '{"negocio": '"$(cat pruebas/demo-tamales.json)"', "url": "https://cuadrilla-demo-tamales.pages.dev/", "ruta_pdf": "salida/cartel/cartel.pdf"}' | node cartel_qr/index.mjs
