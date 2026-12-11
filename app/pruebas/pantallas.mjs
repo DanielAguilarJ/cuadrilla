@@ -87,7 +87,7 @@ const PRUEBAS = {
   },
   'sin cuota de Kiro dice pausa, no ofrece cambiar el encargo y reintentar queda secundario': async ({ abrir }) => {
     const p = await abrir('#/e/sin-cuota');
-    return (await texto(p, '#f-ante')) === 'Pausa de nuestro lado' && (await texto(p, '#f-titulo')) === 'Tu encargo quedó en pausa'
+    return !(await p.locator('#f-ante').count()) && (await texto(p, '#f-titulo')) === 'Tu encargo quedó en pausa de nuestro lado'
       && !(await p.locator('#f-cambiar').isVisible()) && (await p.locator('#f-otra').isVisible())
       && (await p.locator('#f-otra').getAttribute('class')).includes('boton-secundario')
       && (await texto(p, '#f-motivo')) === 'La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está bien: vuelve a intentarlo más tarde.'
@@ -95,7 +95,7 @@ const PRUEBAS = {
   },
   'un fallo de verdad sigue ofreciendo cambiar el encargo e intentar otra vez': async ({ abrir }) => {
     const p = await abrir('#/e/fallo');
-    return (await texto(p, '#f-ante')) === 'Encargo detenido' && (await texto(p, '#f-titulo')) === 'No pudimos terminar tu encargo'
+    return !(await p.locator('#f-ante').count()) && (await texto(p, '#f-titulo')) === 'No pudimos terminar tu encargo'
       && (await p.locator('#f-cambiar').isVisible()) && (await p.locator('#f-otra').getAttribute('class')).includes('boton-principal')
       && (await texto(p, '#f-tareas')).includes('Falló');
   },
@@ -195,7 +195,7 @@ const PRUEBAS = {
   },
   'B9 y B10: el comprobante explica el total y dice lo que hizo el revisor': async ({ abrir }) => {
     const p = await abrir('#/e/listo');
-    return (await texto(p, '#c-resultado')) === '15 de 15 pruebas bien: 6 precios y 9 pruebas' && !(await p.locator('#c-que-hacer').isVisible())
+    return (await texto(p, '#c-resultado')) === 'Todo bien: revisó 9 cosas y 6 precios' && !(await p.locator('#c-que-hacer').isVisible())
       && (await texto(p, '.recibo-pie p')).endsWith('Abrió cada enlace, pero no mandó ningún mensaje por ti.');
   },
   'B11: con algo que no funciona, el comprobante dice qué hacer': async ({ abrir }) => {
@@ -353,10 +353,11 @@ const PRUEBAS = {
     await espera(400);
     return p.evaluate(() => document.activeElement && document.activeElement.id === 'titular');
   },
-  'con el plan, trabajo dice «Tu cuadrilla para…» y la ficha trae lo del plan': async ({ abrir }) => {
+  'con el plan, el subtítulo dice «Para <negocio>» y la ficha trae lo del plan': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando');
     const productos = (await p.locator('#fichaProductos li').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
-    return (await texto(p, '#paraQuien')) === 'Tu cuadrilla para Tamales Doña Chayo' && (await p.locator('#ficha').isVisible())
+    return (await texto(p, '#subtitulo')).startsWith('Para Tamales Doña Chayo · Empezó a las ') && (await texto(p, '#subtitulo .del-negocio')) === 'Tamales Doña Chayo'
+      && !(await p.locator('#paraQuien').count()) && (await p.locator('#ficha').isVisible())
       && productos.length === 6 && productos[0] === 'Tamal verde de pollo $25' && (await texto(p, '#fichaWhats')) === '55 0000 0000'
       && (await texto(p, '#fichaModo')) === 'Pedidos' && (await texto(p, '#fichaSub')) === 'Tus productos (6)';
   },
@@ -375,14 +376,19 @@ const PRUEBAS = {
   },
   'sin «negocio» en la API no hay ficha ni nombre inventado': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando-sin-negocio');
-    return !(await p.locator('#ficha').isVisible()) && !(await p.locator('#paraQuien').isVisible())
-      && !(await p.locator('#s-trabajo').innerText()).includes('Tu cuadrilla para');
+    return !(await p.locator('#ficha').isVisible()) && !(await p.locator('#subtitulo .del-negocio').count())
+      && (await texto(p, '#subtitulo')).startsWith('Empezó a las ');
   },
-  'el acento toma el color del tipo de negocio': async ({ abrir }) => {
-    const color = (p) => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--anil').trim().toUpperCase());
+  'el color del negocio va solo en lo del negocio; marca y botones siguen en azul talavera': async ({ abrir }) => {
+    // A-F3 (r8-impeccable): «anil» es de Cuadrilla en todo el encargo; «negocio» toma el color del tipo.
+    const color = (p, v) => p.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim().toUpperCase(), v);
     const [a, b, c] = [await abrir('#/e/planeando'), await abrir('#/e/trabajando'), await abrir('#/e/servicio')];
     const boton = await b.evaluate(() => { const x = document.createElement('button'); x.className = 'boton boton-principal'; document.body.append(x); return getComputedStyle(x).backgroundColor; });
-    return (await color(a)) === '#1F43A0' && (await color(b)) === '#9A3B0C' && (await color(c)) === '#9B1B5A' && boton === 'rgb(154, 59, 12)';
+    const nombre = await b.locator('#subtitulo .del-negocio').evaluate((x) => getComputedStyle(x).color);
+    const marca = await b.locator('.marca .m-sello').first().evaluate((x) => getComputedStyle(x).fill).catch(() => 'sin marca');
+    return (await color(a, '--anil')) === '#1F43A0' && (await color(b, '--anil')) === '#1F43A0' && (await color(c, '--anil')) === '#1F43A0'
+      && (await color(b, '--negocio')) === '#9A3B0C' && (await color(c, '--negocio')) === '#9B1B5A'
+      && boton === 'rgb(31, 67, 160)' && nombre === 'rgb(154, 59, 12)' && (marca === 'sin marca' || marca === 'rgb(31, 67, 160)');
   },
   'el acento de cada tipo se lee bien en claro y en oscuro (contraste de 4.5 o más)': async ({ abrir }) => {
     const medir = () => {
@@ -392,7 +398,7 @@ const PRUEBAS = {
       const rgb = (col) => { x.clearRect(0, 0, 1, 1); x.fillStyle = col; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); };
       const L = (col) => { const [r, g, b] = rgb(col).map((u) => u / 255).map((u) => (u <= 0.04045 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
       const cr = (a, b) => { const [m, n] = [L(a), L(b)].sort((p, q) => q - p); return (m + 0.05) / (n + 0.05); };
-      return [document.documentElement.dataset.tipo, Math.min(cr(v('--anil'), v('--hoja')), cr(v('--anil'), v('--papel')), cr(v('--sobre-anil'), v('--anil')), cr(v('--anil'), v('--tinte-anil')))];
+      return [document.documentElement.dataset.tipo, Math.min(cr(v('--negocio'), v('--hoja')), cr(v('--negocio'), v('--papel')), cr(v('--negocio'), v('--tinte-negocio')))];
     };
     const medidas = [];
     for (const [hash, tipo] of [['#/e/trabajando', 'comida'], ['#/e/servicio', 'servicio']]) {
@@ -514,10 +520,11 @@ const PRUEBAS = {
     const y = (s) => p.locator(s).first().evaluate((x) => x.getBoundingClientRect().y);
     return (await p.locator('#personaje').isVisible()) && (await y('#personaje')) < (await y('#ficha')) && (await y('#ficha')) < (await y('#relevo .etapa'));
   },
-  '«Tu cuadrilla» abre el vestidor del personaje': async ({ abrir }) => {
+  '«Vestir a tu cuadrilla» abre el vestidor del personaje': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando', { init: PERSONAJE_FALSO, personajeYa: true });
+    const dice = await texto(p, '#vestidor');
     await p.locator('#vestidor').click();
-    return p.evaluate(() => window.__pj.filter((x) => x[0] === 'vestidor').length === 1);
+    return dice === 'Vestir a tu cuadrilla' && p.evaluate(() => window.__pj.filter((x) => x[0] === 'vestidor').length === 1);
   },
   'si el personaje falla, la pantalla sigue y su lugar se esconde': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando', { init: () => { window.CuadrillaPersonaje = { montar() { throw new Error('sin WebGL'); }, estado() {}, ficha() {}, evento() {} }; } });
@@ -529,6 +536,34 @@ const PRUEBAS = {
     const p = await abrir('#/e/trabajando', { quieto: true });
     return p.evaluate(() => [...document.querySelectorAll('.tarea[data-estado="trabajando"] .avance, .puntos i')]
       .every((x) => getComputedStyle(x, x.classList.contains('avance') ? '::after' : null).animationName === 'none'));
+  },
+  // ---- App r3 (revision/r8-impeccable.md §3) ----
+  'A-F2: ninguna pantalla abre con un rótulo chico encima del título': async ({ abrir }) => {
+    for (const [hash, h1] of [['#/e/listo', '#c-titulo'], ['#/e/rechazado', '#s-rechazado h1'], ['#/e/sin-cuota', '#f-titulo'], ['#/e/fallo', '#f-titulo'],
+      ['#/e/trabajando', '#titular'], ['#/e/pregunta-tel', '#p-texto'], ['#/e/pregunta-precio', '#p-texto']]) {
+      const p = await abrir(hash);
+      const antes = await p.locator(h1).evaluate((x) => { const a = x.previousElementSibling; return a && a.classList.contains('antetitulo') ? a.textContent.trim() : ''; });
+      if (antes || !(await p.locator(h1).isVisible())) { console.log(`         ${hash}: «${antes}»`); return false; }
+    }
+    return true;
+  },
+  'A-F2: la cinta de la pregunta dice quién la hace': async ({ abrir }) => {
+    const [a, b] = [await abrir('#/e/pregunta-tel'), await abrir('#/e/pregunta-precio')];
+    return (await texto(a, '.pregunta-cinta')) === 'El jefe necesita algo de ti' && (await texto(b, '.pregunta-cinta')) === 'El revisor necesita algo de ti';
+  },
+  'A-F4: las cajas llevan borde completo, sin raya gruesa a la izquierda': async ({ abrir }) => {
+    const p = await abrir('#/e/sin-cuota');
+    // Con var() en el atajo, el CSSOM deja vacías las propiedades sueltas: se lee el texto de cada regla.
+    const rayas = await p.evaluate(() => [...document.styleSheets].flatMap((h) => [...h.cssRules]).filter((r) => r.style
+      && /border-left(-width)?:\s*([3-9]|\d{2,})(\.\d+)?px/.test(r.style.cssText)).map((r) => r.selectorText));
+    const caja = await p.locator('#f-caja').evaluate((x) => { const c = getComputedStyle(x); return [c.borderTopWidth, c.borderLeftWidth, c.borderTopColor === c.borderLeftColor]; });
+    if (rayas.length) console.log('         con raya: ' + rayas.join(', '));
+    return !rayas.length && caja[0] === caja[1] && parseFloat(caja[0]) > 0 && caja[2];
+  },
+  'A-F7: la palomita entra sin rebote': async ({ abrir }) => {
+    const p = await abrir('#/e/trabajando');
+    return p.evaluate(() => [...document.styleSheets].flatMap((h) => [...h.cssRules]).filter((r) => r.selectorText === '.tarea.recien .estado svg')
+      .map((r) => r.style.animationTimingFunction).join() === 'cubic-bezier(0.16, 1, 0.3, 1)');
   },
 };
 
@@ -563,7 +598,8 @@ const INVERSIONES = [
   ['con el módulo real del personaje no llega ningún evento desconocido', 'index.html', '<script type="module" src="/web/personaje/personaje.js"></script>', ''],
   ['B6: la ficha dice cómo corregir algo', 'index.html', '¿Algo está mal? Espera a que termine y toca «Hacer otro encargo» para decirnos qué cambiar.', ''],
   ['B8: cuenta pasos, no partes', 'cuadrilla.js', 'pasos listos`', 'partes listas`'],
-  ['B9 y B10: el comprobante explica el total y dice lo que hizo el revisor', 'cuadrilla.js', "(nPrecios ? `: ${nPrecios}", "(false ? `: ${nPrecios}"],
+  ['B9 y B10: el comprobante explica el total y dice lo que hizo el revisor', 'cuadrilla.js', "(nPrecios ? ` y ${plural(nPrecios", "(false ? ` y ${plural(nPrecios"],
+  ['B9 y B10: el comprobante explica el total y dice lo que hizo el revisor', 'cuadrilla.js', "(malas === 0 ? 'Todo bien' : ", "(malas === 0 ? `${ok} de ${total} pruebas bien` : "],
   ['B9 y B10: el comprobante explica el total y dice lo que hizo el revisor', 'index.html', 'Abrió cada enlace, pero no mandó ningún mensaje por ti.', 'Comprueba los enlaces; no manda mensajes por ti.'],
   ['B11: con algo que no funciona, el comprobante dice qué hacer', 'cuadrilla.js', 'queHacer.hidden = malas === 0;', 'queHacer.hidden = true;'],
   ['la entrega habla del negocio y su primer producto', 'cuadrilla.js', '    const mandala = neg && uno\n', '    const mandala = false\n'],
@@ -587,14 +623,14 @@ const INVERSIONES = [
   ['copiar con permiso dice «Enlace copiado»', 'cuadrilla.js', 's.textContent = listo; nota.hidden = true;', 'nota.hidden = true;'],
   ['si no se puede copiar, dice cómo copiarlo a mano', 'cuadrilla.js', '} else {\n        nota.hidden = false;\n      }', '}'],
   ['al cambiar de pantalla el foco va al título', 'cuadrilla.js', 'if (h) h.focus({ preventScroll: true });', ''],
-  ['con el plan, trabajo dice «Tu cuadrilla para…» y la ficha trae lo del plan', 'cuadrilla.js', "$('#fichaProductos').innerHTML = n.productos.map(", "$('#fichaProductos').innerHTML = [].map("],
+  ['con el plan, el subtítulo dice «Para <negocio>» y la ficha trae lo del plan', 'cuadrilla.js', "$('#fichaProductos').innerHTML = n.productos.map(", "$('#fichaProductos').innerHTML = [].map("],
   ['en el celular la ficha enseña 3 productos y un botón para verlos todos', 'cuadrilla.js', "$('#fichaProductos').classList.toggle('plegada');", ''],
   ['una estética dice citas y servicios, con centavos', 'cuadrilla.js', "'$' + (Number.isInteger(p) ? p : p.toFixed(2))", "'$' + p"],
   ['sin «negocio» en la API no hay ficha ni nombre inventado', 'cuadrilla.js', 'const negocioDe = (e) => (e.negocio && e.negocio.nombre ? limpiarNegocio(e.negocio) : null);',
     "const negocioDe = (e) => limpiarNegocio(e.negocio || { nombre: 'Tu negocio', whatsapp: '520000000000' });"],
-  ['el acento toma el color del tipo de negocio', 'cuadrilla.js', 'if ((document.documentElement.dataset.tipo || \'\') !== t) document.documentElement.dataset.tipo = t;', ''],
-  ['el acento de cada tipo se lee bien en claro y en oscuro (contraste de 4.5 o más)', 'estilos.css', ':root[data-tipo="comida"] { --anil: #9A3B0C;', ':root[data-tipo="comida"] { --anil: #E08A50;'],
-  ['el acento de cada tipo se lee bien en claro y en oscuro (contraste de 4.5 o más)', 'estilos.css', ':root[data-tipo="servicio"] { --anil: #F29AC4; --anil-hondo: #F7BCD8; --sobre-anil: #2E0B1C;', ':root[data-tipo="servicio"] { --anil: #F29AC4; --anil-hondo: #F7BCD8; --sobre-anil: #FFFFFF;'],
+  ['el color del negocio va solo en lo del negocio; marca y botones siguen en azul talavera', 'cuadrilla.js', 'if ((document.documentElement.dataset.tipo || \'\') !== t) document.documentElement.dataset.tipo = t;', ''],
+  ['el acento de cada tipo se lee bien en claro y en oscuro (contraste de 4.5 o más)', 'estilos.css', ':root[data-tipo="comida"] { --negocio: #9A3B0C;', ':root[data-tipo="comida"] { --negocio: #E08A50;'],
+  ['el acento de cada tipo se lee bien en claro y en oscuro (contraste de 4.5 o más)', 'estilos.css', '  :root[data-tipo="servicio"] { --negocio: #F29AC4; --tinte-negocio: #3A1A2A; }', '  :root[data-tipo="servicio"] { --negocio: #F29AC4; --tinte-negocio: #E890B8; }'],
   ['recuerda el negocio: saluda por su nombre y lo manda porque se ve', 'cuadrilla.js', 'try { await mandar(texto.value, fotoDatos, loQueSeVe()); }', 'try { await mandar(texto.value, fotoDatos); }'],
   ['«Empezar de cero» olvida el negocio y ya no lo manda', 'cuadrilla.js', 'try { localStorage.setItem(NEGOCIO, JSON.stringify({ desde: new Date().toISOString() })); }', 'try { localStorage.removeItem(\'otra\'); }'],
   ['lo recordado en otra pestaña no va con el encargo si aquí no se ve', 'cuadrilla.js', 'if (!n || $(\'#recuerdo\').hidden) return x;', 'if (!n) return x;'],
@@ -606,8 +642,17 @@ const INVERSIONES = [
   ['el personaje recibe {encargo, rastro} en cada sondeo y la ficha una sola vez', 'cuadrilla.js', 'if (ficha && f !== pjFicha) { pjFicha = f; pj(\'ficha\', ficha); }', "if (ficha) pj('ficha', ficha); pj('estado', 'esperando');"],
   ['con el personaje a la vista, «listo» se queda 2.5 s en Trabajando y luego pasa al comprobante', 'cuadrilla.js', '    if (festejar(e, m)) {\n', '    if (false) {\n'],
   ['en el celular el personaje va antes de la ficha', 'estilos.css', '  .relevo { display: contents; }\n', ''],
-  ['«Tu cuadrilla» abre el vestidor del personaje', 'cuadrilla.js', "$('#vestidor').addEventListener('click', () => pj('abrirVestidor'));", ''],
+  ['«Vestir a tu cuadrilla» abre el vestidor del personaje', 'cuadrilla.js', "$('#vestidor').addEventListener('click', () => pj('abrirVestidor'));", ''],
   ['si el personaje falla, la pantalla sigue y su lugar se esconde', 'cuadrilla.js', "try { P[que](...a); } catch (_) { pjRoto = true; $('#personaje').hidden = true; }", 'P[que](...a);'],
+  ['el color del negocio va solo en lo del negocio; marca y botones siguen en azul talavera', 'estilos.css', ':root[data-tipo="comida"] { --negocio: #9A3B0C;', ':root[data-tipo="comida"] { --anil: #9A3B0C; --negocio: #9A3B0C;'],
+  ['el color del negocio va solo en lo del negocio; marca y botones siguen en azul talavera', 'estilos.css', '.del-negocio { color: var(--negocio);', '.del-negocio { color: var(--anil);'],
+  ['«Vestir a tu cuadrilla» abre el vestidor del personaje', 'index.html', 'Vestir a tu cuadrilla</button>', 'Tu cuadrilla</button>'],
+  ['A-F2: ninguna pantalla abre con un rótulo chico encima del título', 'index.html', '<h1 class="titulo-grande" id="c-titulo"', '<p class="antetitulo">Comprobante del revisor</p><h1 class="titulo-grande" id="c-titulo"'],
+  ['A-F2: ninguna pantalla abre con un rótulo chico encima del título', 'cuadrilla.js', 'let h = `<h1 class="titulo-grande" id="p-texto"', 'let h = `<p class="antetitulo">El jefe de cuadrilla te pregunta:</p><h1 class="titulo-grande" id="p-texto"'],
+  ['A-F2: la cinta de la pregunta dice quién la hace', 'cuadrilla.js', "'El revisor necesita algo de ti'", "'El jefe necesita algo de ti'"],
+  ['A-F4: las cajas llevan borde completo, sin raya gruesa a la izquierda', 'estilos.css', 'border: 1.5px solid var(--cempa); background: var(--tinte-cempa);', 'border-left: 4px solid var(--cempa); background: var(--tinte-cempa);'],
+  ['A-F4: las cajas llevan borde completo, sin raya gruesa a la izquierda', 'estilos.css', 'border-radius: var(--radio-chico); border: 1.5px solid var(--fallo);\n  background: var(--hoja); }', 'border-radius: var(--radio-chico); border-left: 4px solid var(--fallo);\n  background: var(--hoja); }'],
+  ['A-F7: la palomita entra sin rebote', 'estilos.css', 'cubic-bezier(.16, 1, .3, 1)', 'cubic-bezier(.2, 1.4, .4, 1)'],
   ['con movimiento reducido nada se mueve', 'estilos.css', '*, *::before, *::after { animation: none !important; transition: none !important; }', '*, *::before, *::after { transition: none !important; }'],
 ];
 

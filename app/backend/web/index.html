@@ -113,7 +113,6 @@
   <!-- (b) La cuadrilla trabajando -->
   <main class="trabajo" id="s-trabajo" hidden>
     <div class="trabajo-lado">
-      <p class="para-quien" id="paraQuien" hidden>Tu cuadrilla para <b></b></p>
       <div class="resumen-estado">
         <h1 class="titulo-grande" id="titular" tabindex="-1"></h1>
         <p id="subtitulo"></p>
@@ -147,7 +146,7 @@
            es la que se lee con lector de pantalla. -->
       <div class="personaje" id="personaje" hidden>
         <div class="personaje-escena" id="personajeEscena"></div>
-        <button type="button" class="boton boton-secundario" id="vestidor"><svg class="i"><use href="#i-marca"/></svg>Tu cuadrilla</button>
+        <button type="button" class="boton boton-secundario" id="vestidor"><svg class="i"><use href="#i-marca"/></svg>Vestir a tu cuadrilla</button>
       </div>
       <section class="etapa" data-etapa="jefe" aria-labelledby="et-jefe">
         <h2 class="etapa-nombre" id="et-jefe"><span class="etapa-num" aria-hidden="true">1</span>El jefe reparte</h2>
@@ -177,7 +176,7 @@
       <q class="cita-texto"></q>
     </div>
     <section class="pregunta-hoja" aria-labelledby="p-texto">
-      <div class="pregunta-cinta"><svg class="i"><use href="#i-pregunta"/></svg>Necesitamos algo de ti</div>
+      <div class="pregunta-cinta"><svg class="i"><use href="#i-pregunta"/></svg><span id="p-quien">Necesitamos algo de ti</span></div>
       <form class="pregunta-cuerpo" id="formPregunta" novalidate></form>
     </section>
     <p class="solo-esto chico"><svg class="i i-chico"><use href="#i-check"/></svg>Solo te preguntamos lo que únicamente tú sabes. Todo lo demás lo decide tu cuadrilla.</p>
@@ -190,7 +189,6 @@
   <!-- (d) Comprobante del revisor -->
   <main class="comprobante" id="s-comprobante" hidden>
     <article class="recibo" aria-labelledby="c-titulo">
-      <p class="antetitulo"><svg class="i i-chico"><use href="#i-revisor"/></svg>Comprobante del revisor</p>
       <h1 class="titulo-grande" id="c-titulo" tabindex="-1"></h1>
       <p class="c-que-hacer" id="c-que-hacer" hidden></p>
       <dl class="datos">
@@ -233,7 +231,6 @@
 
   <!-- (f1) Rechazado -->
   <main class="problema" id="s-rechazado" hidden>
-    <p class="antetitulo"><svg class="i i-chico"><use href="#i-jefe"/></svg>El jefe de cuadrilla leyó tu encargo</p>
     <h1 class="titulo-grande" tabindex="-1">Este encargo no lo podemos hacer</h1>
     <div class="problema-motivo motivo-alcance">
       <p class="antetitulo">Por qué</p>
@@ -259,7 +256,6 @@
   <!-- (f2) Fallo -->
   <main class="problema" id="s-fallo" hidden>
     <!-- Con sin_cuota (Kiro cortó por límite de uso) la pantalla dice pausa, no falla: cuadrilla.js, pantallaFallo. -->
-    <p class="antetitulo ante-fallo" id="f-ante"><svg class="i i-chico"><use href="#i-alerta"/></svg><span>Encargo detenido</span></p>
     <h1 class="titulo-grande" id="f-titulo" tabindex="-1">No pudimos terminar tu encargo</h1>
     <div class="problema-motivo" id="f-caja">
       <p class="antetitulo">Qué pasó</p>

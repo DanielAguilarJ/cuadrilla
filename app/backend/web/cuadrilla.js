@@ -476,14 +476,13 @@
     if (subPrecios && !puso) arriba = filaPrueba({ prueba: 'Productos y precios', resultado: precios.every((f) => f.resultado === 'ok') ? 'ok' : 'fallo', evidencia: '' }, subPrecios) + arriba;
     return [arriba, tecnicas, n];
   }
-  // «Tu cuadrilla para <negocio>» y la ficha de lo que entendió el jefe: solo con el plan guardado, nunca relleno.
+  // El nombre del negocio (en el subtítulo) y la ficha de lo que entendió el jefe: solo con el plan guardado, nunca relleno.
   const negocioDe = (e) => (e.negocio && e.negocio.nombre ? limpiarNegocio(e.negocio) : null);
   // Devuelve lo que se anuncia cuando la ficha aparece.
   function pintarFicha(e) {
     const n = negocioDe(e), nueva = $('#ficha').hidden && !!n;
-    $('#paraQuien').hidden = $('#ficha').hidden = !n;
+    $('#ficha').hidden = !n;
     if (!n) return '';
-    $('#paraQuien b').textContent = n.nombre;
     $('#fichaModo').textContent = n.tipo === 'servicio' ? 'Citas' : 'Pedidos';
     $('#fichaFilaWhats').hidden = !n.whatsapp;
     $('#fichaWhats').textContent = verTel(n.whatsapp);
@@ -510,9 +509,11 @@
     if (titular.dataset.estado && titular.dataset.estado !== e.estado) avisos.push(TITULAR[e.estado]);
     titular.dataset.estado = e.estado; titular.textContent = TITULAR[e.estado] || e.estado;
     const repartidas = e.tareas.length > 1;
-    $('#subtitulo').textContent = repartidas
+    // A-F2 (r8-impeccable): sin rótulo encima del título; el nombre del negocio va en el subtítulo.
+    const neg = negocioDe(e);
+    $('#subtitulo').innerHTML = (neg ? `Para <b class="del-negocio">${esc(neg.nombre)}</b> · ` : '') + (repartidas
       ? `Empezó a las ${hora(e.creado)} · ${listas} de ${e.tareas.length} pasos listos`
-      : `Empezó a las ${hora(e.creado)}`;
+      : `Empezó a las ${hora(e.creado)}`);
     $('#tramos').innerHTML = repartidas ? e.tareas.map((t) => `<span data-estado="${esc(t.estado)}"></span>`).join('') : '';
     $('#ahora').textContent = ahoraTexto(e);
     const llamadas = (rastro && rastro.herramientas) || [];
@@ -583,8 +584,9 @@
     // «Otro precio» lo da ya «Escribir otra respuesta»: aquí no sale como botón (la API lo conserva).
     const opciones = (p.opciones || []).filter((o) => !/^otro precio$/i.test(String(o).trim()));
     const esTel = !(p.opciones || []).length && /whatsapp|tel[eé]fono|n[uú]mero/i.test(p.texto);
-    let h = `<p class="antetitulo">${p.de === 'revisor' ? '<svg class="i i-chico"><use href="#i-revisor"/></svg>El revisor te pregunta:' : '<svg class="i i-chico"><use href="#i-jefe"/></svg>El jefe de cuadrilla te pregunta:'}</p>
-      <h1 class="titulo-grande" id="p-texto" tabindex="-1">${esc(grande)}</h1>${resto ? `<p class="pregunta-resto">${esc(resto)}</p>` : ''}`;
+    // A-F2 (r8-impeccable): quién pregunta lo dice la cinta, no un rótulo encima de la pregunta.
+    $('#p-quien').textContent = p.de === 'revisor' ? 'El revisor necesita algo de ti' : 'El jefe necesita algo de ti';
+    let h = `<h1 class="titulo-grande" id="p-texto" tabindex="-1">${esc(grande)}</h1>${resto ? `<p class="pregunta-resto">${esc(resto)}</p>` : ''}`;
     if (esTel) {
       h += `<p class="aviso-publico chico"><svg class="i i-chico"><use href="#i-ojo"/></svg>Este número se va a ver en tu página y en tu cartel.</p>
         <label class="oculto" for="tel">Tu número de WhatsApp, 10 dígitos</label>
@@ -658,7 +660,10 @@
     $('#c-fecha').textContent = fechaLarga(e.actualizado);
     // B9 (r7-uso): el total cuenta cada precio releído, que se ven dentro de «Tus productos…».
     const nPrecios = comp.filter(esPrecio).length;
-    $('#c-resultado').textContent = `${ok} de ${total} pruebas bien` + (nPrecios ? `: ${nPrecios} ${nPrecios === 1 ? 'precio' : 'precios'} y ${total - nPrecios} pruebas` : '');
+    // A-F6 (r8-impeccable): sin «pruebas» dentro de «pruebas»: «Todo bien: revisó 9 cosas y 6 precios».
+    const nCosas = total - nPrecios, plural = (k, uno, varios) => `${k} ${k === 1 ? uno : varios}`;
+    $('#c-resultado').textContent = (malas === 0 ? 'Todo bien' : `${ok} de ${total} bien`) + `: revisó ${plural(nCosas, 'cosa', 'cosas')}`
+      + (nPrecios ? ` y ${plural(nPrecios, 'precio', 'precios')}` : '');
     // B11 (r7-uso): con algo que no funciona, qué puede hacer ella.
     const abre = comp.find((f) => f.prueba === 'La página abre');
     const queHacer = $('#c-que-hacer');
@@ -833,13 +838,9 @@
     // sin_cuota (núcleo 590be26): Kiro se quedó sin turnos. El encargo no estaba mal, así que no se ofrece cambiarlo,
     // y reintentar enseguida vuelve a fallar: el botón queda como secundario y el motivo dice «en un rato».
     const pausa = e.sin_cuota === true;
-    const titulo = pausa ? 'Tu encargo quedó en pausa' : 'No pudimos terminar tu encargo';
+    const titulo = pausa ? 'Tu encargo quedó en pausa de nuestro lado' : 'No pudimos terminar tu encargo';
     $('#f-titulo').textContent = titulo;
     mostrar('s-fallo', titulo);
-    const ante = $('#f-ante');
-    ante.className = 'antetitulo ' + (pausa ? 'ante-pausa' : 'ante-fallo');
-    ante.querySelector('use').setAttribute('href', pausa ? '#i-pausa' : '#i-alerta');
-    ante.querySelector('span').textContent = pausa ? 'Pausa de nuestro lado' : 'Encargo detenido';
     $('#f-caja').classList.toggle('motivo-alcance', pausa);
     $('#f-cambiar').hidden = pausa;
     $('#f-otra').className = 'boton ' + (pausa ? 'boton-secundario' : 'boton-principal');
