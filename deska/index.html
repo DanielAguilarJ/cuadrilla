@@ -9,12 +9,14 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
+  <!-- Los iconos de la App (copia de app/backend/web/iconos.js): un sprite para <use href="#i-...">. -->
+  <script src="iconos.js"></script>
   <header class="barra">
     <span class="marca" aria-label="Cuadrilla, inicio">
-      <svg aria-hidden="true" viewBox="0 0 26 24" width="20" height="18"><circle cx="4" cy="12" r="2.6" fill="currentColor"/><circle cx="10.5" cy="12" r="2.6" fill="currentColor"/><circle cx="19" cy="12" r="5.5" fill="none" class="glifo-revisor" stroke-width="2"/><path d="M16.4 12.2l1.8 1.8 3.2-3.4" fill="none" class="glifo-revisor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg viewBox="0 0 34 20" aria-hidden="true"><circle class="m-punto" cx="4.5" cy="10" r="3.6"/><circle class="m-punto" cx="14" cy="10" r="3.6"/><circle class="m-sello" cx="26" cy="10" r="7"/><path class="m-check" d="m22.8 10.2 2.2 2.2 4.2-4.4"/></svg>
       Cuadrilla
     </span>
-    <span id="conexion" class="pastilla" role="status">Cargando…</span>
+    <span id="conexion" class="estado e-pendiente" role="status"><span>Cargando…</span></span>
   </header>
 
   <main id="vista"></main>
@@ -35,32 +37,51 @@
   </template>
 
   <template id="t-inicio">
-    <section class="tarjeta">
+    <div class="pedir-cabeza">
       <h1 class="titular">¿Qué necesitas que hagamos por ti?</h1>
       <p class="secundario">Escríbelo con tus palabras. Una cuadrilla lo hace, lo revisa y te lo entrega terminado.</p>
-      <form id="f-encargo">
-        <label for="texto" class="etiqueta">Tu encargo</label>
-        <textarea id="texto" name="texto" rows="3" maxlength="2000" aria-describedby="ayuda-dictar"
-          placeholder="Por ejemplo: quiero vender mis tamales en línea"></textarea>
-        <!-- a1 (revision/r5-plan-ux.md): en Deska el dictado web no funciona; el de macOS sirve en cualquier campo. -->
-        <p id="ayuda-dictar" class="terciario">Para dictar, oprime dos veces la tecla Fn de tu Mac.</p>
-        <button class="principal ancho" type="submit">Hacer mi encargo</button>
-      </form>
-      <p id="n-encargo" class="terciario">Solo te vamos a preguntar lo que únicamente tú sabes, como tu número de WhatsApp.</p>
-      <p id="e-encargo" class="aviso-error" role="alert" hidden></p>
-      <p class="etiqueta">O toca un ejemplo para empezar</p>
-      <div class="ejemplos">
-        <button type="button" class="ejemplo">Quiero vender mis tamales en línea</button>
-        <button type="button" class="ejemplo">Tengo una estética y quiero que mis clientas me encuentren y me escriban</button>
+    </div>
+    <form id="f-encargo" class="tarjeta hoja">
+      <label for="texto" class="etiqueta">Tu encargo</label>
+      <textarea id="texto" name="texto" rows="4" maxlength="2000" aria-describedby="ayuda-dictar"
+        placeholder="Por ejemplo: quiero vender mis tamales en línea"></textarea>
+      <!-- a1 (revision/r5-plan-ux.md): en Deska el dictado web no funciona; el de macOS sirve en cualquier campo. -->
+      <p id="ayuda-dictar" class="terciario ayuda">Para dictar, oprime dos veces la tecla Fn de tu Mac.</p>
+      <div class="hoja-pie">
+        <button class="principal" type="submit">Hacer mi encargo</button>
       </div>
-    </section>
+    </form>
+    <p id="n-encargo" class="terciario nota-pedir">Solo te vamos a preguntar lo que únicamente tú sabes, como tu número de WhatsApp.</p>
+    <p id="e-encargo" class="aviso-error nota-pedir" role="alert" hidden></p>
+
+    <h2 id="t-ejemplos">O toca un ejemplo para empezar</h2>
+    <!-- Los 3 lugares e iconos de la App (app/backend/web/index.html). El 2.º va sin foto, con los precios
+         escritos, porque el panel no puede mandar fotos (decisión del coordinador, 11-dic 01:10). -->
+    <div class="ejemplos" role="group" aria-labelledby="t-ejemplos">
+      <button type="button" class="ejemplo" data-texto="Quiero vender mis tamales en línea">
+        <span class="icono-caja"><svg class="i" aria-hidden="true"><use href="#i-pagina"/></svg></span>
+        Quiero vender mis tamales en línea
+        <svg class="i i-flecha" aria-hidden="true"><use href="#i-flecha"/></svg>
+      </button>
+      <button type="button" class="ejemplo" data-texto="Este es mi menú: tamal verde $25, rojo $25 y de dulce $22. Quiero mi página para que me pidan.">
+        <span class="icono-caja"><svg class="i" aria-hidden="true"><use href="#i-camara"/></svg></span>
+        Este es mi menú: tamal verde $25, rojo $25 y de dulce $22. Quiero mi página para que me pidan.
+        <svg class="i i-flecha" aria-hidden="true"><use href="#i-flecha"/></svg>
+      </button>
+      <button type="button" class="ejemplo" data-texto="Tengo una estética y quiero que mis clientas me encuentren y me escriban">
+        <span class="icono-caja"><svg class="i" aria-hidden="true"><use href="#i-marca"/></svg></span>
+        Tengo una estética y quiero que mis clientas me encuentren y me escriban
+        <svg class="i i-flecha" aria-hidden="true"><use href="#i-flecha"/></svg>
+      </button>
+    </div>
+
     <h2>Tus encargos</h2>
     <ul id="lista" class="lista"></ul>
     <p class="pie"><button id="b-salir" class="enlace" type="button">Desconectar este panel</button></p>
   </template>
 
   <template id="t-encargo">
-    <button id="b-volver" class="enlace volver" type="button">‹ Tus encargos</button>
+    <button id="b-volver" class="enlace volver" type="button"><svg class="i" aria-hidden="true"><use href="#i-flecha"/></svg>Tus encargos</button>
     <section class="tarjeta">
       <p class="etiqueta">Tu encargo</p>
       <blockquote id="d-texto" class="cita"></blockquote>
@@ -70,14 +91,14 @@
     </section>
 
     <section id="d-pregunta" class="tarjeta destacada" hidden>
-      <p class="cinta">Necesitamos algo de ti</p>
+      <p class="cinta"><svg class="i" aria-hidden="true"><use href="#i-alerta"/></svg>Necesitamos algo de ti</p>
       <p id="p-quien" class="etiqueta">El jefe de cuadrilla te pregunta:</p>
       <p id="p-texto" class="pregunta"></p>
       <p id="p-resto" class="secundario" hidden></p>
       <div id="p-opciones" class="opciones" role="group" aria-label="Elige una respuesta"></div>
       <button id="b-otra" class="enlace" type="button" hidden>Escribir otra respuesta</button>
       <form id="f-telefono" autocomplete="off" hidden>
-        <p class="aviso">Este número se va a ver en tu página y en tu cartel.</p>
+        <p class="aviso"><svg class="i" aria-hidden="true"><use href="#i-ojo"/></svg>Este número se va a ver en tu página y en tu cartel.</p>
         <div class="telefono">
           <span class="prefijo" aria-hidden="true">+52</span>
           <input id="telefono" inputmode="numeric" maxlength="16" placeholder="10 dígitos" aria-label="Tu número de WhatsApp, 10 dígitos">
@@ -99,14 +120,14 @@
       <p id="f-detalle"></p>
       <div id="f-puede" hidden>
         <p class="etiqueta">Lo que sí podemos hacer por ti</p>
-        <ul class="puntos">
+        <ul class="puntos-lista">
           <li>Tu página en internet, con pedidos o citas por WhatsApp</li>
           <li>Un cartel con código QR para imprimir</li>
           <li>3 publicaciones para tus redes</li>
         </ul>
       </div>
       <div class="botones">
-        <button id="b-reintentar" class="principal" type="button">Intentar otra vez</button>
+        <button id="b-reintentar" class="principal" type="button"><svg class="i" aria-hidden="true"><use href="#i-reintentar"/></svg>Intentar otra vez</button>
         <button id="b-cambiar" class="secundaria" type="button">Cambiar mi encargo</button>
         <button id="b-whatsapp" class="secundaria" type="button" hidden>Pedir mi página con WhatsApp</button>
       </div>
@@ -114,21 +135,26 @@
       <p id="e-fallo" class="aviso-error" role="alert" hidden></p>
     </section>
 
-    <section id="d-comprobante" class="tarjeta recibo" hidden>
-      <p id="c-etiqueta" class="etiqueta">Comprobante del revisor</p>
-      <h2 id="c-titulo" class="titulo-tarjeta"></h2>
+    <section id="d-comprobante" class="tarjeta recibo" aria-labelledby="c-titulo" hidden>
+      <p class="etiqueta"><svg class="i" aria-hidden="true"><use href="#i-revisor"/></svg><span id="c-etiqueta">Comprobante del revisor</span></p>
+      <h2 id="c-titulo" class="titular"></h2>
       <dl class="datos">
+        <dt>Encargo</dt><dd id="c-encargo"></dd>
         <dt>Revisado</dt><dd id="c-fecha"></dd>
         <dt>Resultado</dt><dd id="c-resultado"></dd>
       </dl>
-      <ul id="c-pruebas" class="comprobante"></ul>
-      <div id="c-sello" class="sello" role="img" hidden></div>
-      <p class="terciario">El revisor hizo cada prueba con tu página, tu cartel y tus publicaciones ya terminados. Comprueba los enlaces; no manda mensajes por ti.</p>
+      <hr class="corte">
+      <ul id="c-pruebas" class="pruebas"></ul>
+      <hr class="corte">
+      <div class="recibo-pie">
+        <div id="c-sello" class="sello" role="img" hidden><div><b>REVISADO</b><span id="c-sello-texto"></span></div></div>
+        <p>El revisor hizo cada prueba con tu página, tu cartel y tus publicaciones ya terminados. Comprueba los enlaces; no manda mensajes por ti.</p>
+      </div>
     </section>
 
     <section id="d-entrega" class="tarjeta" hidden>
-      <p id="x-revisado" class="etiqueta"></p>
-      <h2 class="titulo-tarjeta">Lo que te entregamos</h2>
+      <p class="etiqueta"><svg class="i" aria-hidden="true"><use href="#i-revisor"/></svg><span id="x-revisado"></span></p>
+      <h2 class="titular">Lo que te entregamos</h2>
       <p id="x-resumen"></p>
       <div id="x-piezas" class="piezas"></div>
       <p id="x-local" class="terciario" hidden>Lo marcado «en tu Mac» se abre desde Cuadrilla, en la computadora donde corre.</p>

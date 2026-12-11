@@ -26,19 +26,24 @@ const TITULARES = {
   necesita_tu_ayuda: 'Necesitamos algo de ti',
   fallo: 'No pudimos terminar tu encargo',
 }
-// Pastilla corta de la lista de encargos (solo del panel; el diseño no la define).
+// Pastilla corta de la lista de encargos (solo del panel; el diseño no la define): [clase, palabra, icono].
 const CHIPS = {
-  recibido: 'Recibido', planeando: 'Repartiendo', trabajando: 'Trabajando', revisando: 'En revisión',
-  listo: 'Listo', necesita_tu_ayuda: 'Necesitamos algo de ti', fallo: 'Detenido',
+  recibido: ['trabajando', 'Recibido'], planeando: ['trabajando', 'Repartiendo'], trabajando: ['trabajando', 'Trabajando'],
+  revisando: ['revisando', 'En revisión', 'lupa'], listo: ['lista', 'Listo', 'check'],
+  necesita_tu_ayuda: ['ayuda', 'Necesitamos algo de ti', 'alerta'], fallo: ['fallo', 'Detenido', 'x'],
 }
-const PASTILLAS = { pendiente: 'En espera', trabajando: 'Trabajando', revisando: 'En revisión', lista: 'Lista', fallo: 'Falló' }
-// Los roles que manda el núcleo (app/backend/estado.py, TAREAS_FIJAS).
-const ROLES = { jefe: 'Jefe', pagina: 'Página', cartel: 'Cartel', redes: 'Redes', revisor: 'Revisor' }
+// Pastilla de cada tarea, como la App (app/backend/web/cuadrilla.js, ESTADO_TAREA): [palabra, icono]; sin icono, tres puntos.
+const PASTILLAS = { pendiente: ['En espera', 'espera'], trabajando: ['Trabajando'], revisando: ['En revisión', 'lupa'], lista: ['Lista', 'check'], fallo: ['Falló', 'x'] }
+// Los roles que manda el núcleo (app/backend/estado.py, TAREAS_FIJAS), con el icono de la App: [etiqueta, icono].
+const ROLES = { jefe: ['Jefe', 'jefe'], marca: ['Marca', 'marca'], pagina: ['Página', 'pagina'], cartel: ['Cartel', 'cartel'], redes: ['Redes', 'redes'], revisor: ['Revisor', 'revisor'] }
 const MESES3 = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC']
 
 const $ = (id) => document.getElementById(id)
 const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
-const nombreRol = (t) => ROLES[t.rol] || capital(t.rol || '')
+const nombreRol = (t) => (ROLES[t.rol] || [capital(t.rol || '')])[0]
+const iconoRol = (t) => (ROLES[t.rol] || [null, 'lapiz'])[1]
+// b10 (nucleo 8a92ef9): cada opción del revisor dice de dónde sale el precio («$28, lo escribiste tú»). Va el precio arriba y su origen abajo.
+const partesOpcion = (o) => { const m = String(o).match(/^(\$\s?\d[\d.,]*),\s+(\D.*)$/); return m ? [m[1], m[2]] : [String(o), ''] }
 const esHttps = (url) => typeof url === 'string' && url.startsWith('https://')
 // Rechazo del jefe: el núcleo manda rechazado (docs/contrato-api.md, 10-dic 17:05). Un fallo del jefe
 // también deja una sola tarea, así que la heurística vieja solo corre con un núcleo que no manda el campo.
@@ -58,6 +63,28 @@ function h(tag, props = {}, ...hijos) {
   }
   for (const hijo of hijos.flat()) if (hijo != null && hijo !== false) el.append(hijo)
   return el
+}
+
+// Iconos del sprite de iconos.js (copia de app/backend/web/iconos.js).
+const SVG = 'http://www.w3.org/2000/svg'
+function icono(nombre) {
+  const svg = document.createElementNS(SVG, 'svg')
+  svg.setAttribute('class', 'i')
+  svg.setAttribute('aria-hidden', 'true')
+  const uso = document.createElementNS(SVG, 'use')
+  uso.setAttribute('href', `#i-${nombre}`)
+  svg.append(uso)
+  return svg
+}
+
+// Pastilla de la App: icono y palabra, nunca solo color. Sin icono lleva los tres puntos de «Trabajando».
+function pastilla(clase, palabra, nombreIcono) {
+  const marca = nombreIcono ? icono(nombreIcono) : h('span', { class: 'puntos', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'))
+  return h('span', { class: `estado e-${clase}` }, marca, h('span', {}, palabra))
+}
+function pastillaTarea(estado) {
+  const [palabra, nombreIcono] = PASTILLAS[estado] || [estado, 'espera']
+  return pastilla(PASTILLAS[estado] ? estado : 'pendiente', palabra, nombreIcono)
 }
 
 function fecha(iso) {
@@ -118,6 +145,13 @@ async function relevo(ruta, { metodo = 'GET', cuerpo, ms = 8000 } = {}) {
 // --- estado del panel -----------------------------------------------------------
 
 const init = await deska.ready()
+// a11: los colores de Cuadrilla tienen su versión oscura (azul #9DB4FF). Deska dice el modo en deska.theme.mode.
+const ponerModo = () => {
+  const modo = deska.theme && deska.theme.mode
+  document.documentElement.dataset.modo = modo || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+}
+ponerModo()
+deska.on('theme', ponerModo)
 let token = await deska.storage.get('token')
 let datos = (await deska.storage.get('cache')) || null // último /v1/estado, para dibujar al instante
 let vista = token ? { nombre: 'inicio' } : { nombre: 'emparejar' }
@@ -140,14 +174,18 @@ deska.on('storage', ({ key, value }) => {
 })
 
 function conexion() {
+  let estado = ['pendiente', 'Sin conectar', 'espera']
+  if (token && fallos > 0) estado = ['fallo', 'Sin relevo', 'alerta']
+  else if (token && !datos) estado = ['trabajando', 'Conectando…']
+  else if (token && datos.puente && datos.puente.conectado) estado = ['lista', 'Tu Mac, conectada', 'check']
+  else if (token) estado = ['fallo', datos.puente && datos.puente.visto ? `Tu Mac no responde desde las ${hora(datos.puente.visto)}` : 'Tu Mac no ha respondido', 'alerta']
   const el = $('conexion')
-  el.className = 'pastilla'
-  if (!token) { el.textContent = 'Sin conectar'; return }
-  if (fallos > 0) { el.textContent = 'Sin relevo'; el.classList.add('mal'); return }
-  if (!datos) { el.textContent = 'Conectando…'; return }
-  if (datos.puente && datos.puente.conectado) { el.textContent = 'Tu Mac, conectada'; el.classList.add('bien'); return }
-  el.textContent = datos.puente && datos.puente.visto ? `Tu Mac no responde desde las ${hora(datos.puente.visto)}` : 'Tu Mac no ha respondido'
-  el.classList.add('mal')
+  const clave = estado.join('|')
+  if (el.dataset.clave === clave) return // es role="status": no repetir el anuncio en cada sondeo
+  el.dataset.clave = clave
+  const nueva = pastilla(...estado)
+  el.className = nueva.className
+  el.replaceChildren(...nueva.childNodes)
 }
 
 function titulo() {
@@ -175,7 +213,7 @@ function anunciar(d) {
   const ahora = { estado: d.estado, tareas: new Map((d.tareas || []).map((t) => [t.id, t.estado])) }
   vistos.set(d.id, ahora)
   if (!antes) return
-  const partes = (d.tareas || []).filter((t) => antes.tareas.get(t.id) !== t.estado).map((t) => `${nombreRol(t)}: ${PASTILLAS[t.estado] || t.estado}`)
+  const partes = (d.tareas || []).filter((t) => antes.tareas.get(t.id) !== t.estado).map((t) => `${nombreRol(t)}: ${(PASTILLAS[t.estado] || [t.estado])[0]}`)
   if (antes.estado !== d.estado) partes.push(titularDe(d))
   if (partes.length) $('anuncio').textContent = partes.join('. ')
 }
@@ -277,7 +315,7 @@ const montar = {
   inicio() {
     if (vista.texto) $('texto').value = vista.texto
     for (const b of document.querySelectorAll('.ejemplo')) {
-      b.addEventListener('click', () => { $('texto').value = b.textContent; $('texto').focus() })
+      b.addEventListener('click', () => { $('texto').value = b.dataset.texto; $('texto').focus() })
     }
     $('f-encargo').addEventListener('submit', async (ev) => {
       ev.preventDefault()
@@ -369,15 +407,13 @@ const refrescar = {
     if (lista.dataset.firma === firma) return
     lista.dataset.firma = firma
     const filas = [
-      ...enCola.slice().reverse().map((p) => h('li', { class: 'fila-encargo espera' },
+      ...enCola.slice().reverse().map((p) => h('li', { class: 'fila-encargo espera', title: p.estado === 'fallo' ? p.error || '' : null },
         h('span', { class: 'texto' }, p.texto),
-        p.estado === 'fallo'
-          ? h('span', { class: 'chip fallo', title: p.error || '' }, 'No se pudo pedir')
-          : h('span', { class: 'chip' }, 'Enviando a tu Mac…'))),
+        p.estado === 'fallo' ? pastilla('fallo', 'No se pudo pedir', 'x') : pastilla('pendiente', 'Enviando a tu Mac…', 'reloj'))),
       ...datos.encargos.map((e) => h('li', {},
         h('button', { class: 'fila-encargo', type: 'button', onclick: () => irA({ nombre: 'encargo', id: e.id }) },
           h('span', { class: 'texto' }, e.texto),
-          h('span', { class: `chip ${e.estado}` }, CHIPS[e.estado] || e.estado),
+          pastilla(...(CHIPS[e.estado] || ['pendiente', e.estado, 'espera'])),
           h('span', { class: 'hora' }, hora(e.creado))))),
     ]
     lista.replaceChildren(...(filas.length ? filas : [h('li', { class: 'vacio' }, 'Todavía no pides nada. Escribe arriba lo que necesitas.')]))
@@ -416,15 +452,13 @@ const refrescar = {
 
     // Lo que hace cada quien
     $('d-hueco').hidden = !(tareas.length <= 1 && ACTIVOS.has(d.estado))
-    $('d-tareas').replaceChildren(...tareas.map((t) => {
-      const pastilla = d.estado === 'fallo' && t.estado === 'pendiente' ? 'No empezó' : PASTILLAS[t.estado] || t.estado
-      return h('li', { class: `tarea ${t.estado}` },
-        h('div', { class: 'tarea-cabeza' },
-          h('span', { class: 'rol' }, nombreRol(t)),
-          h('span', { class: `chip ${t.estado}` }, pastilla)),
-        h('p', { class: 'tarea-titulo' }, t.titulo),
-        h('p', { class: 'secundario' }, t.detalle || ''))
-    }))
+    $('d-tareas').replaceChildren(...tareas.map((t) => h('li', { class: 'tarea', 'data-estado': t.estado },
+      h('div', { class: 'tarea-cabeza' },
+        h('span', { class: 'icono-caja' }, icono(iconoRol(t))),
+        h('span', { class: 'tarea-rol' }, nombreRol(t)),
+        d.estado === 'fallo' && t.estado === 'pendiente' ? pastilla('pendiente', 'No empezó', 'espera') : pastillaTarea(t.estado)),
+      h('p', { class: 'tarea-titulo' }, t.titulo),
+      h('p', { class: 'tarea-detalle' }, t.detalle || ''))))
   },
 }
 
@@ -443,8 +477,12 @@ function pintarPregunta(d) {
   const opciones = d.pregunta.opciones || []
   const telefono = !opciones.length && /whatsapp|tel[eé]fono|n[uú]mero/i.test(d.pregunta.texto || '')
   const otra = escribiendo.has(d.id)
-  $('p-opciones').replaceChildren(...opciones.map((o) =>
-    h('button', { class: 'opcion', type: 'button', disabled: enviada, onclick: (ev) => responder(o, ev.currentTarget) }, o)))
+  $('p-opciones').replaceChildren(...opciones.map((o) => {
+    const [arriba, origen] = partesOpcion(o)
+    // Se responde con la opción entera, como la manda el núcleo.
+    return h('button', { class: 'opcion', type: 'button', disabled: enviada, 'aria-label': origen ? o : null, onclick: (ev) => responder(o, ev.currentTarget) },
+      h('span', {}, arriba), origen ? h('span', { class: 'origen' }, capital(origen)) : null)
+  }))
   $('p-opciones').hidden = !opciones.length
   $('b-otra').hidden = enviada || !opciones.length || otra
   $('f-telefono').hidden = enviada || !telefono
@@ -484,23 +522,25 @@ function pintarComprobante(d) {
   $('c-titulo').textContent = !malas
     ? 'Revisé tu encargo y todo funciona'
     : malas === 1 ? 'Revisé tu encargo: 1 cosa no funciona' : `Revisé tu encargo: ${malas} cosas no funcionan`
+  $('c-encargo').textContent = d.texto
   $('c-fecha').textContent = `${dia(d.actualizado)}, ${hora(d.actualizado)}`
   $('c-resultado').textContent = `${ok} de ${pruebas.length} pruebas bien`
+  // Una fila por prueba, como el recibo de la App: círculo con palomita o equis, nombre, resultado y evidencia.
   $('c-pruebas').replaceChildren(...pruebas.map((p) => {
     const bien = p.resultado === 'ok'
-    return h('li', { class: bien ? 'ok' : 'fallo' },
-      h('span', { class: 'marca-prueba', 'aria-hidden': 'true' }, bien ? '✓' : '✕'),
-      h('div', {},
-        h('div', { class: 'prueba-cabeza' }, h('span', { class: 'prueba' }, p.prueba), h('span', { class: 'resultado' }, bien ? 'Bien' : 'No funciona')),
-        h('p', { class: 'evidencia' }, conDirecciones(p.evidencia))))
+    return h('li', { 'data-resultado': bien ? 'ok' : 'fallo' },
+      h('span', { class: 'marca-prueba', 'aria-hidden': 'true' }, icono(bien ? 'check' : 'x')),
+      h('p', { class: 'prueba-nombre' }, p.prueba),
+      h('p', { class: 'prueba-resultado' }, bien ? 'Bien' : 'No funciona'),
+      h('p', { class: 'prueba-evidencia' }, conDirecciones(p.evidencia)))
   }))
   const sello = $('c-sello')
   sello.hidden = malas > 0
   if (!malas) {
     const f = fecha(d.actualizado) || new Date()
     sello.setAttribute('aria-label', `Sello: revisado, ${ok} de ${pruebas.length}, ${dia(d.actualizado)}`)
-    sello.replaceChildren(h('strong', {}, 'REVISADO'), h('span', {}, `${ok} de ${pruebas.length}`),
-      h('span', {}, `${String(f.getDate()).padStart(2, '0')} ${MESES3[f.getMonth()]} ${f.getFullYear()}`))
+    $('c-sello-texto').replaceChildren(`${ok} de ${pruebas.length}`, h('br'),
+      `${String(f.getDate()).padStart(2, '0')} ${MESES3[f.getMonth()]} ${f.getFullYear()}`)
   }
 }
 
@@ -512,6 +552,7 @@ function pintarEntrega(d) {
   const pruebas = e.comprobante || []
   const ok = pruebas.filter((p) => p.resultado === 'ok').length
   $('x-revisado').textContent = pruebas.length ? `Revisado: ${ok} de ${pruebas.length} pruebas bien` : ''
+  $('x-revisado').parentElement.hidden = !pruebas.length
   $('x-resumen').textContent = e.resumen || ''
   // tipo «vista» es la imagen del cartel que la App usa de vista previa; no es una pieza aparte.
   const archivos = (e.archivos || []).filter((a) => a.tipo !== 'vista')
@@ -520,18 +561,18 @@ function pintarEntrega(d) {
   const otros = archivos.filter((a) => !carteles.includes(a) && !imagenes.includes(a))
   const piezas = [
     ...(e.enlaces || []).map((l) => h('div', { class: 'pieza' },
-      h('h3', {}, l.titulo || 'Tu página'),
+      cabezaPieza('pagina', l.titulo || 'Tu página'),
       h('p', {}, h('code', {}, l.url)),
       // La API no dice si el negocio es de comida o de servicio con cita: el texto sirve para los dos.
       h('p', { class: 'secundario' }, 'Mándala a tus clientes. Desde ahí ven lo que ofreces y te escriben por WhatsApp.'),
-      botonAbrir('Abrir mi página', l.url, 'principal'),
+      botonAbrir('Abrir mi página', l.url, 'principal', 'abrir'),
       h('p', { class: 'terciario' }, 'Tu página es pública: cualquiera con el enlace la puede ver.'))),
     ...carteles.map((a) => h('div', { class: 'pieza' },
-      h('h3', {}, 'Cartel con QR para imprimir'),
+      cabezaPieza('cartel', 'Cartel con QR para imprimir'),
       h('p', { class: 'secundario' }, 'Tamaño carta. Pégalo en tu negocio: quien lo escanee llega a tu página.'),
-      botonAbrir('Descargar cartel (PDF)', a.url, 'secundaria'))),
+      botonAbrir('Descargar cartel (PDF)', a.url, 'secundaria', 'descargar'))),
     imagenes.length ? h('div', { class: 'pieza' },
-      h('h3', {}, `${imagenes.length} publicaciones para tus redes`),
+      cabezaPieza('redes', `${imagenes.length} publicaciones para tus redes`),
       h('p', { class: 'secundario' }, 'Imagen y texto listos para Facebook, Instagram o tu estado de WhatsApp.'),
       h('div', { class: 'botones' }, imagenes.map((a) => botonAbrir(a.titulo, a.url, 'secundaria')))) : null,
     otros.length ? h('div', { class: 'pieza' }, h('div', { class: 'botones' }, otros.map((a) => botonAbrir(a.titulo, a.url, 'secundaria')))) : null,
@@ -540,9 +581,11 @@ function pintarEntrega(d) {
   $('x-local').hidden = !archivos.some((a) => !esHttps(a.url)) && (e.enlaces || []).every((l) => esHttps(l.url))
 }
 
+const cabezaPieza = (nombreIcono, titulo) => h('div', { class: 'pieza-cabeza' }, h('span', { class: 'icono-caja' }, icono(nombreIcono)), h('h3', {}, titulo))
+
 // deska.openUrl solo abre https y debe llamarse directo desde el clic. Lo que
 // Cuadrilla sirve en http://127.0.0.1 queda como botón apagado «en tu Mac».
-function botonAbrir(texto, url, clase) {
+function botonAbrir(texto, url, clase, nombreIcono) {
   const https = esHttps(url)
   return h('button', {
     class: clase,
@@ -558,7 +601,7 @@ function botonAbrir(texto, url, clase) {
         else if (err.code !== 'not_focused' && err.code !== 'declined') mostrarError('e-abrir', 'No se pudo abrir el enlace.')
       }
     },
-  }, https ? texto : `${texto} · en tu Mac`)
+  }, nombreIcono ? icono(nombreIcono) : null, https ? texto : `${texto} · en tu Mac`)
 }
 
 async function responder(texto, boton) {

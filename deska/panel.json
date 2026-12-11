@@ -6,7 +6,7 @@
   "description": "Pide un trabajo en palabras simples y mira a tu cuadrilla de agentes hacerlo y comprobarlo, desde tu escritorio.",
   "author": "Daniel Aguilar",
   "icon": "icon.svg",
-  "color": "#d9822b",
+  "color": "#1F43A0",
   "category": "productivity",
   "permissions": ["open-url", "notify"],
   "network": ["cuadrilla-relevo.worldbrain.workers.dev"],
