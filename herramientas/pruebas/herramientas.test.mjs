@@ -9,7 +9,7 @@ import { join, extname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PNG } from 'pngjs';
 import jsQR from 'jsqr';
-import { RAIZ, nombreSitio, numeroWhatsapp, tamanoPng, validarNegocio, esRedLocal, leerPrecio, precioTexto, abrirChrome, barrio, numeroLegible } from '../lib/comun.mjs';
+import { RAIZ, nombreSitio, numeroWhatsapp, tamanoPng, validarNegocio, esRedLocal, leerPrecio, precioTexto, abrirChrome, barrio, numeroLegible, mensajePedido } from '../lib/comun.mjs';
 
 const DEMO = JSON.parse(readFileSync(join(RAIZ, 'pruebas', 'demo-tamales.json'), 'utf8'));
 const ESTETICA = JSON.parse(readFileSync(join(RAIZ, 'pruebas', 'demo-estetica.json'), 'utf8'));
@@ -166,7 +166,7 @@ test('lib: el barrio se copia de la dirección, nunca se adivina', () => {
 const FRASES_PROPIAS = new Set([
   // página (también lo que lee un lector de pantalla)
   'Menú', 'Servicios', 'Pedir', 'Agendar', 'Pedir por WhatsApp', 'Agendar por WhatsApp', '{producto} por WhatsApp',
-  'Toca «Pedir» y se abre WhatsApp con tu pedido ya escrito.', 'Toca «Agendar» y se abre WhatsApp para pedir tu cita.',
+  'Toca «Pedir» y se abre WhatsApp con tu pedido ya escrito; solo pones cuántos.', 'Toca «Agendar» y se abre WhatsApp para pedir tu cita.',
   'Horario:', 'Dirección:', '{direccion} · Ver en el mapa', '{nombre} · WhatsApp {numero}', 'Página hecha con Cuadrilla',
   'Menú y precios de {nombre}. Pedidos por WhatsApp.', 'Menú y precios de {nombre}, en {barrio}. Pedidos por WhatsApp.',
   'Servicios y precios de {nombre}. Citas por WhatsApp.', 'Servicios y precios de {nombre}, en {barrio}. Citas por WhatsApp.',
@@ -317,6 +317,20 @@ test('lib: tipo comida por omisión o servicio, y duracion opcional', () => {
   assert.equal(sinDuracion.productos[1].duracion, '40 min');
   assert.throws(() => validarNegocio({ ...ESTETICA, productos: [{ nombre: 'Corte', precio: 100, duracion: 'x'.repeat(31) }] }), /duración/);
   assert.throws(() => validarNegocio({ ...ESTETICA, productos: [{ nombre: 'Corte' }] }), /precio/, 'el precio sigue siendo obligatorio');
+});
+
+test('r6-3: el pedido de cada producto termina en «Cantidad: » y el cliente solo escribe cuántos; la cita no cambia', async () => {
+  const n = validarNegocio(DEMO);
+  assert.equal(mensajePedido(n, n.productos[0]), 'Hola, Tamales Doña Chayo. Quiero pedir: Tamal verde de pollo ($25). Cantidad: ');
+  assert.equal(mensajePedido(n), 'Hola, Tamales Doña Chayo. Quiero pedir: ');
+  const e = validarNegocio(ESTETICA);
+  assert.match(mensajePedido(e, e.productos[0]), /^Hola, Estética Lupita\. Quiero agendar una cita para: Corte de dama \(\$180\)\. ¿Qué días y horarios tienen libres\?$/);
+  // Y la página manda eso mismo, con el espacio final: cada botón de producto y los dos generales.
+  const a = await herramienta('armar_pagina', { negocio: DEMO, carpeta_salida: join(tmp, 'sitio-r6-3') });
+  const textos = [...readFileSync(join(a.json.carpeta, 'index.html'), 'utf8').matchAll(/href="https:\/\/wa\.me\/\d+\?text=([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
+  assert.equal(textos.filter((t) => t.endsWith('). Cantidad: ')).length, DEMO.productos.length);
+  assert.equal(textos.filter((t) => t === 'Hola, Tamales Doña Chayo. Quiero pedir: ').length, 2);
+  assert.ok(!textos.some((t) => /disponibles/.test(t)), 'ya no le pregunta a la dueña cuántos tiene');
 });
 
 // a6 (r5-plan-ux): antes esta prueba exigía que Tamales saliera idéntico byte a byte, y cualquier rediseño la
@@ -511,7 +525,7 @@ test('M-3: un mensaje de WhatsApp con otro precio, sin precio o de otro tipo de 
   assert.equal(r['Botones de WhatsApp'].resultado, 'fallo');
   assert.match(r['Botones de WhatsApp'].evidencia, /el botón de «Tamal de dulce» manda/);
   // Un botón general con un mensaje inventado.
-  const general = await herramienta('comprobar', { negocio: DEMO, url: sitioAlterado('sitio-wa-general', (h) => h.replace('Quiero%20hacer%20un%20pedido.', 'Todo%20a%20%2410.')), piezas: ['pagina'] });
+  const general = await herramienta('comprobar', { negocio: DEMO, url: sitioAlterado('sitio-wa-general', (h) => h.replace('Quiero%20pedir%3A%20"', 'Quiero%20pedir%3A%20Todo%20a%20%2410."')), piezas: ['pagina'] });
   assert.match(porPrueba(general.json)['Botones de WhatsApp'].evidencia, /un botón manda un mensaje que no es el de tu página ni el de ningún producto \(por ejemplo «[^»]*Todo a \$10\.»\)/);
   // La estética: un botón que «pide» en vez de agendar una cita.
   const tipo = await herramienta('comprobar', {

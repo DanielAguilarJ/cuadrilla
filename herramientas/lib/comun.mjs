@@ -110,7 +110,7 @@ export const PALABRAS = {
     pedir: 'Pedir',
     ancla: 'menu',
     seccion: 'Menú',
-    indicacion: 'Toca «Pedir» y se abre WhatsApp con tu pedido ya escrito.',
+    indicacion: 'Toca «Pedir» y se abre WhatsApp con tu pedido ya escrito; solo pones cuántos.',
     descripcionMeta: (nombre, lugar) => `Menú y precios de ${nombre}${lugar ? `, en ${lugar}` : ''}. Pedidos por WhatsApp.`,
     llamadoCartel: 'Escanea para pedir',
     tituloLista: 'Menú',
@@ -298,8 +298,9 @@ export function mensajePedido(negocio, producto) {
     if (!producto) return `Hola, ${negocio.nombre}. Quiero agendar una cita.`;
     return `Hola, ${negocio.nombre}. Quiero agendar una cita para: ${producto.nombre} (${precioTexto(producto.precio)}). ¿Qué días y horarios tienen libres?`;
   }
-  if (!producto) return `Hola, ${negocio.nombre}. Quiero hacer un pedido.`;
-  return `Hola, ${negocio.nombre}. Quiero pedir: ${producto.nombre} (${precioTexto(producto.precio)}). ¿Cuántos tienen disponibles?`;
+  // r6-paginas 3: termina en «Cantidad: » y WhatsApp deja el cursor al final, así el cliente solo escribe el número.
+  if (!producto) return `Hola, ${negocio.nombre}. Quiero pedir: `;
+  return `Hola, ${negocio.nombre}. Quiero pedir: ${producto.nombre} (${precioTexto(producto.precio)}). Cantidad: `;
 }
 
 // Los productos que el TEXTO del post i (desde 0) lleva con su precio. posts arma los textos con esta regla y

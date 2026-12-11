@@ -198,7 +198,7 @@ function pruebaWhatsapp(neg, html, enlaces, c) {
   let evidencia;
   // R4: los botones de cada producto dicen «Pedir» (o «Agendar») y el general «Pedir por WhatsApp», así que la frase
   // habla de «los botones de WhatsApp» y no repite una etiqueta que no todos llevan.
-  if (ok) evidencia = `Los ${enlaces.length} botones de WhatsApp de tu página llevan a tu número (${numeroLegible(neg.whatsapp)}) y el de cada ${w.cosa} manda su nombre y su precio (por ejemplo «${corto(mensajePedido(neg, neg.productos[0]), 140)}»).`;
+  if (ok) evidencia = `Los ${enlaces.length} botones de WhatsApp de tu página llevan a tu número (${numeroLegible(neg.whatsapp)}) y el de cada ${w.cosa} manda su nombre y su precio (por ejemplo «${corto(mensajePedido(neg, neg.productos[0]).trim(), 140)}»).`;
   else {
     const partes = [];
     if (!enlaces.length) partes.push('tu página no tiene ningún botón de WhatsApp');

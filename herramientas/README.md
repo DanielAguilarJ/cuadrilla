@@ -37,6 +37,7 @@ Las herramientas que abren direcciones por su cuenta (`comprobar` con la página
 ```
 
 - `nombre`, `productos` (de 1 a 40, cada uno con `nombre` y `precio`) y `whatsapp` son obligatorios. Un precio vacío es un error, no `$0`.
+- En comida, el botón de cada producto manda «Hola, Tamales Doña Chayo. Quiero pedir: Tamal verde de pollo ($25). Cantidad: » y el general «Hola, Tamales Doña Chayo. Quiero pedir: », los dos con un espacio al final: WhatsApp deja el cursor ahí y el cliente solo escribe cuántos. Los arma `mensajePedido`, la misma función con la que `comprobar` los coteja.
 - `tipo` es opcional: `"comida"` (si no viene) o `"servicio"` (negocios con cita: estética, barbería, uñas, consultorio). Otro valor es un error. Servicio cambia las palabras: el botón dice «Agendar por WhatsApp» (y «Agendar» en cada servicio), el mensaje prellenado pide una cita («Hola, Estética Lupita. Quiero agendar una cita para: Corte de dama ($180). ¿Qué días y horarios tienen libres?»), la sección se llama «Servicios», el cartel dice «Escanea para agendar» y los posts hablan de citas. Todas las palabras de cada tipo están juntas en `PALABRAS`, en `lib/comun.mjs`. Ninguna describe al negocio: lo que dice cómo es el negocio sale solo de lo que dio la persona, y si no lo dio, no hay frase. La prueba «Sin relleno» guarda la lista cerrada de todo lo que la página y los posts dicen por su cuenta; una frase nueva la rompe.
 - `productos[].duracion` es opcional: un texto corto como `"45 min"` (hasta 30 letras; un número se toma como minutos). Solo se muestra en servicio: junto al precio con un reloj, en el post de la lista y en el texto de cada servicio («Corte de dama (45 min): $180»).
 - `direccion` y `horario` son opcionales y se copian tal cual. Del primer pedazo de la dirección que es claramente un barrio (`barrio()` en `lib/comun.mjs`: «Col. Centro», «Santa María la Ribera», nunca una calle, una seña ni la ciudad sola) sale «Estamos en …» en la presentación de los posts y en la descripción para compartir. Si no se distingue, no se pone.
@@ -167,7 +168,7 @@ echo '{"negocio": …, "url": "https://cuadrilla-demo-tamales.pages.dev/", "pdf"
 {
   "comprobante": [
     { "prueba": "La página abre", "resultado": "ok", "evidencia": "Abrimos tu página desde internet (cuadrilla-demo-tamales.pages.dev) y se ve el nombre «Tamales Doña Chayo»." },
-    { "prueba": "Botones de WhatsApp", "resultado": "ok", "evidencia": "Los 7 botones de WhatsApp de tu página llevan a tu número (55 0000 0000) y el de cada producto manda su nombre y su precio (por ejemplo «Hola, Tamales Doña Chayo. Quiero pedir: Tamal verde de pollo ($25). ¿Cuántos tienen disponibles?»)." },
+    { "prueba": "Botones de WhatsApp", "resultado": "ok", "evidencia": "Los 7 botones de WhatsApp de tu página llevan a tu número (55 0000 0000) y el de cada producto manda su nombre y su precio (por ejemplo «Hola, Tamales Doña Chayo. Quiero pedir: Tamal verde de pollo ($25). Cantidad:»)." },
     { "prueba": "QR del cartel", "resultado": "ok", "evidencia": "Leímos el código QR del cartel y lleva a tu página (cuadrilla-demo-tamales.pages.dev)." }
   ],
   "todo_ok": true
