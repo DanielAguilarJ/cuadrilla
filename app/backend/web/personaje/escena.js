@@ -155,6 +155,20 @@ export const MARGEN_FOCO = 1.15;
 // En el celular, mientras Don Beto camina por el pasillo de atrás, la cámara mira más desde arriba para que
 // las muñecas de adelante no lo tapen (r4). Solo esa cámara cambia: ni su ruta ni el lugar de nadie.
 export const ELEV_RUTA = 0.9;
+// Reglas de encuadre (r5), en coordenadas de pantalla de -1 a 1; las usan _sonda() y las pruebas.
+// Una cabeza «en cuadro» (su centro dentro) no puede salirse por la orilla.
+export function cabezaCortada(c) {
+  const cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2;
+  const dentro = Math.abs(cx) <= 1 && Math.abs(cy) <= 1;
+  return dentro && (c.x0 < -1 || c.x1 > 1 || c.y0 < -1 || c.y1 > 1);
+}
+// Una cosa tapa una cara si está más cerca de la cámara y cubre más del 3 % de ella (un asta delgada ya cuenta).
+export const TAPA_CARA = 0.03;
+export function tapaCara(cara, cosa) {
+  if (!(cosa.d < cara.d - 0.05)) return false;
+  const w = Math.min(cara.x1, cosa.x1) - Math.max(cara.x0, cosa.x0), h = Math.min(cara.y1, cosa.y1) - Math.max(cara.y0, cosa.y0);
+  return w > 0 && h > 0 && (w * h) / ((cara.x1 - cara.x0) * (cara.y1 - cara.y0)) > TAPA_CARA;
+}
 export const PLACA_ANCHO = 1.4;
 export function agrandarCaja(caj, f) {
   const out = caj.slice();
@@ -501,7 +515,8 @@ export function crear(caja, opciones) {
     const asta = sombra(new Mesh(new CylinderGeometry(0.012, 0.012, 0.34, 6), madera)); asta.position.y = 0.17;
     const forma = new Shape(); forma.moveTo(0, 0); forma.lineTo(0.18, -0.055); forma.lineTo(0, -0.11);
     const tela = new Mesh(new ShapeGeometry(forma), pintura(acento, { side: DoubleSide })); tela.position.set(0.012, 0.33, 0);
-    bandera.add(asta, tela); bandera.position.set(0.24, 0.94, 0); bandera.scale.set(1, 0.001, 1); tabla.add(bandera);
+    bandera.add(asta, tela); bandera.position.set(-0.24, 0.94, 0); bandera.scale.set(1, 0.001, 1); tabla.add(bandera);
+    // r5: la banderita va del lado de Lupe; del otro lado cruzaba la cara de Don Beto al sellar
     ponerMarcas('pagina', tabla, 0.04, 0.5, 0.1); // al frente, delante de los bloques (r7, c2)
     piezas.pagina = { g, tabla, bloques, bandera, vSubida: 0, vDev: 0 };
   }
@@ -633,6 +648,11 @@ export function crear(caja, opciones) {
       if (PIEZAS.includes(k)) { const [x, z] = D.pieza[k]; meter(x, z); }
       if (k === 'revisor' && M.revisorEn) { const s = puesto(M.revisorEn); meter(s.x, s.z); }
     });
+    if (alzar && obj.revisor && Number.isFinite(obj.revisor.x)) meter(obj.revisor.x, obj.revisor.z); // Don Beto donde va ahora
+    // r5: quien quede en ese tramo de la mesa entra entero al cuadro, para que ninguna cabeza quede cortada
+    const a0 = Math.max(2.8, x1 - x0 + 1.2) * MARGEN_FOCO / 2 + 0.3, c0 = (x0 + x1) / 2;
+    // shortcut: solo mientras Don Beto camina; en el reparto ensanchaba el acercamiento a Rosa (r5, celular.mjs)
+    if (alzar) QUIENES.forEach((k) => { if (quienes.includes(k)) return; const c = casa(k); if (Math.abs(c.x - c0) <= a0) meter(c.x, c.z); });
     const ancho = Math.max(2.8, x1 - x0 + 1.2), cx = (x0 + x1) / 2;
     return { caj: agrandarCaja([cx - ancho / 2, cx + ancho / 2, -0.05, 1.8, z0 - 0.5, z1 + 0.55], MARGEN_FOCO), mira: [cx, 0.72, (z0 + z1) / 2] };
   }
@@ -825,6 +845,7 @@ export function crear(caja, opciones) {
           const k = b0.t > a0.t ? clamp((seg - a0.t) / (b0.t - a0.t)) : 1;
           const r = obj.revisor;
           r.x = a0.p.x + (b0.p.x - a0.p.x) * k; r.z = a0.p.z + (b0.p.z - a0.p.z) * k;
+          if (modo === 'angosto' && !quieto) encuadrar(true); // la cámara lo sigue para que no se salga del cuadro (r5)
           const parado = a0.pieza && !a0.sale;
           // en el celular la cámara va con él, a la pieza que va a sellar
           const va = b0.pieza || a0.pieza;
@@ -1241,7 +1262,35 @@ export function crear(caja, opciones) {
       });
       const centro = {};
       QUIENES.forEach((k) => { const o = rect(k); centro[k] = +((o.x0 + o.x1) / 2).toFixed(2); });
-      return { modo, foco: foco ? foco.join('+') : 'general', d: +cam.d.toFixed(2), centro, tapado: { parte: +parte.toFixed(2), quien, x: +F.revisor.raiz.position.x.toFixed(2), z: +F.revisor.raiz.position.z.toFixed(2), elev: +cam.elev.toFixed(2) } };
+      // r5: cabezas cortadas por la orilla y piezas o utilería sobre una cara (en pantalla, de -1 a 1)
+      const enPantalla = (pts) => {
+        let x0 = 9, x1 = -9, y0 = 9, y1 = -9, d = Infinity;
+        pts.forEach((p) => {
+          v.copy(p).applyMatrix4(camara.matrixWorldInverse); d = Math.min(d, -v.z);
+          v.copy(p).project(camara); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+        });
+        return { x0, x1, y0, y1, d };
+      };
+      const caras = {}, cortadas = [], tapadas = [];
+      QUIENES.forEach((k) => {
+        const s = F[k].op.escala || 1, c = new Vector3(); F[k].cabeza.getWorldPosition(c);
+        const caja = (rx, arriba, abajo) => enPantalla([[-rx, arriba], [rx, arriba], [-rx, -abajo], [rx, -abajo]].map(([dx, dy]) => new Vector3(c.x + dx, c.y + dy, c.z)));
+        if (cabezaCortada(caja(0.23 * s, 0.33 * s, 0.23 * s))) cortadas.push(k); // con sombrero o peinado arriba
+        caras[k] = caja(0.17 * s, 0.17 * s, 0.17 * s);
+        caras[k].d = c.clone().applyMatrix4(camara.matrixWorldInverse).z * -1;
+      });
+      const cosas = [];
+      PIEZAS.forEach((p) => piezas[p].g.traverse((m) => { if (m.isMesh) cosas.push(['pieza:' + p, m]); }));
+      notas.forEach((n, i) => cosas.push(['nota:' + PIEZAS[i], n.m]));
+      cosas.forEach(([nombre, m]) => {
+        let vis = true; m.traverseAncestors((a) => { if (!a.visible) vis = false; }); if (!m.visible || !vis) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        const b = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld);
+        if (b.max.x - b.min.x < 0.01 && b.max.y - b.min.y < 0.01) return; // encogida a nada (marca sin poner)
+        const r = enPantalla([0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z)));
+        QUIENES.forEach((k) => { if (tapaCara(caras[k], r) && !tapadas.some((t) => t.quien === k && t.cosa === nombre)) tapadas.push({ quien: k, cosa: nombre }); });
+      });
+      return { modo, cortadas, tapadas, foco: foco ? foco.join('+') : 'general', d: +cam.d.toFixed(2), centro, tapado: { parte: +parte.toFixed(2), quien, x: +F.revisor.raiz.position.x.toFixed(2), z: +F.revisor.raiz.position.z.toFixed(2), elev: +cam.elev.toFixed(2) } };
     },
     destruir() {
       vivo = false;

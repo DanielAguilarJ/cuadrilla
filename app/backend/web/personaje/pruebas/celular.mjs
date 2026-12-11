@@ -1,26 +1,49 @@
 // Pruebas a 390 px (el video final se graba en tamaño celular), con veredicto y una secuencia de capturas:
 // 1) en el reparto la cámara se acerca a quien recibe cada nota, en orden (página, cartel, posts);
-// 2) Don Beto se ve entero en todo su camino al sellar: ninguna muñeca más cercana lo tapa.
-// Uso: node pruebas/celular.mjs <url-base-de-personaje/> <carpeta-salida>
+// 2) Don Beto se ve entero en todo su camino al sellar: ninguna muñeca más cercana lo tapa;
+// 3) en TODO el recorrido (r5) ninguna figura en cuadro tiene la cabeza cortada por la orilla y ninguna
+//    pieza ni utilería queda sobre una cara (reglas cabezaCortada y tapaCara de escena.js, vía _sonda()).
+// Uso: node pruebas/celular.mjs <url-base-de-personaje/> <carpeta-salida> [<url-base-2/> <carpeta-2> ...]
+// Con varias parejas las corre en el mismo Chrome, una tras otra (p. ej. antes y después de un cambio).
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const [, , base, salida] = process.argv;
-fs.mkdirSync(salida, { recursive: true });
+const parejas = [];
+for (let i = 2; i + 1 < process.argv.length; i += 2) parejas.push([process.argv[i], process.argv[i + 1]]);
 const TAPADO_MAX = 0.1; // parte de su silueta que puede quedar detrás de otra muñeca
 const nav = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu'] });
-const fallas = [];
-const r = {};
-async function pagina() {
-  const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-  const pg = await ctx.newPage();
-  const errores = [];
-  pg.on('pageerror', (e) => errores.push(String(e)));
-  return { ctx, pg, errores };
-}
 const sonda = (pg) => pg.evaluate(() => Object.assign({ linea: document.querySelector('.cp-linea').textContent }, CuadrillaPersonaje._sonda()));
-try {
+
+async function correr(base, salida) {
+  fs.mkdirSync(salida, { recursive: true });
+  const fallas = [];
+  const r = {};
+  async function pagina() {
+    const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+    const pg = await ctx.newPage();
+    const errores = [];
+    pg.on('pageerror', (e) => errores.push(String(e)));
+    return { ctx, pg, errores };
+  }
+  // r5: lo que la sonda marque en cualquier muestra queda anotado, con una captura de la primera vez
+  const encuadre = { muestras: 0, conFalla: 0, cortadas: {}, tapadas: {}, ejemplos: [] };
+  async function vigilar(pg, s, tramo, t) {
+    encuadre.muestras++;
+    const claves = [...s.cortadas.map((k) => 'cortada:' + k), ...s.tapadas.map((x) => `cara:${x.quien}<-${x.cosa}`)];
+    if (!claves.length) return;
+    encuadre.conFalla++;
+    for (const c of claves) {
+      const bolsa = c.startsWith('cortada:') ? encuadre.cortadas : encuadre.tapadas;
+      if (!bolsa[c]) {
+        bolsa[c] = 0;
+        const archivo = `falla-${Object.keys(encuadre.cortadas).length + Object.keys(encuadre.tapadas).length}-${c.replace(/[^a-z]+/gi, '-')}.png`;
+        encuadre.ejemplos.push({ clave: c, tramo, t, linea: s.linea, foco: s.foco, captura: archivo });
+        await pg.locator('.cp-escena').screenshot({ path: path.join(salida, archivo) });
+      }
+      bolsa[c]++;
+    }
+  }
   { // 1) reparto: el encargo desde el principio, como lo ve la persona
     const { ctx, pg, errores } = await pagina();
     await pg.goto(base + 'demo.html?caso=preguntas');
@@ -30,6 +53,7 @@ try {
       const s = await sonda(pg).catch(() => null);
       if (s && s.foco) {
         s.t = Date.now() - t0; muestras.push(s);
+        await vigilar(pg, s, 'reparto', s.t);
         if (s.foco !== previo && /^jefe\+/.test(s.foco)) { await pg.locator('.cp-escena').screenshot({ path: path.join(salida, `reparto-${++n}-${s.foco.replace('jefe+', '')}.png`) }); }
         previo = s.foco;
         if (/se ponen a trabajar/.test(s.linea)) break;
@@ -57,7 +81,7 @@ try {
       const s = await sonda(pg).catch(() => null);
       if (s && s.foco && /sello de «Revisado»/.test(s.linea)) {
         vistas++;
-        if (s.tapado.parte > TAPADO_MAX) (r.tapados = r.tapados || []).push(Object.assign({ t: Date.now() - t0 }, s.tapado));
+        await vigilar(pg, s, 'sellar', Date.now() - t0);
         if (s.tapado.parte > peor.parte) peor = Object.assign({ t: Date.now() - t0, foco: s.foco }, s.tapado);
         if (Date.now() - ultima > 650) { ultima = Date.now(); await pg.locator('.cp-escena').screenshot({ path: path.join(salida, `don-beto-${String(++n).padStart(2, '0')}.png`) }); }
       }
@@ -68,7 +92,38 @@ try {
     if (peor.parte > TAPADO_MAX) fallas.push(`donBeto: ${peor.quien} le tapa ${Math.round(peor.parte * 100)} %`);
     await ctx.close();
   }
+  // 3) el recorrido entero, a doble velocidad: el encargo con preguntas y el que tiene una devolución
+  for (const caso of ['preguntas', 'devolucion']) {
+    const { ctx, pg, errores } = await pagina();
+    await pg.goto(base + `demo.html?caso=${caso}&vel=2`);
+    const t0 = Date.now(); let n = 0, ultima = 0, fin = false;
+    while (Date.now() - t0 < 75000) {
+      const s = await sonda(pg).catch(() => null);
+      if (s && s.foco) {
+        await vigilar(pg, s, caso, Date.now() - t0);
+        if (Date.now() - ultima > 4000) { ultima = Date.now(); await pg.locator('.cp-escena').screenshot({ path: path.join(salida, `recorrido-${caso}-${String(++n).padStart(2, '0')}.png`) }); }
+        if (/^¡Listo!/.test(s.linea)) { if (fin) break; fin = true; await pg.waitForTimeout(1500); continue; }
+      }
+      await pg.waitForTimeout(90);
+    }
+    r['recorrido-' + caso] = { llegoAlFinal: fin, ms: Date.now() - t0, errores };
+    if (!fin) fallas.push(`recorrido ${caso}: no llegó a «¡Listo!»`);
+    await ctx.close();
+  }
+  r.encuadre = encuadre;
+  Object.entries(encuadre.cortadas).forEach(([c, n]) => fallas.push(`encuadre: ${c} en ${n} muestras`));
+  Object.entries(encuadre.tapadas).forEach(([c, n]) => fallas.push(`encuadre: ${c} en ${n} muestras`));
+  return { r, fallas };
+}
+
+let todoBien = true;
+try {
+  for (const [base, salida] of parejas) {
+    const { r, fallas } = await correr(base, salida);
+    fs.writeFileSync(path.join(salida, 'informe.json'), JSON.stringify(r, null, 1));
+    console.log(`== ${base}`);
+    console.log(JSON.stringify({ reparto: r.reparto && { orden: r.reparto.orden, cerca: r.reparto.cerca }, donBeto: r.donBeto && r.donBeto.peor, encuadre: { muestras: r.encuadre.muestras, conFalla: r.encuadre.conFalla, cortadas: r.encuadre.cortadas, tapadas: r.encuadre.tapadas } }));
+    if (fallas.length) { todoBien = false; console.log('FALLA: ' + fallas.join(' | ')); } else console.log('OK: celular con veredicto en verde');
+  }
 } finally { await nav.close(); }
-console.log(JSON.stringify(r, null, 1));
-if (fallas.length) { console.log('FALLA: ' + fallas.join(' | ')); process.exit(1); }
-console.log('OK: celular con veredicto en verde');
+process.exit(todoBien ? 0 : 1);

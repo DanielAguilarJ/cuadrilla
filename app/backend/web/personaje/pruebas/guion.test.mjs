@@ -251,3 +251,19 @@ test('r7 c3: la caja del acercamiento crece un 15 % y no se mueve de centro', ()
 test('r7 c4: en escritorio las plaquitas un 40 % más grandes', () => {
   assert.equal(E.PLACA_ANCHO, 1.4);
 });
+
+// ---- r5: reglas de encuadre a 390 px (las usa _sonda(); celular.mjs las aplica en todo el recorrido) ----
+test('r5: una cabeza en cuadro no se sale por la orilla; una fuera del cuadro no cuenta', () => {
+  assert.equal(E.cabezaCortada({ x0: -0.2, x1: 0.2, y0: 0.5, y1: 0.9 }), false);
+  assert.equal(E.cabezaCortada({ x0: -0.2, x1: 0.2, y0: 0.8, y1: 1.1 }), true); // Chuy, cortado arriba
+  assert.equal(E.cabezaCortada({ x0: 0.85, x1: 1.05, y0: 0, y1: 0.2 }), true); // en la orilla derecha
+  assert.equal(E.cabezaCortada({ x0: 1.1, x1: 1.4, y0: 0, y1: 0.2 }), false); // fuera del cuadro
+});
+
+test('r5: una pieza delante de una cara la tapa, aunque sea un asta delgada; detrás no', () => {
+  const cara = { x0: -0.1, x1: 0.1, y0: 0.3, y1: 0.5, d: 6 };
+  assert.equal(E.tapaCara(cara, { x0: -0.01, x1: 0.01, y0: 0, y1: 0.6, d: 5.5 }), true); // la banderita sobre Don Beto
+  assert.equal(E.tapaCara(cara, { x0: -0.01, x1: 0.01, y0: 0, y1: 0.6, d: 6.5 }), false); // detrás de él
+  assert.equal(E.tapaCara(cara, { x0: 0.2, x1: 0.4, y0: 0, y1: 0.6, d: 5 }), false); // a un lado
+  assert.equal(E.tapaCara(cara, { x0: -0.1, x1: 0.1, y0: 0.0, y1: 0.302, d: 5 }), false); // apenas roza la barbilla
+});
