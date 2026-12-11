@@ -32,6 +32,9 @@ test('D-F1: la entrega va antes del comprobante y «Revisado» lleva al comproba
   assert.ok(entrega < comprobante, '«Abrir mi página» queda arriba del recibo')
   assert.match(t, /<a id="x-marca" class="enlace-revisado" href="#d-comprobante">[^]*?<span id="x-revisado"><\/span><\/a>/)
   assert.match(t, /id="d-comprobante"[^>]*tabindex="-1"/, 'el comprobante recibe el foco al seguir el enlace')
+  // La barra de arriba es fija (position: sticky): sin este margen, el inicio del recibo queda debajo de ella.
+  assert.match(css, /\.barra \{[^}]*position: sticky/)
+  assert.match(css, /^#d-comprobante \{ scroll-margin-top: \d+px; \}/m)
   assert.match(app, /\$\('x-revisado'\)\.closest\('p'\)\.hidden = !pruebas\.length/, 'sin pruebas se oculta la línea entera')
 })
 

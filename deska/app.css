@@ -184,6 +184,7 @@ button.fila-encargo:hover { border-color: var(--anil); }
 
 /* ---------- Comprobante: un recibo con su corte punteado y su sello ---------- */
 .recibo { position: relative; padding: 26px 16px 28px; border-radius: 6px; }
+#d-comprobante { scroll-margin-top: 60px; } /* D-F1: al seguir «Revisado», el recibo queda debajo de la barra fija, no tapado */
 .recibo::before, .recibo::after { content: ""; position: absolute; left: 12px; right: 12px; border-top: 2px dotted var(--deska-text-tertiary); }
 .recibo::before { top: 10px; }
 .recibo::after { bottom: 10px; }
