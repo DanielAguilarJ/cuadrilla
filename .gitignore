@@ -8,3 +8,4 @@ __pycache__/
 .dev.vars
 salida/
 .DS_Store
+app/COMMIT

@@ -42,6 +42,8 @@ QUIEN = {
 # Kiro Crew ejecuta el archivo de cada gancho por separado (on_startup y routes reciben
 # copias distintas de hooks.py); este módulo se importa una sola vez y ambas lo comparten.
 EN_MARCHA: dict[str, Any] = {}
+# Sitios que ningún encargo puede usar: el de la corrida guardada del video (10-dic, 17:09).
+SITIOS_RESERVADOS = frozenset({"cuadrilla-demo-tamales"})
 RONDAS_REVISION = 3
 ESPERA_VISTA = 180
 ESPERA_URL = 300
@@ -320,6 +322,8 @@ class Motor:
             "enlaces": [{"titulo": "Tu página", "url": a["url"]}] if a.get("url") else [],
             "archivos": archivos,
             "comprobante": ultimo["comprobante"],
+            # Evidencia: el despliegue exacto que se revisó (no cambia aunque el sitio se vuelva a publicar).
+            "url_despliegue": a.get("url_despliegue", ""),
         }
         e["estado"] = "listo"
 
@@ -355,12 +359,13 @@ class Motor:
         inicio, t0 = ahora(), time.monotonic()
         publicos: dict[str, str] = {}
         evidencia: list[str] = []
-        error = ""
+        error = despliegue = ""
         try:
             await asyncio.to_thread(copiar)
             salida, _ = await self.herr.correr("publicar_pagina", {"carpeta": a["pagina_carpeta"],
                                                                    "nombre_sitio": a["nombre_sitio"]})
             base = str(salida.get("url") or a["url"]).rstrip("/")
+            despliegue = salida.get("url_despliegue") or ""
             for origen, nombre in copias:
                 url = f"{base}/piezas/{nombre}"
                 codigo = await asyncio.to_thread(_estado_http, url)
@@ -378,6 +383,8 @@ class Motor:
 
         def fn(e):
             e["archivos"]["publicos"] = publicos
+            if despliegue:
+                e["archivos"]["url_despliegue"] = despliegue  # el que ya trae piezas/
             fila["n"] = len(e["rastro"]) + 1
             e["rastro"].append(fila)
         await self.almacen.cambiar(eid, fn)
@@ -624,8 +631,12 @@ class Motor:
         carpeta = e["archivos"].get("pagina_carpeta")
         if not carpeta:
             return {"ok": False, "error": "primero arma la página con cuadrilla_armar_pagina"}
-        poner = self.ajustes.get("nombre_sitio_fijo") or e["archivos"].get("nombre_sitio") or \
-            validar.nombre_sitio(e["negocio"]["nombre"], eid[-6:])
+        # El sitio lo fija el motor, uno por encargo; el agente no lo elige. Si el encargo ya publicó
+        # (se rehace la página), usa el mismo. Nunca el sitio del video ni el de otro encargo.
+        poner = e["archivos"].get("nombre_sitio") or validar.nombre_sitio(e["negocio"]["nombre"], eid)
+        if poner in SITIOS_RESERVADOS or any(
+                o["id"] != eid and o["archivos"].get("nombre_sitio") == poner for o in self.almacen.todos()):
+            return {"ok": False, "error": f"el sitio {poner} es de otro encargo; no se publica ahí"}
         await self.almacen.cambiar(eid, lambda e: poner_tarea(e, "pagina", "trabajando", "Está publicando tu página en internet."))
         salida, seg = await self.herr.correr("publicar_pagina", {"carpeta": carpeta, "nombre_sitio": poner})
         url = salida.get("url")
@@ -635,6 +646,7 @@ class Motor:
         def fn(e):
             e["archivos"]["url"] = url
             e["archivos"]["nombre_sitio"] = salida.get("nombre_sitio") or poner
+            e["archivos"]["url_despliegue"] = salida.get("url_despliegue") or ""
             e["archivos"]["hecho_pagina"] = True
             poner_tarea(e, "pagina", "revisando", "Ya está en internet. El revisor la está abriendo para ver que funcione.")
         await self.almacen.cambiar(eid, fn)

@@ -6,7 +6,8 @@
 
 Ajustes en <data_dir>/ajustes.json (todos opcionales):
   puerto (5492), herramientas_dir, modelo ("claude-opus-5.5"), modelo_texto,
-  max_concurrent (2), nombre_sitio_fijo, cartel_espera_url (false), tiempo_turno (600).
+  max_concurrent (2), cartel_espera_url (false), tiempo_turno (600). El sitio de cada encargo
+  lo fija el motor (uno por encargo); un nombre_sitio_fijo viejo en ajustes.json se ignora.
 """
 
 from __future__ import annotations
@@ -31,7 +32,6 @@ AJUSTES_BASE = {
     "modelo": "claude-opus-5.5",
     "modelo_texto": "",
     "max_concurrent": 2,
-    "nombre_sitio_fijo": "",
     "cartel_espera_url": False,
     "tiempo_turno": 600,
 }

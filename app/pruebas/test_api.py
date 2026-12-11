@@ -72,5 +72,37 @@ class PruebasArchivos(unittest.TestCase):
         asyncio.run(con_cliente(prueba))
 
 
+class PruebasSalud(unittest.TestCase):
+    def test_salud_dice_que_codigo_corre(self):
+        # (b): /salud dice el commit instalado y la huella del código que cargó el backend al arrancar.
+        from backend import version
+
+        async def prueba(c, eid):
+            r = await c.get("/salud")
+            d = await r.json()
+            self.assertEqual(r.status, 200)
+            self.assertEqual(d["huella"], version.huella(APP))
+            self.assertRegex(d["huella"], r"^[0-9a-f]{64}$")
+            self.assertEqual(d["commit"], version.COMMIT)
+            self.assertRegex(d["arranque"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+        asyncio.run(con_cliente(prueba))
+
+    def test_la_huella_cambia_si_cambia_el_codigo(self):
+        from backend import version
+
+        with tempfile.TemporaryDirectory() as d:
+            raiz = Path(d)
+            (raiz / "backend").mkdir()
+            (raiz / "app.json").write_text("{}", encoding="utf-8")
+            (raiz / "backend" / "motor.py").write_text("A = 1\n", encoding="utf-8")
+            antes = version.huella(raiz)
+            (raiz / "backend" / "__pycache__").mkdir()
+            (raiz / "backend" / "__pycache__" / "motor.cpython-312.pyc").write_bytes(b"x")
+            self.assertEqual(version.huella(raiz), antes)
+            (raiz / "backend" / "motor.py").write_text("A = 2\n", encoding="utf-8")
+            self.assertNotEqual(version.huella(raiz), antes)
+
+
 if __name__ == "__main__":
     unittest.main()

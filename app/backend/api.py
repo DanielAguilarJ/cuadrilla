@@ -16,7 +16,7 @@ from typing import Any
 
 from aiohttp import web
 
-from . import validar
+from . import validar, version
 from .estado import vista_lista, vista_publica
 
 AQUI = Path(__file__).resolve().parent
@@ -173,7 +173,10 @@ def crear_app(motor: Any, puerto: int) -> web.Application:
         return web.FileResponse(AQUI / "depuracion.html", headers={"Content-Type": "text/html; charset=utf-8"})
 
     async def salud(request: web.Request) -> web.Response:
-        return web.json_response({"ok": True, "en_curso": motor._en_curso, "en_cola": motor.cola.qsize()})
+        # commit, huella y arranque: qué código corre de verdad (backend/version.py).
+        return web.json_response({"ok": True, "en_curso": motor._en_curso, "en_cola": motor.cola.qsize(),
+                                  "commit": version.COMMIT, "huella": version.HUELLA,
+                                  "arranque": version.ARRANQUE})
 
     app = web.Application(middlewares=[guardia], client_max_size=MAX_CUERPO)
     app.router.add_get("/", pagina)

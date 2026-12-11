@@ -142,8 +142,10 @@ def foto(b64: str) -> tuple[bytes | None, str, str]:
 
 
 def nombre_sitio(nombre: str, encargo_id: str) -> str:
+    """cuadrilla-<negocio>-<8 letras del id>: uno por encargo, y se lee el nombre del negocio."""
     base = re.sub(r"[^a-z0-9]+", "-", _sin_acentos(nombre.lower())).strip("-")[:30].strip("-")
-    return f"cuadrilla-{base or 'negocio'}-{encargo_id[:6]}"
+    sufijo = re.sub(r"[^a-z0-9]", "", encargo_id.rsplit("-", 1)[-1].lower())[:8] or "0"
+    return f"cuadrilla-{base or 'negocio'}-{sufijo}"
 
 
 def _sin_acentos(t: str) -> str:
