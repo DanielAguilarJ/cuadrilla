@@ -71,7 +71,11 @@ _ERROR_CUOTA = re.compile(r"usage limit|quota|cuota|l[ií]mite de uso", re.IGNOR
 # B5 (revision/r7-uso.md): sin «Kiro» ni «turnos», que la persona no conoce, y sin prometer «en un rato».
 # No se distingue el límite mensual: el 11-dic se resolvió en horas cambiando la cuenta de la copia, así
 # que «el próximo mes» tampoco sería cierto para la persona.
-SIN_CUOTA = "La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está guardado: vuelve a intentarlo más tarde."
+# «Tu encargo está bien», no «está guardado»: «Intentar otra vez» hace un encargo nuevo con lo que recuerda la
+# pestaña (sessionStorage); con la pestaña cerrada la App lo reenvía sin la foto, y el panel de Deska nunca la
+# manda (app/backend/web/cuadrilla.js en el clic de #f-otra; deska/app.js en el de b-reintentar), aunque el
+# encargo y su foto sigan en encargos/<id>/.
+SIN_CUOTA = "La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está bien: vuelve a intentarlo más tarde."
 
 
 class SinCuota(Exception):

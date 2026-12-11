@@ -106,7 +106,7 @@ const PASOS = [
     if (e.sinCuota) {
       // Como motor.py cuando Kiro corta un turno por cuota (SIN_CUOTA, núcleo r8 y r9).
       e.estado = 'fallo'
-      poner(e, 'pagina', 'fallo', 'La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está guardado: vuelve a intentarlo más tarde.')
+      poner(e, 'pagina', 'fallo', 'La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está bien: vuelve a intentarlo más tarde.')
       return 'fin'
     }
     if (e.falla) {

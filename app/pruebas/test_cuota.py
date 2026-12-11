@@ -7,6 +7,10 @@ hay segundo intento en ningún paso (jefe, ayudantes, relectura y revisor), el e
 propio y el error con su request_id va solo al rastro.
 
 Núcleo r9 (revision/r7-uso.md, B5): el motivo ya no habla de «Kiro» ni de «turnos» ni promete «en un rato».
+Tampoco dice «Tu encargo está guardado»: «Intentar otra vez» hace un encargo nuevo con lo que recuerda la
+pestaña (sessionStorage); con la pestaña cerrada la App lo reenvía sin la foto, y el panel de Deska nunca la
+manda (app/backend/web/cuadrilla.js en el clic de #f-otra; deska/app.js en el de b-reintentar). Dice «Tu
+encargo está bien».
 
 Sin red ni agentes. Uso: python -m unittest discover -s app/pruebas
 """
@@ -28,7 +32,7 @@ from backend.estado import Almacen, vista_publica  # noqa: E402
 from backend.hooks import AJUSTES_BASE  # noqa: E402
 from backend.motor import Motor  # noqa: E402
 
-SIN_CUOTA = "La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está guardado: vuelve a intentarlo más tarde."
+SIN_CUOTA = "La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está bien: vuelve a intentarlo más tarde."
 # El texto exacto del turno de t3 (revision/r6-trampas/t3/t3-rastro.json).
 ERROR_CUOTA = ("You've reached your monthly usage limit. Please return next month to continue building. Retrying "
                "will not help until the limit resets. Check your plan's usage allowance, or switch to a model or "
@@ -93,7 +97,8 @@ class PruebasSinCuota(unittest.TestCase):
         self.assertEqual(e["estado"], "fallo")
         self.assertEqual(e["motivo_fallo"], SIN_CUOTA)
         self.assertEqual(next(t for t in v["tareas"] if t["id"] == tarea)["detalle"], SIN_CUOTA)
-        for jerga in ("Kiro", "turno", "en un rato"):  # B5: palabras que la persona no entiende o no son ciertas
+        # B5: palabras que la persona no entiende o que no son ciertas («guardado»: ver arriba).
+        for jerga in ("Kiro", "turno", "en un rato", "guardado"):
             self.assertNotIn(jerga, e["motivo_fallo"])
         self.assertIs(v["rechazado"], False)
         self.assertIs(v["sin_cuota"], True)

@@ -38,3 +38,14 @@ node puente/servidor-falso.mjs &                           # http://127.0.0.1:87
 CUADRILLA_API=http://127.0.0.1:8790 node puente/puente.mjs &
 node puente/probar-ciclo.mjs                               # hace con el relevo lo mismo que el panel
 ```
+
+Sin el relevo publicado ni su secreto, con `relevo-local.mjs` (el mismo `relevo/src/index.js`, en memoria):
+
+```sh
+export PUENTE_DATOS="$PWD/.tmp/ciclo"                      # un secreto solo de prueba, aparte del de verdad
+node puente/puente.mjs --crear-secreto
+node puente/servidor-falso.mjs &                           # http://127.0.0.1:8790
+node puente/relevo-local.mjs &                             # http://127.0.0.1:8792
+RELEVO_URL=http://127.0.0.1:8792 CUADRILLA_API=http://127.0.0.1:8790 node puente/puente.mjs &
+RELEVO_URL=http://127.0.0.1:8792 node puente/probar-ciclo.mjs
+```

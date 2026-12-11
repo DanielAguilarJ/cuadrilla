@@ -89,7 +89,10 @@ const detalle = await pedir(`/v1/encargos/${id}`, { token })
 afirmar(detalle.status === 200 && detalle.datos.id === id, 'GET /v1/encargos/{id} da el detalle')
 afirmar(detalle.datos.rechazado === false, 'un encargo listo llega con rechazado: false')
 const campos = Object.keys(detalle.datos).sort().join(',')
-afirmar(campos === 'actualizado,creado,entrega,estado,id,pregunta,rechazado,tareas,texto', `el relevo guarda solo los campos del panel (${campos})`)
+// Núcleo r9 (2e9e84e): el puente sube también sin_cuota y, del negocio, solo el tipo.
+afirmar(campos === 'actualizado,creado,entrega,estado,id,negocio,pregunta,rechazado,sin_cuota,tareas,texto', `el relevo guarda solo los campos del panel (${campos})`)
+afirmar(Object.keys(detalle.datos.negocio).join(',') === 'tipo' && detalle.datos.sin_cuota === false,
+  `del negocio llega solo el tipo (${detalle.datos.negocio.tipo}), y sin_cuota: false`)
 
 // Rechazo del jefe y fallo del jefe: los dos dejan una sola tarea; solo el campo rechazado los distingue.
 async function terminaEnFallo(texto) {
@@ -109,8 +112,14 @@ const pRev = await esperar(token, (d) => d.detalles[idEst] && d.detalles[idEst].
 afirmar(pRev.de === 'revisor' && pRev.opciones.length === 3, `la pregunta llega con de: "revisor" (${pRev.opciones.join(', ')})`)
 await pedir(`/v1/encargos/${idEst}/respuesta`, { metodo: 'POST', token, cuerpo: { respuesta: '$150' } })
 const eEst = await esperar(token, (d) => d.detalles[idEst] && d.detalles[idEst].estado === 'listo' && d.detalles[idEst].entrega, 'llega la entrega de la estética', 90000)
-afirmar(eEst.comprobante.some((c) => c.prueba === 'Servicios y precios') && eEst.comprobante.some((c) => c.evidencia.includes('Agenda por WhatsApp') && c.evidencia.includes('wa.me/525500000000')),
-  'la estética llega con «Servicios y precios» y «Agenda por WhatsApp» al número que se dio')
+// El WhatsApp no sale de la Mac (núcleo r6, e53f5b1): el puente deja el número en sus últimos 4 («wa.me/…0000»).
+afirmar(eEst.comprobante.some((c) => c.prueba === 'Servicios y precios') && eEst.comprobante.some((c) => c.evidencia.includes('Agenda por WhatsApp') && c.evidencia.includes('wa.me/…0000')),
+  'la estética llega con «Servicios y precios» y «Agenda por WhatsApp» al número recortado (wa.me/…0000)')
+// Y el número entero (con o sin 52, espacios, guiones o paréntesis) no está en nada de lo que el puente subió de ella.
+const numeroEntero = new RegExp('5500000000'.split('').join('[\\s().-]{0,2}'))
+const { datos: estEst } = await pedir('/v1/estado', { token })
+const subido = JSON.stringify([estEst.detalles[idEst], estEst.encargos.filter((x) => x.id === idEst), (await pedir(`/v1/encargos/${idEst}`, { token })).datos])
+afirmar(!numeroEntero.test(subido), 'el número entero de la estética no aparece en nada de lo que subió el puente')
 
 const salir = await pedir('/v1/salir', { metodo: 'POST', token })
 const despues = await pedir('/v1/estado', { token })
