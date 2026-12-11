@@ -14,10 +14,18 @@ const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8')
 
 test('junto al campo del encargo está la ayuda para dictar', () => {
   const campo = html.indexOf('id="texto"')
-  const ayuda = html.indexOf('Para dictar, oprime dos veces la tecla Fn de tu Mac.')
+  // B15 (revision/r7-uso.md): la tecla Fn depende de los ajustes de cada Mac; se nombra el Dictado del sistema.
+  const ayuda = html.indexOf('Para dictar, usa el Dictado de tu Mac (Ajustes del Sistema › Teclado › Dictado).')
   assert.ok(campo > 0 && ayuda > campo, 'la línea va después del campo del encargo')
   assert.ok(ayuda < html.indexOf('Hacer mi encargo'), 'y antes del botón «Hacer mi encargo»')
   assert.match(html, /<textarea id="texto"[^>]*aria-describedby="ayuda-dictar"/)
+  assert.doesNotMatch(html, /tecla Fn/)
+})
+
+test('«lo que únicamente tú sabes» se dice una sola vez, en la pregunta', () => {
+  assert.equal(html.split('únicamente tú sabes').length - 1, 1)
+  const pregunta = html.indexOf('id="d-pregunta"')
+  assert.ok(pregunta > 0 && html.indexOf('únicamente tú sabes') > pregunta, 'va en la tarjeta de la pregunta')
 })
 
 test('no hay botón de dictar ni dictado web', () => {
