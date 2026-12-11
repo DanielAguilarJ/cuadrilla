@@ -9,7 +9,7 @@ import { join, extname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PNG } from 'pngjs';
 import jsQR from 'jsqr';
-import { RAIZ, nombreSitio, numeroWhatsapp, tamanoPng, validarNegocio, esRedLocal } from '../lib/comun.mjs';
+import { RAIZ, nombreSitio, numeroWhatsapp, tamanoPng, validarNegocio, esRedLocal, leerPrecio, precioTexto, abrirChrome } from '../lib/comun.mjs';
 
 const DEMO = JSON.parse(readFileSync(join(RAIZ, 'pruebas', 'demo-tamales.json'), 'utf8'));
 const ESTETICA = JSON.parse(readFileSync(join(RAIZ, 'pruebas', 'demo-estetica.json'), 'utf8'));
@@ -55,7 +55,7 @@ before(async () => {
   // Servidor local para que comprobar haga GET sin publicar nada: /sitio/ es Tamales y /sitio-estetica/ la estética.
   servidor = createServer((req, res) => {
     const ruta = join(tmp, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
-    if (!ruta.startsWith(tmp + '/') || !/^(sitio|sitio-estetica|sitio-alterado)\//.test(ruta.slice(tmp.length + 1)) || !existsSync(ruta)) { res.writeHead(404).end('no'); return; }
+    if (!ruta.startsWith(tmp + '/') || !/^sitio[a-z0-9-]*\//.test(ruta.slice(tmp.length + 1)) || !existsSync(ruta)) { res.writeHead(404).end('no'); return; }
     res.writeHead(200, { 'content-type': TIPOS[extname(ruta)] || 'application/octet-stream' }).end(readFileSync(ruta));
   });
   await new Promise((s) => servidor.listen(0, '127.0.0.1', s));
@@ -204,26 +204,28 @@ test('comprobar: detecta número equivocado, QR a otra URL, post mal medido y p�
   assert.equal(caida.json.comprobante[0].resultado, 'fallo');
 });
 
-test('comprobar: si el PDF no se puede leer, la evidencia dice que el QR salió de la vista PNG', async () => {
+test('A-1: un PDF que no se puede abrir nunca se aprueba, aunque la vista PNG de al lado tenga el QR bueno', async () => {
+  // Antes esta prueba exigía «ok» leyendo el QR de la vista PNG (revision/r5-codigo.md, A-1). Lo que se imprime es el PDF.
   const url = 'https://cuadrilla-demo.pages.dev/';
   const c = await herramienta('cartel_qr', { negocio: DEMO, url, ruta_pdf: join(tmp, 'roto-bueno', 'cartel.pdf') });
   assert.equal(c.codigo, 0, JSON.stringify(c.json));
-  // Un PDF dañado que sips no puede dibujar, con la vista PNG buena al lado.
+  // La sonda del revisor: un PDF que trae las tres marcas que se buscan en los bytes, pero que sips no puede dibujar,
+  // con la vista PNG buena al lado.
   mkdirSync(join(tmp, 'roto'), { recursive: true });
-  writeFileSync(join(tmp, 'roto', 'cartel.pdf'), '%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n%%EOF\n');
+  writeFileSync(join(tmp, 'roto', 'cartel.pdf'), '%PDF-1.4\n1 0 obj << /Type /Page /MediaBox [0 0 612 792] >> endobj\n%%EOF\n');
   writeFileSync(join(tmp, 'roto', 'cartel.png'), readFileSync(c.json.png_vista));
-  const { json } = await herramienta('comprobar', { negocio: DEMO, url, pdf: join(tmp, 'roto', 'cartel.pdf'), posts: [] });
-  const qr = json.comprobante.find((x) => x.prueba === 'QR del cartel');
-  assert.equal(qr.resultado, 'ok', qr.evidencia);
-  assert.match(qr.evidencia, /QR leído de la vista PNG/);
-  assert.match(qr.evidencia, /el PDF no se pudo leer/);
-  assert.doesNotMatch(qr.evidencia, /PDF mismo/, 'nunca dice que leyó el PDF si no lo hizo');
-  // Sin vista PNG tampoco finge: dice que no pudo.
-  rmSync(join(tmp, 'roto', 'cartel.png'));
-  const sin = await herramienta('comprobar', { negocio: DEMO, url, pdf: join(tmp, 'roto', 'cartel.pdf'), posts: [] });
-  const qr2 = sin.json.comprobante.find((x) => x.prueba === 'QR del cartel');
-  assert.equal(qr2.resultado, 'fallo');
-  assert.match(qr2.evidencia, /el PDF no se pudo leer y no hay vista PNG/);
+  assert.equal(leerQr(join(tmp, 'roto', 'cartel.png')), url, 'la vista PNG sí tiene el QR bueno');
+  const { json } = await herramienta('comprobar', { negocio: DEMO, url, pdf: join(tmp, 'roto', 'cartel.pdf'), posts: [], piezas: ['cartel'] });
+  assert.equal(json.todo_ok, false);
+  const r = Object.fromEntries(json.comprobante.map((x) => [x.prueba, x]));
+  assert.equal(r['Cartel en PDF'].resultado, 'fallo', r['Cartel en PDF'].evidencia);
+  assert.match(r['Cartel en PDF'].evidencia, /no se pudo abrir/);
+  assert.equal(r['QR del cartel'].resultado, 'fallo', r['QR del cartel'].evidencia);
+  assert.match(r['QR del cartel'].evidencia, /La vista PNG no cuenta/);
+  assert.doesNotMatch(r['QR del cartel'].evidencia, /PDF mismo/, 'nunca dice que leyó el PDF si no lo hizo');
+  // El PDF bueno, con la misma vista al lado, sí pasa: el QR se lee en el PDF mismo.
+  const bueno = await herramienta('comprobar', { negocio: DEMO, url, pdf: c.json.pdf, posts: [], piezas: ['cartel'] });
+  assert.equal(bueno.json.todo_ok, true, JSON.stringify(bueno.json.comprobante));
 });
 
 test('lib: tipo comida por omisión o servicio, y duracion opcional', () => {
@@ -323,8 +325,16 @@ test('comprobar: una página con precios cambiados o con CSS de otro sitio da to
 
 test('comprobar: el cartel debe ser tamaño carta y llegan al menos 3 posts con diseño', async () => {
   const url = 'https://cuadrilla-demo.pages.dev/';
+  // Un PDF A4 de verdad (que sips sí abre), hecho con el mismo Chrome.
   mkdirSync(join(tmp, 'a4'), { recursive: true });
-  writeFileSync(join(tmp, 'a4', 'cartel.pdf'), '%PDF-1.4\n1 0 obj << /Type /Page /MediaBox [0 0 595 842] >> endobj\n%%EOF\n');
+  const navegador = await abrirChrome();
+  try {
+    const pagina = await navegador.newPage();
+    await pagina.setContent('<p>Cartel A4</p>');
+    writeFileSync(join(tmp, 'a4', 'cartel.pdf'), await pagina.pdf({ format: 'A4' }));
+  } finally {
+    await navegador.close();
+  }
   const blanco = new PNG({ width: 1080, height: 1080 });
   blanco.data.fill(255);
   writeFileSync(join(tmp, 'blanco.png'), PNG.sync.write(blanco));
@@ -353,6 +363,194 @@ test('comprobar: piezas elige qué se revisa; sin piezas se revisan las tres', a
   const mal = await herramienta('comprobar', { negocio: DEMO, url: urlLocal, piezas: ['pagina', 'video'] });
   assert.equal(mal.codigo, 1);
   assert.match(mal.json.error, /piezas/);
+});
+
+// Una copia de una página buena (la arman las pruebas de armar_pagina) con un cambio, servida en /<nombre>/.
+function sitioAlterado(nombre, cambiar, de = 'sitio') {
+  const buena = readFileSync(join(tmp, de, 'index.html'), 'utf8');
+  const alterada = cambiar(buena);
+  assert.notEqual(alterada, buena, `${nombre}: el cambio no se aplicó`);
+  mkdirSync(join(tmp, nombre), { recursive: true });
+  writeFileSync(join(tmp, nombre, 'index.html'), alterada);
+  writeFileSync(join(tmp, nombre, 'og.png'), readFileSync(join(tmp, de, 'og.png')));
+  return urlLocal.replace('/sitio/', `/${nombre}/`);
+}
+
+const porPrueba = (json) => Object.fromEntries(json.comprobante.map((x) => [x.prueba, x]));
+
+test('M-3: un mensaje de WhatsApp con otro precio, sin precio o de otro tipo de negocio da todo_ok false', async () => {
+  // El botón de «Tamal verde de pollo» manda $1; lo que se ve en la tarjeta sigue en $25.
+  const precio = await herramienta('comprobar', { negocio: DEMO, url: sitioAlterado('sitio-wa-precio', (h) => h.replace('(%2425)', '(%241)')), piezas: ['pagina'] });
+  let r = porPrueba(precio.json);
+  assert.equal(precio.json.todo_ok, false);
+  assert.equal(r['Productos y precios'].resultado, 'ok', 'lo que se ve no cambió');
+  assert.equal(r['Botones de WhatsApp'].resultado, 'fallo');
+  assert.match(r['Botones de WhatsApp'].evidencia, /el botón de «Tamal verde de pollo» manda «[^»]*\(\$1\)[^»]*» y debía mandar «[^»]*\(\$25\)/);
+  // El mensaje de «Tamal de dulce» sin su precio.
+  const sinPrecio = await herramienta('comprobar', { negocio: DEMO, url: sitioAlterado('sitio-wa-sin-precio', (h) => h.replace('%20(%2422)', '')), piezas: ['pagina'] });
+  r = porPrueba(sinPrecio.json);
+  assert.equal(r['Botones de WhatsApp'].resultado, 'fallo');
+  assert.match(r['Botones de WhatsApp'].evidencia, /el botón de «Tamal de dulce» manda/);
+  // Un botón general con un mensaje inventado.
+  const general = await herramienta('comprobar', { negocio: DEMO, url: sitioAlterado('sitio-wa-general', (h) => h.replace('Quiero%20hacer%20un%20pedido.', 'Todo%20a%20%2410.')), piezas: ['pagina'] });
+  assert.match(porPrueba(general.json)['Botones de WhatsApp'].evidencia, /con un mensaje que no es el general ni el de ningún producto \(por ejemplo «[^»]*Todo a \$10\.»\)/);
+  // La estética: un botón que «pide» en vez de agendar una cita.
+  const tipo = await herramienta('comprobar', {
+    negocio: ESTETICA,
+    url: sitioAlterado('sitio-wa-tipo', (h) => h.replace('Quiero%20agendar%20una%20cita%20para%3A%20Corte%20de%20dama', 'Quiero%20pedir%3A%20Corte%20de%20dama'), 'sitio-estetica'),
+    piezas: ['pagina'],
+  });
+  r = porPrueba(tipo.json);
+  assert.equal(tipo.json.todo_ok, false);
+  assert.match(r['Botones de WhatsApp'].evidencia, /el botón de «Corte de dama» manda «[^»]*Quiero pedir/);
+});
+
+test('M-3: el texto de un post con otro precio, sin un producto o con un precio de más da todo_ok false', async () => {
+  const url = 'https://cuadrilla-demo.pages.dev/';
+  const p = await herramienta('posts', { negocio: DEMO, url, carpeta_salida: join(tmp, 'posts-m3'), cantidad: 4 });
+  assert.equal(p.codigo, 0, JSON.stringify(p.json));
+  const bien = await herramienta('comprobar', { negocio: DEMO, url, posts: p.json.posts, piezas: ['posts'] });
+  assert.equal(bien.json.todo_ok, true, JSON.stringify(bien.json.comprobante));
+  assert.match(bien.json.comprobante[0].evidencia, /los 2 que nombran productos llevan los mismos nombres y precios del negocio/);
+  const cambiar = (i, f) => p.json.posts.map((x, j) => (j === i ? { ...x, texto: f(x.texto) } : x));
+  for (const [posts, espera] of [
+    [cambiar(1, (t) => t.replace('Tamal verde de pollo: $25', () => 'Tamal verde de pollo: $1')), /el texto del post 2 dice «Tamal verde de pollo» a \$1 y el negocio dice \$25/],
+    [cambiar(1, (t) => t.replace('Champurrado: $30', () => 'Champurrado: $300')), /dice «Champurrado» a \$300/],
+    [cambiar(1, (t) => t.replace(/[^\n]*Champurrado: \$30\n/, '')), /no trae «Champurrado» con su precio \(\$30\)/],
+    [cambiar(1, (t) => t.replace('\n\n', () => '\n• Tamal de mole: $40\n\n')), /trae 1 precio de más que no es del negocio/],
+    [cambiar(3, (t) => t.replace('Tamal verde de pollo a $25', () => 'Tamal verde de pollo a $20')), /el texto del post 4 dice «Tamal verde de pollo» a \$20/],
+  ]) {
+    assert.notDeepEqual(posts, p.json.posts, `la mutación ${espera} no se aplicó`);
+    const { json } = await herramienta('comprobar', { negocio: DEMO, url, posts, piezas: ['posts'] });
+    assert.equal(json.todo_ok, false, String(espera));
+    assert.match(json.comprobante[0].evidencia, espera);
+  }
+});
+
+test('M-4: ningún archivo que se escribe sigue un enlace simbólico en su último componente', async () => {
+  const raiz = join(tmp, 'encargos-m4');
+  const afuera = join(tmp, 'afuera-m4');
+  mkdirSync(afuera, { recursive: true });
+  const url = 'https://cuadrilla-demo.pages.dev/';
+  const pagina = (d) => ({ negocio: DEMO, carpeta_salida: d });
+  const cartel = (d) => ({ negocio: DEMO, url, ruta_pdf: join(d, 'cartel.pdf') });
+  const posts = (d) => ({ negocio: DEMO, url, carpeta_salida: d, cantidad: 3 });
+  const casos = [['armar_pagina', 'index.html', pagina], ['armar_pagina', 'og.png', pagina], ['armar_pagina', 'fotos/producto-1.png', pagina],
+    ['cartel_qr', 'cartel.pdf', cartel], ['cartel_qr', 'cartel.png', cartel], ['posts', 'post-1.png', posts], ['posts', 'post-2.txt', posts]];
+  let n = 0;
+  for (const [nombre, archivo, entrada] of casos) {
+    for (const roto of [false, true]) {
+      const d = join(raiz, `e${++n}`, 'pieza');
+      mkdirSync(join(d, 'fotos'), { recursive: true });
+      const destino = join(afuera, `blanco-${n}`);
+      if (!roto) writeFileSync(destino, 'no me toques');
+      symlinkSync(destino, join(d, archivo));
+      const e = entrada(d);
+      if (archivo.startsWith('fotos/')) {
+        // La foto de la persona está dentro del encargo; la copia que hace armar_pagina es la que es un enlace.
+        writeFileSync(join(raiz, `e${n}`, 'foto.png'), readFileSync(join(tmp, 'foto.png')));
+        e.negocio = { ...DEMO, productos: [{ ...DEMO.productos[0], foto: join(raiz, `e${n}`, 'foto.png') }] };
+      }
+      const { codigo, json } = await herramienta(nombre, e, { raiz });
+      const como = `${nombre} con ${archivo} como enlace ${roto ? 'roto' : 'a un archivo de afuera'}`;
+      assert.equal(codigo, 1, `${como} debió fallar: ${JSON.stringify(json).slice(0, 200)}`);
+      assert.match(json.error, roto ? /es un enlace simbólico; no lo sigo/ : /fuera de la carpeta de los encargos/, como);
+      if (roto) assert.ok(!existsSync(destino), `${como}: creó un archivo afuera`);
+      else assert.equal(readFileSync(destino, 'utf8'), 'no me toques', `${como}: escribió afuera`);
+    }
+  }
+  // Sin CUADRILLA_RAIZ_ARCHIVOS (pruebas a mano) tampoco se escribe a través de un enlace.
+  const sin = join(tmp, 'sin-raiz-m4');
+  mkdirSync(sin, { recursive: true });
+  writeFileSync(join(afuera, 'sin-raiz'), 'no me toques');
+  symlinkSync(join(afuera, 'sin-raiz'), join(sin, 'index.html'));
+  const s = await herramienta('armar_pagina', pagina(sin));
+  assert.equal(s.codigo, 1);
+  assert.match(s.json.error, /es un enlace simbólico/);
+  assert.equal(readFileSync(join(afuera, 'sin-raiz'), 'utf8'), 'no me toques');
+});
+
+test('M-4: comprobar no lee un post que es un enlace a afuera, y publicar_pagina no sube una carpeta con enlaces', async () => {
+  const raiz = join(tmp, 'encargos-m4b');
+  mkdirSync(raiz, { recursive: true });
+  const url = 'https://cuadrilla-demo.pages.dev/';
+  const p = await herramienta('posts', { negocio: DEMO, url, carpeta_salida: join(raiz, 'e1', 'posts'), cantidad: 3 }, { raiz });
+  assert.equal(p.codigo, 0, JSON.stringify(p.json));
+  rmSync(p.json.posts[0].png);
+  symlinkSync(join(tmp, 'foto.png'), p.json.posts[0].png);
+  const c = await herramienta('comprobar', { negocio: DEMO, url, posts: p.json.posts, piezas: ['posts'] }, { raiz });
+  assert.equal(c.codigo, 1, JSON.stringify(c.json));
+  assert.match(c.json.error, /La imagen del post 1 .* está fuera de la carpeta de los encargos/);
+  // publicar_pagina: una pieza que es un enlace publicaría en internet un archivo de afuera. Falla antes de tocar Cloudflare.
+  const a = await herramienta('armar_pagina', { negocio: DEMO, carpeta_salida: join(raiz, 'e1', 'pagina') }, { raiz });
+  assert.equal(a.codigo, 0, JSON.stringify(a.json));
+  mkdirSync(join(raiz, 'e1', 'pagina', 'piezas'));
+  symlinkSync(join(tmp, 'foto.png'), join(raiz, 'e1', 'pagina', 'piezas', 'cartel.png'));
+  for (const opciones of [{ raiz }, {}]) {
+    const pub = await herramienta('publicar_pagina', { carpeta: join(raiz, 'e1', 'pagina'), nombre_sitio: 'cuadrilla-pruebas-m4' }, opciones);
+    assert.equal(pub.codigo, 1);
+    assert.match(pub.json.error, /tiene un enlace simbólico \(piezas\/cartel\.png\); no publico nada/);
+  }
+});
+
+test('M-2: los precios se leen con las mismas reglas que el motor (app/pruebas/vectores-precio.json)', async () => {
+  const ruta = join(RAIZ, '..', 'app', 'pruebas', 'vectores-precio.json');
+  // Fuera del repo completo (herramientas/ sola) quedan los casos de la revisión.
+  const casos = existsSync(ruta) ? JSON.parse(readFileSync(ruta, 'utf8')).casos : [
+    { entrada: '$1,250', resultado: 'ok', esperado: '1250.00' }, { entrada: '1,250.50', resultado: 'ok', esperado: '1250.50' },
+    { entrada: '25,50', resultado: 'ok', esperado: '25.50' }, { entrada: '25.50', resultado: 'ok', esperado: '25.50' },
+    { entrada: '2 x 25', resultado: 'ambiguo', esperado: null }];
+  assert.ok(casos.length >= 5);
+  for (const c of casos) {
+    const r = leerPrecio(c.entrada);
+    assert.equal(r.resultado, c.resultado, `leerPrecio(${JSON.stringify(c.entrada)})`);
+    assert.equal(r.precio === null ? null : r.precio.toFixed(2), c.esperado, `leerPrecio(${JSON.stringify(c.entrada)})`);
+  }
+  // Lo que escriben las herramientas se lee igual: ida y vuelta.
+  for (const [n, t] of [[25, '$25'], [25.5, '$25.50'], [1250, '$1,250'], [1250.5, '$1,250.50'], [1250000, '$1,250,000']]) {
+    assert.equal(precioTexto(n), t);
+    assert.equal(leerPrecio(t).precio, n, t);
+  }
+  const con = (precio) => validarNegocio({ ...DEMO, productos: [{ nombre: 'Pastel', precio }] }).productos[0].precio;
+  assert.equal(con('25,50'), 25.5, 'antes salía 2550');
+  assert.equal(con('$1,250'), 1250);
+  assert.throws(() => con('2 x 25'), /no es un solo precio claro/);
+  assert.throws(() => con('$0'), /le falta el precio/);
+
+  // comprobar: «$1,250» en la página es 1250; «$1.25» no; y «$22,00» es 22, como lo lee el motor.
+  const caro = { ...DEMO, productos: [{ nombre: 'Pastel de tres leches', precio: '$1,250' }, ...DEMO.productos.slice(1)] };
+  const a = await herramienta('armar_pagina', { negocio: caro, carpeta_salida: join(tmp, 'sitio-caro') });
+  assert.equal(a.codigo, 0, JSON.stringify(a.json));
+  const bien = await herramienta('comprobar', { negocio: caro, url: urlLocal.replace('/sitio/', '/sitio-caro/'), piezas: ['pagina'] });
+  assert.equal(bien.json.todo_ok, true, JSON.stringify(bien.json.comprobante));
+  assert.match(porPrueba(bien.json)['Productos y precios'].evidencia, /«Pastel de tres leches» a \$1,250/);
+  const mil = await herramienta('comprobar', { negocio: caro, url: sitioAlterado('sitio-caro-mal', (h) => h.replace('class="precio">$1,250<', () => 'class="precio">$1.25<'), 'sitio-caro'), piezas: ['pagina'] });
+  assert.match(porPrueba(mil.json)['Productos y precios'].evidencia, /«Pastel de tres leches» dice \$1\.25 y el negocio dice \$1,250/);
+  const duda = await herramienta('comprobar', { negocio: caro, url: sitioAlterado('sitio-caro-duda', (h) => h.replace('class="precio">$1,250<', () => 'class="precio">$1,2500<'), 'sitio-caro'), piezas: ['pagina'] });
+  assert.match(porPrueba(duda.json)['Productos y precios'].evidencia, /dice \$1,2500, que no es un solo precio claro/);
+  const coma = await herramienta('comprobar', { negocio: DEMO, url: sitioAlterado('sitio-coma', (h) => h.replace('class="precio">$22<', () => 'class="precio">$22,00<')), piezas: ['pagina'] });
+  assert.equal(porPrueba(coma.json)['Productos y precios'].resultado, 'ok', porPrueba(coma.json)['Productos y precios'].evidencia);
+});
+
+test('18: comprobar revisa el tipo de cada pieza, no solo que responda 200', async () => {
+  // Pages responde 200 con la portada a una ruta que no existe: una og.png que en realidad es HTML no es una imagen.
+  const url = sitioAlterado('sitio-og-html', (h) => h.replace('<title>', '<title> '));
+  writeFileSync(join(tmp, 'sitio-og-html', 'og.png'), readFileSync(join(tmp, 'sitio', 'index.html')));
+  const og = await herramienta('comprobar', { negocio: DEMO, url, piezas: ['pagina'] });
+  const fila = porPrueba(og.json)['Vista previa al compartir'];
+  assert.equal(fila.resultado, 'fallo');
+  assert.match(fila.evidencia, /respondió 200 \(image\/png\), pero lo que llegó no es una imagen/);
+  // La misma página servida como un archivo cualquiera (application/octet-stream) no es una página web.
+  mkdirSync(join(tmp, 'sitio-bin'), { recursive: true });
+  writeFileSync(join(tmp, 'sitio-bin', 'pagina.bin'), readFileSync(join(tmp, 'sitio', 'index.html')));
+  const bin = await herramienta('comprobar', { negocio: DEMO, url: urlLocal.replace('/sitio/', '/sitio-bin/pagina.bin'), piezas: ['pagina'] });
+  assert.equal(bin.json.comprobante[0].resultado, 'fallo');
+  assert.match(bin.json.comprobante[0].evidencia, /lo que llegó no es una página web \(application\/octet-stream\)/);
+  // Un post que es un JPG con nombre .png.
+  const p = await herramienta('posts', { negocio: DEMO, url: 'https://cuadrilla-demo.pages.dev/', carpeta_salida: join(tmp, 'posts-18'), cantidad: 3 });
+  writeFileSync(p.json.posts[2].png, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000)]));
+  const j = await herramienta('comprobar', { negocio: DEMO, url: 'https://cuadrilla-demo.pages.dev/', posts: p.json.posts, piezas: ['posts'] });
+  assert.match(j.json.comprobante[0].evidencia, /el post 3 no es un PNG \(es JPG\)/);
 });
 
 test('B1: sin la bandera de pruebas, solo https a internet pública', async () => {

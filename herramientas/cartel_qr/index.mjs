@@ -3,7 +3,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import QRCode from 'qrcode';
-import { correr, exigir, texto, validarNegocio, esc, ESTILO, abrirChrome, palabras, rutaLocal } from '../lib/comun.mjs';
+import { correr, exigir, texto, validarNegocio, esc, ESTILO, abrirChrome, palabras, rutaLocal, escribirArchivo } from '../lib/comun.mjs';
 
 // 52 55 1234 5678 para leerlo fácil en papel.
 function numeroLegible(n) {
@@ -63,8 +63,8 @@ correr(async (entrada) => {
   try {
     const pagina = await navegador.newPage({ viewport: { width: 816, height: 1056 }, deviceScaleFactor: 2 });
     await pagina.setContent(html, { waitUntil: 'load' });
-    await pagina.pdf({ path: pdf, format: 'Letter', printBackground: true, preferCSSPageSize: true });
-    await pagina.screenshot({ path: pngVista });
+    escribirArchivo(pdf, await pagina.pdf({ format: 'Letter', printBackground: true, preferCSSPageSize: true }), 'El PDF');
+    escribirArchivo(pngVista, await pagina.screenshot(), 'La vista del cartel');
   } finally {
     await navegador.close();
   }

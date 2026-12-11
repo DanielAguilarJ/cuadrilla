@@ -1,7 +1,7 @@
 // Piezas compartidas por las herramientas de Cuadrilla.
 // Contrato: cada herramienta lee JSON por stdin y escribe JSON por stdout.
 // Exit 0 si salió bien; exit 1 con {"error": "..."} si falló.
-import { readFileSync, existsSync, realpathSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, realpathSync, openSync, closeSync, constants } from 'node:fs';
 import { basename, delimiter, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lookup } from 'node:dns/promises';
@@ -70,6 +70,33 @@ export function rutaLocal(ruta, que = 'La ruta') {
   return real;
 }
 
+// M-4 (revision/r5-codigo.md): cada archivo que una herramienta lee o escribe se revisa justo antes de abrirlo,
+// también los derivados (index.html, og.png, cartel.png, post-N.*), y se abre sin seguir un enlace simbólico en el
+// último componente (O_NOFOLLOW). Un enlace roto pasa por rutaLocal como si no existiera; aquí se rechaza.
+// shortcut: las carpetas de en medio se revisan con rutaLocal un instante antes de abrir, no se abren con O_NOFOLLOW;
+// basta mientras nadie más que el núcleo escriba en la carpeta de los encargos.
+function abrirSinEnlace(ruta, banderas, que, original) {
+  try {
+    return openSync(ruta, banderas | constants.O_NOFOLLOW, 0o644);
+  } catch (e) {
+    if (e.code === 'ELOOP' || e.code === 'EMLINK') throw new Error(`${que} (${original}) es un enlace simbólico; no lo sigo.`);
+    throw e;
+  }
+}
+
+export function escribirArchivo(ruta, datos, que = 'El archivo') {
+  const r = rutaLocal(ruta, que);
+  const fd = abrirSinEnlace(r, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC, que, ruta);
+  try { writeFileSync(fd, datos); } finally { closeSync(fd); }
+  return r;
+}
+
+export function leerArchivo(ruta, que = 'El archivo') {
+  const r = rutaLocal(ruta, que);
+  const fd = abrirSinEnlace(r, constants.O_RDONLY, que, ruta);
+  try { return readFileSync(fd); } finally { closeSync(fd); }
+}
+
 // Tipos de negocio. "comida" es el de siempre y vale por omisión; "servicio" es para negocios con cita
 // (estética, barbería, uñas, consultorio). Cada tipo cambia solo palabras, nunca la forma de los datos.
 export const TIPOS_NEGOCIO = ['comida', 'servicio'];
@@ -130,10 +157,9 @@ export function validarNegocio(n) {
   exigir(n.productos.length <= 40, 'negocio.productos trae más de 40 productos.');
   const productos = n.productos.map((p, i) => {
     exigir(p && texto(p.nombre), `Al producto ${i + 1} le falta el nombre.`);
-    const bruto = String(p.precio ?? '').replace(/[$,\s]/g, '');
-    exigir(bruto, `Al producto "${p.nombre}" le falta el precio.`); // sin esto, un precio vacío salía como $0
-    const precio = Number(bruto);
-    exigir(Number.isFinite(precio) && precio >= 0, `El precio del producto "${p.nombre}" no es un número.`);
+    const { precio, resultado } = leerPrecio(p.precio);
+    exigir(resultado !== 'ambiguo', `El precio de "${p.nombre}" («${String(p.precio).slice(0, 40)}») no es un solo precio claro.`);
+    exigir(resultado === 'ok', `Al producto "${p.nombre}" le falta el precio.`); // vacío o $0 no es un precio
     // duracion: texto corto como «45 min». Si llega un número, son minutos.
     const duracion = typeof p.duracion === 'number' && Number.isFinite(p.duracion) ? `${p.duracion} min` : texto(p.duracion);
     exigir(duracion.length <= 30, `La duración de "${p.nombre}" es muy larga: usa un texto corto, como «45 min».`);
@@ -160,8 +186,50 @@ export function numeroWhatsapp(v) {
   return n;
 }
 
+// M-2 (revision/r5-codigo.md): el mismo parser estricto que app/backend/validar.py (leer_precio), con los casos de
+// app/pruebas/vectores-precio.json. Con una sola clase de separador, tres cifras después son miles y una o dos son
+// decimales; con coma y punto, el último es el decimal y los grupos de antes son de tres. Más de un número o
+// cualquier otra forma es «ambiguo». Devuelve {precio, resultado}: precio con dos decimales y «ok», o null con
+// «falta» (sin precio, 0 o menos) o «ambiguo».
+const NUMERO_PRECIO = /\d[\d.,]*\d|\d/g;
+
+function decimalDe(t) {
+  const seps = [...t].filter((c) => c === ',' || c === '.');
+  if (!seps.length) return t;
+  if (new Set(seps).size === 2) {
+    const [miles, dec] = t.lastIndexOf('.') > t.lastIndexOf(',') ? [',', '.'] : ['.', ','];
+    if (t.split(dec).length !== 2) return null;
+    const [entero, centavos] = t.split(dec);
+    const grupos = entero.split(miles);
+    if (centavos.length < 1 || centavos.length > 2 || grupos[0].length < 1 || grupos[0].length > 3 || grupos.slice(1).some((g) => g.length !== 3)) return null;
+    return grupos.join('') + '.' + centavos;
+  }
+  const grupos = t.split(seps[0]);
+  if (grupos.length === 2 && grupos[1].length >= 1 && grupos[1].length <= 2) return grupos[0] + '.' + grupos[1]; // «25,5», «25.50»
+  if (grupos[0].length >= 1 && grupos[0].length <= 3 && grupos.slice(1).every((g) => g.length === 3)) return grupos.join(''); // «1,250»
+  return null;
+}
+
+export function leerPrecio(valor) {
+  let n;
+  if (typeof valor === 'number') n = valor;
+  else if (typeof valor === 'string') {
+    const numeros = valor.match(NUMERO_PRECIO) || [];
+    if (!numeros.length) return { precio: null, resultado: 'falta' };
+    if (numeros.length > 1) return { precio: null, resultado: 'ambiguo' };
+    const d = decimalDe(numeros[0]);
+    if (d === null) return { precio: null, resultado: 'ambiguo' };
+    n = Number(d);
+  } else return { precio: null, resultado: 'falta' };
+  if (!Number.isFinite(n) || n <= 0) return { precio: null, resultado: 'falta' };
+  return { precio: Math.round(n * 100) / 100, resultado: 'ok' };
+}
+
+// «$25», «$25.50», «$1,250»: con coma de miles, como se escribe en México, y que leerPrecio lee igual.
 export function precioTexto(p) {
-  return '$' + (Number.isInteger(p) ? String(p) : p.toFixed(2));
+  const [entero, centavos] = p.toFixed(2).split('.');
+  const conMiles = entero.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return '$' + (Number.isInteger(p) ? conMiles : `${conMiles}.${centavos}`);
 }
 
 export function mensajePedido(negocio, producto) {
@@ -171,6 +239,15 @@ export function mensajePedido(negocio, producto) {
   }
   if (!producto) return `Hola, ${negocio.nombre}. Quiero hacer un pedido.`;
   return `Hola, ${negocio.nombre}. Quiero pedir: ${producto.nombre} (${precioTexto(producto.precio)}). ¿Cuántos tienen disponibles?`;
+}
+
+// Los productos que el TEXTO del post i (desde 0) lleva con su precio. posts arma los textos con esta regla y
+// comprobar la usa para revisarlos (M-3): 1 presentación y 3 cómo pedir, sin precios; 2 la lista; del 4 en adelante,
+// un producto cada uno, y si hay más posts que productos se repiten en orden.
+export function productosDelPost(n, i) {
+  if (i === 1) return n.productos.slice(0, 6);
+  if (i >= 3) return [n.productos[(i - 3) % n.productos.length]];
+  return [];
 }
 
 export function enlaceWhatsapp(numero, mensaje) {

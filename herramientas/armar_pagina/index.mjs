@@ -1,10 +1,10 @@
 // armar_pagina: arma un sitio estático de una página para un negocio, pensado primero para celular.
 // Entrada: {"negocio": {...}, "carpeta_salida": "<ruta>"}  Salida: {"carpeta", "archivos"}
-import { mkdirSync, copyFileSync, writeFileSync, existsSync, statSync, readdirSync } from 'node:fs';
+import { mkdirSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join, extname, relative } from 'node:path';
 import {
   correr, exigir, texto, validarNegocio, enlaceWhatsapp, enlaceMapa, mensajePedido,
-  precioTexto, esc, ESTILO, abrirChrome, palabras, traerPublica, rutaLocal,
+  precioTexto, esc, ESTILO, abrirChrome, palabras, traerPublica, rutaLocal, leerArchivo, escribirArchivo,
 } from '../lib/comun.mjs';
 
 const TIPOS_FOTO = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
@@ -24,7 +24,7 @@ async function traerFoto(origen, carpeta, i) {
     const buf = Buffer.from(await r.arrayBuffer());
     exigir(buf.length <= MAX_FOTO, `La foto ${origen} pesa más de 6 MB.`);
     const nombre = `fotos/producto-${i + 1}${ext === '.jpeg' ? '.jpg' : ext}`;
-    writeFileSync(join(carpeta, nombre), buf);
+    escribirArchivo(join(carpeta, nombre), buf, 'La foto copiada');
     return nombre;
   }
   const ruta = rutaLocal(origen, 'La foto');
@@ -33,7 +33,9 @@ async function traerFoto(origen, carpeta, i) {
   exigir(TIPOS_FOTO[ext], `La foto ${origen} no es JPG, PNG ni WebP.`);
   exigir(statSync(ruta).size <= MAX_FOTO, `La foto ${origen} pesa más de 6 MB.`);
   const nombre = `fotos/producto-${i + 1}${ext === '.jpeg' ? '.jpg' : ext}`;
-  copyFileSync(ruta, join(carpeta, nombre));
+  const datos = leerArchivo(origen, 'La foto');
+  exigir(datos.length <= MAX_FOTO, `La foto ${origen} pesa más de 6 MB.`);
+  escribirArchivo(join(carpeta, nombre), datos, 'La foto copiada');
   return nombre;
 }
 
@@ -232,13 +234,13 @@ correr(async (entrada) => {
   const fotos = [];
   for (let i = 0; i < negocio.productos.length; i++) fotos.push(await traerFoto(negocio.productos[i].foto, carpeta, i));
 
-  writeFileSync(join(carpeta, 'index.html'), htmlPagina(negocio, fotos));
+  escribirArchivo(join(carpeta, 'index.html'), htmlPagina(negocio, fotos), 'La página');
 
   const navegador = await abrirChrome();
   try {
     const pagina = await navegador.newPage({ viewport: { width: 1200, height: 630 } });
     await pagina.setContent(htmlOg(negocio), { waitUntil: 'load' });
-    await pagina.screenshot({ path: join(carpeta, 'og.png') });
+    escribirArchivo(join(carpeta, 'og.png'), await pagina.screenshot(), 'La imagen para compartir');
   } finally {
     await navegador.close();
   }

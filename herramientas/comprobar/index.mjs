@@ -1,14 +1,17 @@
 // comprobar: el revisor. Corre cada prueba sobre lo entregado y deja su evidencia en una frase simple.
 // Entrada: {"negocio", "url", "pdf", "posts", "piezas"?}  Salida: {"comprobante": [{"prueba", "resultado", "evidencia"}], "todo_ok"}
 // "piezas" (opcional) es la lista del plan: pagina, cartel, posts. Si no viene, se revisan las tres.
-import { readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+// Lo que lee de la página está en herramientas/README.md, «Lo que lee el revisor»: .producto h3, .precio,
+// .duracion y a.boton-wa[data-producto]. Quien cambie esas clases cambia esta prueba en el mismo commit.
+import { existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import {
-  correr, exigir, texto, validarNegocio, tamanoPng, palabras, precioTexto, abrirChrome, exigirUrl, traerPublica, rutaLocal,
+  correr, exigir, texto, validarNegocio, palabras, precioTexto, abrirChrome, exigirUrl, traerPublica, rutaLocal,
+  leerArchivo, leerPrecio, mensajePedido, productosDelPost,
 } from '../lib/comun.mjs';
 
 const PIEZAS = ['pagina', 'cartel', 'posts'];
@@ -17,24 +20,33 @@ const POSTS_MINIMOS = 3;
 // Una imagen en blanco da 0 % y una sola barra sobre el fondo, 1,3 %.
 const CONTENIDO_MINIMO = 0.04;
 const COLORES_MINIMOS = 16;
+const FIRMA_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 function desescapar(s) {
   return s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)));
 }
 
-function leerQr(rutaPng) {
-  const png = PNG.sync.read(readFileSync(rutaPng));
+function leerQr(png) {
   const r = jsQR(new Uint8ClampedArray(png.data.buffer, png.data.byteOffset, png.data.length), png.width, png.height);
   return r ? r.data : null;
 }
 
-// Dibuja la primera página del PDF con sips (viene con macOS) para leer el QR del PDF mismo.
+// Qué tipo de imagen es, por sus primeros bytes (no por el nombre ni por lo que diga el servidor).
+function tipoImagen(b) {
+  if (b.length >= 8 && b.subarray(0, 8).equals(FIRMA_PNG)) return 'PNG';
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'JPG';
+  if (b.length >= 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'WebP';
+  return '';
+}
+
+// Dibuja la primera página del PDF con sips (viene con macOS). Es el lector real: si sips no lo puede abrir, el PDF
+// no sirve para imprimir. Devuelve el PNG leído o null.
 function pdfAPng(pdf, carpeta) {
   const salida = join(carpeta, 'pagina-1.png');
   try {
     execFileSync('sips', ['-s', 'format', 'png', pdf, '--out', salida], { stdio: 'ignore', timeout: 30000 });
-    return existsSync(salida) ? salida : null;
+    return existsSync(salida) ? PNG.sync.read(readFileSync(salida)) : null; // carpeta temporal propia (mkdtemp)
   } catch {
     return null;
   }
@@ -44,17 +56,11 @@ function normalizar(s) {
   return String(s ?? '').replace(/\s+/g, ' ').trim();
 }
 
-// «$1,250.50 MXN» -> 1250.5. Devuelve null si no hay número.
-function numeroPrecio(s) {
-  const m = String(s ?? '').replace(/[\s,]/g, '').match(/\d+(?:\.\d+)?/);
-  return m ? Number(m[0]) : null;
-}
-
 // Pide la página revisando cada redirección (solo https y fuera de la red local, ver traerPublica).
 async function traerPagina(url) {
   try {
     const { respuesta, url: final } = await traerPublica(url, { signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'Cuadrilla-revisor/1.0' } }, 'La página');
-    return { estado: respuesta.status, html: await respuesta.text(), base: final };
+    return { estado: respuesta.status, tipo: respuesta.headers.get('content-type') || '', html: await respuesta.text(), base: final };
   } catch (e) {
     return { error: e.cause?.code || e.message };
   }
@@ -79,15 +85,21 @@ async function leerDom(html, base) {
       return ruta.abort();
     });
     await pagina.goto(base, { waitUntil: 'load', timeout: 20000 });
-    const dom = await pagina.evaluate(() => ({
-      texto: document.body ? document.body.innerText : '',
-      tarjetas: [...document.querySelectorAll('.producto')].map((el) => ({
-        visible: el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
-        nombre: el.querySelector('h3')?.innerText ?? '',
-        precio: el.querySelector('.precio')?.innerText ?? '',
-        duracion: el.querySelector('.duracion')?.innerText ?? '',
-      })),
-    }));
+    const dom = await pagina.evaluate(() => {
+      const visible = (el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+      return {
+        texto: document.body ? document.body.innerText : '',
+        tarjetas: [...document.querySelectorAll('.producto')].map((el) => ({
+          visible: visible(el),
+          nombre: el.querySelector('h3')?.innerText ?? '',
+          precio: el.querySelector('.precio')?.innerText ?? '',
+          duracion: el.querySelector('.duracion')?.innerText ?? '',
+        })),
+        // Todos los enlaces a WhatsApp, y de cada uno si es el botón de un producto (a.boton-wa[data-producto]).
+        enlaces: [...document.querySelectorAll('a[href]')].filter((a) => /wa\.me/i.test(a.getAttribute('href')))
+          .map((a) => ({ href: a.getAttribute('href'), producto: a.matches('.boton-wa[data-producto]') ? a.dataset.producto : null, visible: visible(a) })),
+      };
+    });
     return { ...dom, externos: [...externos] };
   } finally {
     await navegador.close();
@@ -100,11 +112,11 @@ function pruebaAbre(neg, url, pagina, dom, c) {
     return;
   }
   const tieneNombre = !!dom && normalizar(dom.texto).includes(neg.nombre);
-  c.push({
-    prueba: 'La página abre',
-    resultado: pagina.estado === 200 && tieneNombre ? 'ok' : 'fallo',
-    evidencia: `Abrí ${url} y respondió ${pagina.estado}${tieneNombre ? ` con el nombre «${neg.nombre}» a la vista` : `, pero no encontré el nombre «${neg.nombre}» en el texto`}.`,
-  });
+  const esHtml = /^text\/html\b/i.test(pagina.tipo);
+  let evidencia = `Abrí ${url} y respondió ${pagina.estado}`;
+  if (!esHtml) evidencia += `, pero lo que llegó no es una página web (${pagina.tipo || 'sin tipo'})`;
+  else evidencia += tieneNombre ? ` con el nombre «${neg.nombre}» a la vista` : `, pero no encontré el nombre «${neg.nombre}» en el texto`;
+  c.push({ prueba: 'La página abre', resultado: pagina.estado === 200 && esHtml && tieneNombre ? 'ok' : 'fallo', evidencia: evidencia + '.' });
 }
 
 // Compara lo que la página MUESTRA con los datos del negocio: cada producto con su nombre y su precio, y en servicio
@@ -120,8 +132,9 @@ function pruebaProductos(neg, dom, c) {
     if (i < 0) { problemas.push(`no encontré «${p.nombre}» a la vista`); continue; }
     usadas.add(i);
     const t = visibles[i];
-    const visto = numeroPrecio(t.precio);
-    if (visto === null || Math.abs(visto - p.precio) > 0.005) problemas.push(`«${p.nombre}» dice ${t.precio || 'sin precio'} y el negocio dice ${precioTexto(p.precio)}`);
+    const visto = leerPrecio(t.precio); // M-2: las mismas reglas que el motor; «$1,250» es 1250
+    if (visto.resultado === 'ambiguo') problemas.push(`«${p.nombre}» dice ${t.precio}, que no es un solo precio claro`);
+    else if (visto.precio === null || Math.abs(visto.precio - p.precio) > 0.005) problemas.push(`«${p.nombre}» dice ${t.precio || 'sin precio'} y el negocio dice ${precioTexto(p.precio)}`);
     if (neg.tipo === 'servicio' && p.duracion && t.duracion !== p.duracion) problemas.push(`«${p.nombre}» no muestra su duración (${p.duracion})`);
   }
   const sobran = visibles.filter((_, j) => !usadas.has(j)).map((t) => t.nombre || '(sin nombre)');
@@ -136,28 +149,50 @@ function pruebaProductos(neg, dom, c) {
   });
 }
 
-function pruebaWhatsapp(neg, html, c) {
-  const enlaces = [...html.matchAll(/<a\b[^>]*\bhref="([^"]*wa\.me[^"]*)"/gi)].map((m) => desescapar(m[1]));
+function corto(s, n = 110) {
+  return s.length > n ? s.slice(0, n - 1) + '…' : s;
+}
+
+// M-3: cada enlace wa.me debe llevar, letra por letra, uno de los mensajes que arma la página (el general o el de
+// un producto, con su nombre, su precio y las palabras de su tipo de negocio). Solo se tolera la codificación.
+// Y cada producto debe tener su botón visible (a.boton-wa[data-producto]) con su mensaje.
+function pruebaWhatsapp(neg, html, enlaces, c) {
+  const esperados = new Map([[mensajePedido(neg), null], ...neg.productos.map((p) => [mensajePedido(neg, p), p])]);
   const malos = [];
   const otrosNumeros = new Set();
-  const mensajes = [];
+  const ajenos = [];
+  const delProducto = new Map(); // nombre -> mensajes de sus botones visibles
+  const nombres = new Set(neg.productos.map((p) => p.nombre));
   for (const e of enlaces) {
-    const m = e.match(/^https:\/\/wa\.me\/(\d{11,15})\?text=([^#\s]+)$/);
-    if (!m) { malos.push(e); continue; }
+    const m = e.href.match(/^https:\/\/wa\.me\/(\d{11,15})\?text=([^#\s]+)$/);
+    if (!m) { malos.push(e.href); continue; }
     if (m[1] !== neg.whatsapp) otrosNumeros.add(m[1]);
-    try { mensajes.push(decodeURIComponent(m[2])); } catch { malos.push(e); }
+    let mensaje;
+    try { mensaje = decodeURIComponent(m[2].replace(/\+/g, '%20')).normalize('NFC'); } catch { malos.push(e.href); continue; }
+    if (e.producto != null && e.visible && nombres.has(e.producto)) delProducto.set(e.producto, [...(delProducto.get(e.producto) || []), mensaje]);
+    else if (!esperados.has(mensaje)) ajenos.push(mensaje);
   }
-  const sinBoton = neg.productos.filter((p) => !mensajes.some((t) => t.includes(p.nombre))).map((p) => p.nombre);
-  const ok = enlaces.length > 0 && !malos.length && !otrosNumeros.size && !sinBoton.length;
+  const sinBoton = [];
+  const malMensaje = [];
+  for (const p of neg.productos) {
+    const propios = delProducto.get(p.nombre) || [];
+    const esperado = mensajePedido(neg, p);
+    if (!propios.length) sinBoton.push(p.nombre);
+    else if (!propios.every((t) => t === esperado)) malMensaje.push(`el botón de «${p.nombre}» manda «${corto(propios.find((t) => t !== esperado))}» y debía mandar «${corto(esperado)}»`);
+  }
+  const ok = enlaces.length > 0 && !malos.length && !otrosNumeros.size && !sinBoton.length && !malMensaje.length && !ajenos.length;
   const w = palabras(neg);
   let evidencia = `Encontré ${enlaces.length} botones de WhatsApp`;
-  if (ok) evidencia += `, todos con el formato https://wa.me/<número>?text=<${w.mensaje}> y al número ${neg.whatsapp}; cada uno de los ${neg.productos.length} ${w.cosas} tiene su botón con su nombre en el mensaje.`;
+  if (ok) evidencia += `, todos con el formato https://wa.me/<número>?text=<${w.mensaje}> y al número ${neg.whatsapp}; cada uno de los ${neg.productos.length} ${w.cosas} tiene su botón, y su mensaje lleva su nombre y su precio (por ejemplo «${corto(mensajePedido(neg, neg.productos[0]), 140)}»).`;
   else {
     const partes = [];
     if (!enlaces.length) partes.push('ninguno en la página');
     if (malos.length) partes.push(`${malos.length} con formato equivocado (por ejemplo ${malos[0].slice(0, 80)})`);
     if (otrosNumeros.size) partes.push(`van a otro número (${[...otrosNumeros].join(', ')}) en vez de ${neg.whatsapp}`);
     if (sinBoton.length) partes.push(`sin botón propio: ${sinBoton.join(', ')}`);
+    partes.push(...malMensaje.slice(0, 2));
+    if (malMensaje.length > 2) partes.push(`y ${malMensaje.length - 2} botones más con el mensaje equivocado`);
+    if (ajenos.length) partes.push(`${ajenos.length} con un mensaje que no es el general ni el de ningún ${w.cosas.replace(/s$/, '')} (por ejemplo «${corto(ajenos[0])}»)`);
     evidencia += ': ' + partes.join('; ') + '.';
   }
   c.push({ prueba: 'Botones de WhatsApp', resultado: ok ? 'ok' : 'fallo', evidencia });
@@ -198,6 +233,8 @@ function pruebaTerceros(html, base, externosVistos, c) {
   });
 }
 
+// La imagen para compartir debe ser una imagen de verdad: Pages responde 200 con la portada (HTML) a cualquier ruta
+// que no existe, así que no basta el 200 (r5-plan-ux, punto 18). Se revisan el tipo y los primeros bytes.
 async function pruebaOg(html, base, c) {
   const m = html.match(/<meta\b[^>]*property="og:image"[^>]*content="([^"]+)"/i);
   if (!m) { c.push({ prueba: 'Vista previa al compartir', resultado: 'fallo', evidencia: 'La página no declara og:image.' }); return; }
@@ -205,63 +242,57 @@ async function pruebaOg(html, base, c) {
   try {
     const { respuesta: r } = await traerPublica(img, { signal: AbortSignal.timeout(20000) }, 'La imagen para compartir');
     const tipo = r.headers.get('content-type') || '';
-    const ok = r.status === 200 && tipo.startsWith('image/');
-    c.push({ prueba: 'Vista previa al compartir', resultado: ok ? 'ok' : 'fallo', evidencia: `La imagen para compartir ${img} respondió ${r.status} (${tipo || 'sin tipo'}).` });
+    const clase = r.status === 200 ? tipoImagen(Buffer.from(await r.arrayBuffer())) : '';
+    const ok = r.status === 200 && tipo.startsWith('image/') && !!clase;
+    c.push({
+      prueba: 'Vista previa al compartir',
+      resultado: ok ? 'ok' : 'fallo',
+      evidencia: `La imagen para compartir ${img} respondió ${r.status} (${tipo || 'sin tipo'})${r.status !== 200 ? '' : clase ? ` y es un ${clase} de verdad` : ', pero lo que llegó no es una imagen'}.`,
+    });
   } catch (e) {
     c.push({ prueba: 'Vista previa al compartir', resultado: 'fallo', evidencia: `No pude abrir la imagen para compartir ${img}: ${e.cause?.code || e.message}.` });
   }
 }
 
+// A-1 (revision/r5-codigo.md): lo que se imprime es el PDF, así que el cartel solo se aprueba si el PDF se puede
+// abrir con un lector real y su QR se lee en el PDF mismo. La vista PNG de al lado no se mira: no aprueba nada.
 function pruebaPdf(pdf, url, c) {
   if (!pdf || !existsSync(pdf)) {
     c.push({ prueba: 'Cartel en PDF', resultado: 'fallo', evidencia: `No encuentro el PDF ${pdf || '(sin ruta)'}.` });
     c.push({ prueba: 'QR del cartel', resultado: 'fallo', evidencia: 'Sin PDF no hay QR que leer.' });
     return;
   }
-  const b = readFileSync(pdf);
+  const b = leerArchivo(pdf, 'El PDF');
   const latin = b.toString('latin1');
   const paginas = (latin.match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length;
   const carta = /\/MediaBox\s*\[\s*0\s+0\s+612(\.0+)?\s+792(\.0+)?\s*\]/.test(latin);
   const esPdf = latin.startsWith('%PDF-') && paginas >= 1;
-  c.push({
-    prueba: 'Cartel en PDF',
-    resultado: esPdf && carta ? 'ok' : 'fallo',
-    evidencia: !esPdf ? 'El archivo no es un PDF con páginas.'
-      : `El PDF pesa ${Math.round(b.length / 1024)} KB y tiene ${paginas} página${paginas === 1 ? '' : 's'}${carta ? ' tamaño carta' : ', pero no es tamaño carta (8.5 x 11 pulgadas), que es el que se imprime aquí'}.`,
-  });
 
   const tmp = mkdtempSync(join(tmpdir(), 'cuadrilla-qr-'));
   try {
-    // Primero el PDF mismo. Si no se puede, la vista PNG, y la evidencia lo dice: nunca afirma que leyó el PDF sin hacerlo.
-    let leido = null;
-    let fuente = '';
-    let notaPdf = '';
-    const desdePdf = pdfAPng(pdf, tmp);
-    if (desdePdf) {
-      leido = leerQr(desdePdf);
-      if (leido) fuente = 'el PDF mismo';
-      else notaPdf = 'en el PDF no encontré el QR';
-    } else {
-      notaPdf = 'el PDF no se pudo leer';
-    }
-    const vista = pdf.replace(/\.pdf$/i, '.png');
-    if (!leido && existsSync(vista)) {
-      leido = leerQr(vista);
-      fuente = `la vista PNG del cartel (${notaPdf})`;
-    }
+    // sips dibuja una copia de los mismos bytes que se revisaron arriba, no la ruta, que podría cambiar mientras tanto.
+    const copia = join(tmp, 'cartel.pdf');
+    writeFileSync(copia, b);
+    const dibujo = esPdf ? pdfAPng(copia, tmp) : null;
     let evidencia;
-    if (leido === null) evidencia = `No pude leer ningún QR en el cartel: ${notaPdf}${existsSync(vista) ? ' y tampoco en la vista PNG' : ' y no hay vista PNG'}.`;
-    else if (fuente === 'el PDF mismo') evidencia = leido === url ? `Leí el QR en el PDF mismo y lleva a ${leido}, la misma dirección de la página.` : `El QR del PDF lleva a ${leido}, no a ${url}.`;
-    else evidencia = leido === url ? `QR leído de la vista PNG del cartel, no del PDF: ${notaPdf}. Lleva a ${leido}, la misma dirección de la página.` : `El QR de ${fuente} lleva a ${leido}, no a ${url}.`;
-    c.push({ prueba: 'QR del cartel', resultado: leido === url ? 'ok' : 'fallo', evidencia });
+    if (!esPdf) evidencia = 'El archivo no es un PDF con páginas.';
+    else if (!dibujo) evidencia = `El archivo dice ser un PDF (${Math.round(b.length / 1024)} KB), pero no se pudo abrir para dibujarlo con sips, el lector de PDF de macOS: así no se puede imprimir.`;
+    else evidencia = `El PDF pesa ${Math.round(b.length / 1024)} KB, se abre bien y tiene ${paginas} página${paginas === 1 ? '' : 's'}${carta ? ' tamaño carta' : ', pero no es tamaño carta (8.5 x 11 pulgadas), que es el que se imprime aquí'}.`;
+    c.push({ prueba: 'Cartel en PDF', resultado: esPdf && carta && dibujo ? 'ok' : 'fallo', evidencia });
+
+    const leido = dibujo ? leerQr(dibujo) : null;
+    let qr;
+    if (!dibujo) qr = 'No pude leer el QR porque el PDF no se pudo abrir. La vista PNG no cuenta: lo que se imprime es el PDF.';
+    else if (leido === null) qr = 'Abrí el PDF y no encontré ningún QR que se pueda leer.';
+    else qr = leido === url ? `Leí el QR en el PDF mismo y lleva a ${leido}, la misma dirección de la página.` : `El QR del PDF lleva a ${leido}, no a ${url}.`;
+    c.push({ prueba: 'QR del cartel', resultado: leido === url ? 'ok' : 'fallo', evidencia: qr });
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
 }
 
 // Qué parte de la imagen no es el color de fondo (el más común) y cuántos colores tiene, mirando 1 de cada 3 px.
-function contenidoVisual(ruta) {
-  const png = PNG.sync.read(readFileSync(ruta));
+function contenidoVisual(png) {
   const cuenta = new Map();
   let total = 0;
   for (let y = 0; y < png.height; y += 3) {
@@ -275,27 +306,58 @@ function contenidoVisual(ruta) {
   return { parte: 1 - Math.max(...cuenta.values()) / total, colores: cuenta.size };
 }
 
-function pruebaPosts(posts, url, c) {
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const PRECIO_EN_TEXTO = /\$\s?\d[\d.,]*\d|\$\s?\d/g;
+
+// M-3: el texto del post debe nombrar cada producto que le toca (productosDelPost) con SU precio, y no traer
+// ningún otro precio. El eslogan y la descripción son de la persona y no cuentan como precios.
+function revisarTextoPost(neg, t, lleva, i) {
+  const problemas = [];
+  for (const p of lleva) {
+    const linea = new RegExp(`(?:^|[\\n•] ?)${escRe(p.nombre)}(?: \\([^)\\n]*\\))?(?::| a) ${escRe(precioTexto(p.precio))}(?![\\d]|[.,]\\d)`);
+    if (linea.test(t)) continue;
+    const dice = t.match(new RegExp(`${escRe(p.nombre)}[^\\n$]*(\\$\\s?[\\d.,]*\\d)`));
+    problemas.push(dice ? `el texto del post ${i + 1} dice «${p.nombre}» a ${dice[1]} y el negocio dice ${precioTexto(p.precio)}` : `el texto del post ${i + 1} no trae «${p.nombre}» con su precio (${precioTexto(p.precio)})`);
+  }
+  let sinDatos = t;
+  for (const propio of [neg.eslogan, neg.descripcion]) if (propio) sinDatos = sinDatos.split(propio).join('');
+  const precios = (sinDatos.match(PRECIO_EN_TEXTO) || []).length;
+  if (!problemas.length && precios > lleva.length) problemas.push(`el texto del post ${i + 1} trae ${precios - lleva.length} precio${precios - lleva.length === 1 ? '' : 's'} de más que no ${precios - lleva.length === 1 ? 'es' : 'son'} del negocio`);
+  return problemas;
+}
+
+function pruebaPosts(neg, posts, url, c) {
   const lista = (Array.isArray(posts) ? posts : []).map((p) => (typeof p === 'string' ? { png: p, texto: '' } : p || {}));
   if (!lista.length) { c.push({ prueba: 'Posts para redes', resultado: 'fallo', evidencia: 'No llegó ningún post.' }); return; }
   const problemas = [];
   if (lista.length < POSTS_MINIMOS) problemas.push(`llegaron ${lista.length} y se entregan al menos ${POSTS_MINIMOS}`);
+  let conPrecio = 0;
   lista.forEach((p, i) => {
-    const png = texto(p.png) ? rutaLocal(texto(p.png), `La imagen del post ${i + 1}`) : '';
-    if (!png || !existsSync(png)) { problemas.push(`el post ${i + 1} no tiene imagen`); return; }
-    try {
-      const { ancho, alto } = tamanoPng(png);
-      if (ancho !== 1080 || alto !== 1080) problemas.push(`el post ${i + 1} mide ${ancho}x${alto}`);
-      const { parte, colores } = contenidoVisual(png);
-      if (parte < CONTENIDO_MINIMO || colores < COLORES_MINIMOS) problemas.push(`el post ${i + 1} está casi en blanco (${(parte * 100).toFixed(1)} % de contenido, ${colores} colores)`);
-    } catch { problemas.push(`el post ${i + 1} no es un PNG`); }
+    const ruta = texto(p.png);
+    if (!ruta || !existsSync(rutaLocal(ruta, `La imagen del post ${i + 1}`))) { problemas.push(`el post ${i + 1} no tiene imagen`); return; }
+    const b = leerArchivo(ruta, `La imagen del post ${i + 1}`);
+    if (tipoImagen(b) !== 'PNG') problemas.push(`el post ${i + 1} no es un PNG${tipoImagen(b) ? ` (es ${tipoImagen(b)})` : ''}`);
+    else {
+      try {
+        const png = PNG.sync.read(b);
+        if (png.width !== 1080 || png.height !== 1080) problemas.push(`el post ${i + 1} mide ${png.width}x${png.height}`);
+        const { parte, colores } = contenidoVisual(png);
+        if (parte < CONTENIDO_MINIMO || colores < COLORES_MINIMOS) problemas.push(`el post ${i + 1} está casi en blanco (${(parte * 100).toFixed(1)} % de contenido, ${colores} colores)`);
+      } catch { problemas.push(`el post ${i + 1} es un PNG dañado`); }
+    }
     if (typeof p.texto === 'string' && p.texto && !p.texto.includes(url)) problemas.push(`el texto del post ${i + 1} no trae la dirección de la página`);
     if (typeof p.texto === 'string' && !p.texto.trim()) problemas.push(`el post ${i + 1} no trae texto`);
+    else if (typeof p.texto === 'string') {
+      const lleva = productosDelPost(neg, i);
+      conPrecio += lleva.length ? 1 : 0;
+      problemas.push(...revisarTextoPost(neg, p.texto, lleva, i));
+    }
   });
   c.push({
     prueba: 'Posts para redes',
     resultado: problemas.length ? 'fallo' : 'ok',
-    evidencia: problemas.length ? `De ${lista.length} posts: ${problemas.join('; ')}.` : `Los ${lista.length} posts son PNG de 1080x1080 con diseño (no en blanco) y cada texto trae la dirección de la página.`,
+    evidencia: problemas.length ? `De ${lista.length} posts: ${problemas.slice(0, 4).join('; ')}${problemas.length > 4 ? ` y ${problemas.length - 4} más` : ''}.`
+      : `Los ${lista.length} posts son PNG de 1080x1080 con diseño (no en blanco), cada texto trae la dirección de la página y los ${conPrecio} que nombran ${palabras(neg).cosas} llevan los mismos nombres y precios del negocio.`,
   });
 }
 
@@ -316,7 +378,7 @@ correr(async (entrada) => {
     pruebaAbre(negocio, url, pagina, dom, comprobante);
     if (dom) {
       pruebaProductos(negocio, dom, comprobante);
-      pruebaWhatsapp(negocio, pagina.html, comprobante);
+      pruebaWhatsapp(negocio, pagina.html, dom.enlaces, comprobante);
       pruebaTerceros(pagina.html, pagina.base, dom.externos, comprobante);
       await pruebaOg(pagina.html, pagina.base, comprobante);
     } else {
@@ -326,6 +388,6 @@ correr(async (entrada) => {
     }
   }
   if (pide.has('cartel')) pruebaPdf(texto(entrada.pdf) ? rutaLocal(texto(entrada.pdf), 'El PDF') : '', url, comprobante);
-  if (pide.has('posts')) pruebaPosts(entrada.posts, url, comprobante);
+  if (pide.has('posts')) pruebaPosts(negocio, entrada.posts, url, comprobante);
   return { comprobante, todo_ok: comprobante.every((p) => p.resultado === 'ok') };
 });

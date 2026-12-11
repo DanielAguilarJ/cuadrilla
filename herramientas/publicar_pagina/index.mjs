@@ -1,8 +1,8 @@
 // publicar_pagina: publica la carpeta en Cloudflare Pages (cuenta de esta Mac) con nombre cuadrilla-*.
 // Entrada: {"carpeta", "nombre_sitio"}  Salida: {"url", "nombre_sitio", "url_despliegue"}
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { correr, exigir, texto, nombreSitio, rutaLocal } from '../lib/comun.mjs';
+import { existsSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { correr, exigir, texto, nombreSitio, rutaLocal, leerArchivo, escribirArchivo } from '../lib/comun.mjs';
 import { wrangler, resumen, exigirSesion, proyectos, buscar, dominio } from '../lib/wrangler.mjs';
 
 // Un proyecto nuevo de Pages a veces responde 200 y luego 522 unos segundos: se exigen
@@ -52,6 +52,10 @@ correr(async (entrada) => {
   exigir(texto(entrada.carpeta), 'Falta "carpeta".');
   const carpeta = rutaLocal(texto(entrada.carpeta), 'La carpeta a publicar');
   exigir(existsSync(join(carpeta, 'index.html')), `La carpeta ${carpeta} no tiene index.html.`);
+  // M-4: wrangler sube todo lo que hay en la carpeta y sigue los enlaces simbólicos, así que un enlace adentro
+  // publicaría en internet un archivo de afuera. Ninguna pieza que hacemos es un enlace: si hay uno, no se publica.
+  const enlace = readdirSync(carpeta, { recursive: true, withFileTypes: true }).find((e) => e.isSymbolicLink());
+  exigir(!enlace, `La carpeta a publicar tiene un enlace simbólico (${enlace && relative(carpeta, join(enlace.parentPath, enlace.name))}); no publico nada.`);
   const nombre = nombreSitio(entrada.nombre_sitio);
 
   await exigirSesion();
@@ -65,10 +69,10 @@ correr(async (entrada) => {
 
   // og:image debe ser una dirección completa para que WhatsApp y Facebook muestren la vista previa.
   const indice = join(carpeta, 'index.html');
-  const html = readFileSync(indice, 'utf8');
+  const html = leerArchivo(indice, 'La página').toString('utf8');
   const absoluto = html.replace(/(<meta\b[^>]*(?:property="og:image"|name="twitter:image")[^>]*content=")(?!https?:)([^"]+)"/gi, (_, a, ruta) => `${a}${new URL(ruta, url).href}"`);
   const conUrl = absoluto.includes('property="og:url"') ? absoluto : absoluto.replace('<meta property="og:type"', `<meta property="og:url" content="${url}">\n<meta property="og:type"`);
-  if (conUrl !== html) writeFileSync(indice, conUrl);
+  if (conUrl !== html) escribirArchivo(indice, conUrl, 'La página');
 
   const r = await wrangler(['pages', 'deploy', carpeta, '--project-name', nombre, '--branch', 'main', '--commit-dirty=true'], { tiempo: 300000 });
   if (!r.ok) throw new Error(`Falló la publicación en Cloudflare Pages: ${resumen(r)}`);

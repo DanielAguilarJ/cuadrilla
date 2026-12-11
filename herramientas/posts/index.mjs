@@ -1,9 +1,11 @@
 // posts: imágenes PNG de 1080x1080 para redes, cada una con su texto listo para copiar.
 // Entrada: {"negocio", "url", "carpeta_salida", "cantidad"}  Salida: {"posts": [{"png", "texto"}], "portada_productos"}
-import { mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdirSync, existsSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import QRCode from 'qrcode';
-import { correr, exigir, texto, validarNegocio, esc, precioTexto, ESTILO, abrirChrome, palabras, rutaLocal } from '../lib/comun.mjs';
+import {
+  correr, exigir, texto, validarNegocio, esc, precioTexto, ESTILO, abrirChrome, palabras, rutaLocal, leerArchivo, escribirArchivo,
+} from '../lib/comun.mjs';
 
 const TIPOS = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
@@ -12,7 +14,7 @@ function fotoDatos(ruta) {
   const r = rutaLocal(ruta, 'La foto');
   const tipo = TIPOS[extname(r).toLowerCase()];
   if (!tipo || !existsSync(r)) return '';
-  return `data:${tipo};base64,${readFileSync(r).toString('base64')}`;
+  return `data:${tipo};base64,${leerArchivo(ruta, 'La foto').toString('base64')}`;
 }
 
 const BASE = `*{margin:0;padding:0;box-sizing:border-box}
@@ -178,8 +180,8 @@ correr(async (entrada) => {
       await pagina.setContent(`<!doctype html><html lang="es"><head><meta charset="utf-8"></head><body>${piezas[i].html}</body></html>`, { waitUntil: 'load' });
       if (piezas[i].portada) portada = await ajustarPortada(pagina);
       const png = join(carpeta, `post-${i + 1}.png`);
-      await pagina.screenshot({ path: png });
-      writeFileSync(join(carpeta, `post-${i + 1}.txt`), piezas[i].texto + '\n');
+      escribirArchivo(png, await pagina.screenshot(), `La imagen del post ${i + 1}`);
+      escribirArchivo(join(carpeta, `post-${i + 1}.txt`), piezas[i].texto + '\n', `El texto del post ${i + 1}`);
       posts.push({ png, texto: piezas[i].texto });
     }
   } finally {
