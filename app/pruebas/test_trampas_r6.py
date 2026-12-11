@@ -178,5 +178,62 @@ class PruebasFalloSinNadaAMedias(unittest.TestCase):
         self.assertIn("Tu página sigue en internet", m.almacen.obtener(eid)["motivo_fallo"])
 
 
+# -- falla 1, la parte del motor ---------------------------------------------------------------------------
+class PruebasPiezaQueVuelveIgual(unittest.TestCase):
+    """t5: el post 3 salió igual tres veces (mismo 3,8 %) y el revisor lo devolvió tres veces."""
+
+    def revisar(self, cambia):
+        m = nuevo_motor()
+        m.herr = HerrFalsa()
+        e = correr(m.almacen.crear("Mi estética", None, None))
+        eid = e["id"]
+        png = m.almacen.carpeta(eid) / "posts" / "post-3.png"
+        png.parent.mkdir(parents=True)
+        png.write_bytes(b"post 3, casi en blanco")
+
+        def fn(e):
+            e["estado"] = "revisando"
+            e["piezas"] = ["posts"]
+            e["archivos"].update({"posts": [{"png": str(png), "texto": "Horario: martes a domingo"}], "hecho_posts": True})
+            poner_tarea(e, "posts", "revisando", "El revisor está comprobando que lleven tu enlace.")
+        correr(m.almacen.cambiar(eid, fn))
+        revisiones, rehechas = [], []
+
+        async def turno(eid, tid, rol, agente, prompt, herramientas, con_foto=False):
+            revisiones.append(tid)
+
+            def fn(e):  # el revisor encuentra lo mismo y devuelve los posts
+                e["comprobantes"].append({"cuando": "x", "todo_ok": False, "comprobante": [
+                    {"prueba": "Tus 3 publicaciones llevan tu enlace", "resultado": "fallo", "evidencia": "3.8 %"}]})
+                e["devoluciones_pendientes"] = ["posts"]
+                e["devoluciones"].append({"tarea": "posts", "motivo": "la 3 salió casi en blanco", "cuando": "x"})
+            await m.almacen.cambiar(eid, fn)
+
+        async def trabajar(eid, piezas, motivos=None, persona=False):
+            rehechas.append(list(piezas))
+            if cambia:
+                png.write_bytes(f"post 3, vuelta {len(rehechas)}".encode())
+            return True
+
+        async def cotejar(eid):
+            return True
+        m._turno, m._trabajar, m._cotejar = turno, trabajar, cotejar
+        correr(m._revisar(eid))
+        return m.almacen.obtener(eid), revisiones, rehechas
+
+    def test_si_vuelve_igual_deja_de_gastar_rondas_y_lo_dice(self):
+        e, revisiones, rehechas = self.revisar(cambia=False)
+        self.assertEqual((revisiones, rehechas), (["revisor"], [["posts"]]))
+        self.assertEqual(e["estado"], "fallo")
+        self.assertEqual(e["motivo_fallo"], "El revisor devolvió tus publicaciones y al rehacerlas salieron iguales. "
+                                            "Dejamos de intentarlo, porque otra vuelta no las iba a cambiar.")
+        self.assertEqual([t["estado"] for t in e["tareas"] if t["id"] == "posts"], ["fallo"])
+
+    def test_si_cambia_sigue_con_sus_rondas(self):
+        e, revisiones, rehechas = self.revisar(cambia=True)
+        self.assertEqual(len(revisiones), 3)
+        self.assertEqual(e["motivo_fallo"], "El revisor revisó tres veces y algo seguía sin funcionar.")
+
+
 if __name__ == "__main__":
     unittest.main()

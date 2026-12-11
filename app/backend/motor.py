@@ -106,6 +106,15 @@ DETALLE_LISTA = {
     "cartel": "Listo para imprimir. Su código QR lleva a tu página.",
     "posts": "Las {n} llevan imagen, texto y el enlace a tu página.",
 }
+# Núcleo r12 (r6-trampas, falla 1): el motivo cuando una pieza devuelta vuelve idéntica.
+PIEZA_IGUAL = {
+    "pagina": "El revisor devolvió tu página y al rehacerla salió igual. Dejamos de intentarlo, porque otra vuelta "
+              "no la iba a cambiar.",
+    "cartel": "El revisor devolvió tu cartel y al rehacerlo salió igual. Dejamos de intentarlo, porque otra vuelta "
+              "no lo iba a cambiar.",
+    "posts": "El revisor devolvió tus publicaciones y al rehacerlas salieron iguales. Dejamos de intentarlo, porque "
+             "otra vuelta no las iba a cambiar.",
+}
 # La tarjeta de una pieza que devolvió el revisor; su motivo técnico va solo al rastro y al prompt.
 REGRESADA = "El revisor te la regresó para rehacerla. La está haciendo otra vez."
 
@@ -542,9 +551,35 @@ class Motor:
             def esperar(e):
                 poner_tarea(e, "revisor", "revisando", "Devolvió una pieza y espera a que la rehagan para comprobarla otra vez.")
             await self.almacen.cambiar(eid, esperar)
+            huellas = {p: self._huella_pieza(e, p) for p in pendientes}
             if not await self._trabajar(eid, pendientes, motivos):
                 return
+            # Núcleo r12 (r6-trampas, falla 1): una pieza devuelta que vuelve idéntica no cambia con otra vuelta.
+            e = self.almacen.obtener(eid)
+            igual = next((p for p in pendientes if huellas[p] and huellas[p] == self._huella_pieza(e, p)), None)
+            if igual:
+                await self._fallar(eid, PIEZA_IGUAL[igual], igual)
+                return
         await self._fallar(eid, "El revisor revisó tres veces y algo seguía sin funcionar.", "revisor")
+
+    @staticmethod
+    def _huella_pieza(e: dict[str, Any], pieza: str) -> str | None:
+        """La huella de lo que hizo una pieza (sus archivos y textos), o None si falta alguno."""
+        ar = e["archivos"]
+        if pieza == "posts":
+            rutas = [p.get("png") for p in ar.get("posts") or []]
+            textos = [str(p.get("texto", "")) for p in ar.get("posts") or []]
+        elif pieza == "cartel":
+            rutas, textos = [ar.get("pdf"), ar.get("png_vista")], [str(ar.get("cartel_url", ""))]
+        else:
+            carpeta = ar.get("pagina_carpeta")
+            rutas, textos = [str(Path(carpeta) / "index.html") if carpeta else None], []
+        h = hashlib.sha256("\x00".join(textos).encode("utf-8"))
+        for r in rutas:
+            if not r or not Path(r).is_file():
+                return None
+            h.update(Path(r).read_bytes())
+        return h.hexdigest() if rutas else None
 
     def _entregar(self, e: dict[str, Any]) -> None:
         a = e["archivos"]
