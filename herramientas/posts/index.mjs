@@ -4,11 +4,12 @@
 // revisa. 1: presentación, con el número de WhatsApp en grande. 2: la lista con precios. 3: horario y dónde, si la
 // persona los dio, sin QR; si no, ya es el primer producto. Después, un producto por post.
 // Nada se dibuja como botón: un post no se puede tocar (r5-plan-ux, b12). Sin emojis.
+// Sin papel picado ni filete doble (r8-impeccable P-F1 y P-F3): el papel picado va solo en el cartel, que sí es papel.
 import { mkdirSync, existsSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import {
   correr, exigir, texto, validarNegocio, esc, precioTexto, abrirChrome, palabras, rutaLocal, leerArchivo, escribirArchivo,
-  paleta, papelPicado, numeroLegible, productosDelPost, postDeLugar, escHora, barrio,
+  paleta, numeroLegible, productosDelPost, postDeLugar, escHora, barrio,
 } from '../lib/comun.mjs';
 
 const ICONO_MAPA = `<svg aria-hidden="true" viewBox="0 0 24 24" width="40" height="40"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 21s-6.5-6.6-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 14.4 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
@@ -27,10 +28,8 @@ function base(p, fondo) {
   return `*{margin:0;padding:0;box-sizing:border-box}
 html,body{width:1080px;height:1080px;overflow:hidden}
 body{font-family:${p.letra};color:${p.tinta};background:${fondo};display:flex;flex-direction:column}
-.picado{height:66px;flex:none;background:${papelPicado({ ...p, hoja: fondo }, 66)}}
-.c{flex:1;display:flex;flex-direction:column;padding:${p.picado ? 58 : 96}px 96px 84px;min-height:0}
+.c{flex:1;display:flex;flex-direction:column;padding:96px 96px 84px;min-height:0}
 .t{font-family:${p.titulo};font-weight:${p.pesoTitulo}}
-.filete{width:130px;height:12px;border-top:3px solid ${p.precio};border-bottom:3px solid ${p.precio};flex:none}
 .chico{font-size:28px;color:${p.suave}}
 .url{font-size:28px;font-weight:600;color:${p.suave}}`;
 }
@@ -42,41 +41,45 @@ function tamNombre(nombre, grande) {
 }
 
 // La presentación lleva solo lo que la persona dio: nombre, eslogan, descripción y su barrio (copiado de su dirección).
+// r8-impeccable P-F1: sobre el color pleno de su paleta (campo) y sin filete. P-F7: todo va junto y centrado en el
+// cuadro, así que con poco texto no queda un hueco entre el eslogan y el barrio («safe»: si no cabe, se pega arriba).
 function diseñoPresentacion(n, url) {
   const p = paleta(n);
   const w = palabras(n);
   const lugar = barrio(n.direccion);
-  return `<style>${base(p, p.hoja)}
+  return `<style>${base(p, p.campo)}
+body,.chico,.url{color:${p.sobreCampo}}
+.c{justify-content:safe center}
 h1{font-size:${tamNombre(n.nombre, 150)}px;line-height:.96;letter-spacing:-.012em;text-wrap:balance}
-.filete{margin-top:40px}
-.es{font-family:${p.titulo};font-style:italic;font-size:50px;line-height:1.18;margin-top:30px;text-wrap:balance}
-.d{font-size:34px;line-height:1.36;color:${p.suave};margin-top:26px;max-width:860px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-.lugar{margin-top:auto;display:flex;align-items:center;gap:14px;font-size:38px;font-weight:600;color:${p.tinta}}
-.lugar svg{flex:none;color:${p.precio}}
-.abajo{margin-top:auto;border-top:2px solid ${p.tinta};padding-top:30px}
-.lugar+.abajo{margin-top:30px}
-.numero{font-size:76px;font-weight:800;letter-spacing:.01em;color:${p.accion};font-variant-numeric:tabular-nums;line-height:1.1;margin-top:6px}
-.solo{justify-content:center}.solo .abajo{margin-top:84px}</style>
-${p.picado ? '<div class="picado"></div>' : ''}<div class="c${n.eslogan || n.descripcion || lugar ? '' : ' solo'}"><h1 class="t">${esc(n.nombre)}</h1><div class="filete"></div>${n.eslogan ? `<p class="es">${esc(n.eslogan)}</p>` : ''}${n.descripcion ? `<p class="d">${esc(n.descripcion)}</p>` : ''}
-${lugar ? `<p class="lugar">${ICONO_MAPA}<span>${esc(lugar)}</span></p>` : ''}<div class="abajo"><p class="chico">${w.marca}</p><p class="numero">${esc(numeroLegible(n.whatsapp))}</p><p class="url">${esc(url)}</p></div></div>`;
+.es{font-family:${p.titulo};font-style:italic;font-size:50px;line-height:1.18;margin-top:34px;text-wrap:balance}
+.d{font-size:34px;line-height:1.36;margin-top:26px;max-width:860px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.lugar{margin-top:34px;display:flex;align-items:center;gap:14px;font-size:38px;font-weight:600}
+.lugar svg{flex:none}
+.abajo{margin-top:56px;border-top:2px solid ${p.sobreCampo};padding-top:30px}
+.numero{font-size:76px;font-weight:800;letter-spacing:.01em;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:6px}
+.solo .abajo{margin-top:84px}</style>
+<div class="c${n.eslogan || n.descripcion || lugar ? '' : ' solo'}"><div class="arriba"><h1 class="t">${esc(n.nombre)}</h1>${n.eslogan ? `<p class="es">${esc(n.eslogan)}</p>` : ''}${n.descripcion ? `<p class="d">${esc(n.descripcion)}</p>` : ''}
+${lugar ? `<p class="lugar">${ICONO_MAPA}<span>${esc(lugar)}</span></p>` : ''}</div><div class="abajo"><p class="chico">${w.marca}</p><p class="numero">${esc(numeroLegible(n.whatsapp))}</p><p class="url">${esc(url)}</p></div></div>`;
 }
 
 function diseñoLista(n, url) {
   const p = paleta(n);
   const w = palabras(n);
   const lista = productosDelPost(n, 1);
-  const fila = lista.length > 4 ? 36 : 42;
+  // Con 1 a 3 productos la lista va más grande, para que el post no se vea vacío (el revisor pide 4 % de dibujo).
+  const fila = lista.length > 4 ? 36 : lista.length > 3 ? 42 : 54;
   return `<style>${base(p, p.fondo)}
 .marca{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:34px}
+.cabeza{margin:-96px -96px 0;padding:76px 96px 40px;background:${p.campo};color:${p.sobreCampo}}
 h2{font-size:100px;line-height:1;margin-top:12px}
-ul{list-style:none;margin-top:44px;border-top:3px solid ${p.tinta}}
-li{display:flex;align-items:baseline;gap:18px;padding:${lista.length > 4 ? 20 : 26}px 0;border-bottom:2px solid ${p.linea};font-size:${fila}px;line-height:1.2}
+ul{list-style:none;margin-top:36px}
+li{display:flex;align-items:baseline;gap:18px;padding:${lista.length > 4 ? 20 : lista.length > 3 ? 26 : 32}px 0;border-bottom:2px solid ${p.linea};font-size:${fila}px;line-height:1.2}
 li span{min-width:0}
 li small{font-size:${fila - 10}px;color:${p.suave};font-weight:600;white-space:nowrap}
 li i{flex:1}
 li b{color:${p.precio};font-size:${fila + 4}px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pie{margin-top:auto;padding-top:26px}</style>
-${p.picado ? '<div class="picado"></div>' : ''}<div class="c"><p class="marca">${esc(n.nombre)}</p><h2 class="t">${w.tituloLista}</h2>
+<div class="c"><div class="cabeza"><p class="marca">${esc(n.nombre)}</p><h2 class="t">${w.tituloLista}</h2></div>
 <ul>${lista.map((x) => `<li><span>${esc(x.nombre)}${n.tipo === 'servicio' && x.duracion ? ` <small>${esc(x.duracion)}</small>` : ''}</span><i></i><b>${esc(precioTexto(x.precio))}</b></li>`).join('')}</ul>
 <div class="pie"><p class="chico">${w.llamado}</p><p class="url">${esc(url)}</p></div></div>`;
 }
@@ -92,7 +95,6 @@ function diseñoDonde(n, url) {
   if (n.direccion) datos.push(`<div><p class="et">Dónde estamos</p><p class="dato">${esc(n.direccion)}</p></div>`);
   return `<style>${base(p, p.tinta)}
 body{color:${p.hoja}}
-.picado{background:${papelPicado({ ...p, hoja: p.tinta, tinta: p.hoja }, 66)}}
 .marca{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:40px}
 .datos{display:grid;gap:40px;margin-top:56px}
 .et{font-size:28px;color:${p.hoja};opacity:.78}
@@ -101,7 +103,7 @@ body{color:${p.hoja}}
 .abajo .et{opacity:.78}
 .numero{font-size:80px;font-weight:800;letter-spacing:.01em;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:4px}
 .abajo b{display:block;font-size:28px;font-weight:600;opacity:.86;word-break:break-all}</style>
-${p.picado ? '<div class="picado"></div>' : ''}<div class="c"><p class="marca">${esc(n.nombre)}</p><div class="datos">${datos.join('')}</div>
+<div class="c"><p class="marca">${esc(n.nombre)}</p><div class="datos">${datos.join('')}</div>
 <div class="abajo"><p class="et">${w.marca}</p><p class="numero">${esc(numeroLegible(n.whatsapp))}</p><b>${esc(url)}</b></div></div>`;
 }
 
@@ -118,7 +120,7 @@ h2{font-size:${foto ? 80 : tamNombre(x.nombre, 120)}px;line-height:1.02;margin-t
 .dur{font-size:40px;font-weight:700;color:${p.suave};margin-top:14px}
 .d{font-size:34px;color:${p.suave};margin-top:14px;line-height:1.3}
 .pie{margin-top:auto;padding-top:26px;border-top:2px solid ${p.tinta}}</style>
-${p.picado ? '<div class="picado"></div>' : ''}<div class="c"><p class="marca">${esc(n.nombre)}</p>
+<div class="c"><p class="marca">${esc(n.nombre)}</p>
 ${foto ? `<img class="f" src="${foto}" alt="">` : ''}
 <h2 class="t">${esc(x.nombre)}</h2><p class="precio">${esc(precioTexto(x.precio))}</p>${dur ? `<p class="dur">Dura ${esc(x.duracion)}</p>` : ''}${x.descripcion ? `<p class="d">${esc(x.descripcion)}</p>` : ''}
 <div class="pie" style="${foto ? '' : 'margin-top:60px'}"><p class="chico">${w.llamado}</p><p class="url">${esc(url)}</p></div></div>`;

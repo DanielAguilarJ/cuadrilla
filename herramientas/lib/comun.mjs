@@ -141,37 +141,39 @@ export const PALABRAS = {
 // b1 (r5-plan-ux): una paleta cerrada por tipo y rubro, elegida aquí y no por el agente, así que no hay campo nuevo
 // en el contrato. Comida: maíz y chile, con papel picado. Belleza (estética, barbería, uñas): rosa viejo y tinta.
 // Otro servicio con cita: azul y arena. Contraste WCAG medido en cada pareja de texto: de 5.3:1 a 15:1.
+// campo y sobreCampo (r8-impeccable P-F1): el color pleno del encabezado de la página y del post 1, y el texto encima,
+// para que no sean crema. picado (P-F3) quiere decir que el CARTEL lleva papel picado: la página y los posts ya no.
 const LETRA = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
 export const PALETAS = {
   comida: {
-    fondo: '#FBF4E6', hoja: '#F3E3BF', tinta: '#2B1B12', suave: '#5E4636', precio: '#A8321E', accion: '#2F5D3A', accionHonda: '#244A2E', sobreAccion: '#FFFFFF', linea: '#E2CFA6',
+    fondo: '#FBF4E6', hoja: '#F3E3BF', tinta: '#2B1B12', suave: '#5E4636', precio: '#A8321E', accion: '#2F5D3A', accionHonda: '#244A2E', sobreAccion: '#FFFFFF', linea: '#E2CFA6', campo: '#A8321E', sobreCampo: '#FFFFFF',
     titulo: `"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif`, pesoTitulo: 700, producto: `"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif`, pesoProducto: 700,
     letra: LETRA, picado: true,
   },
   // Variantes de comida (r6-paginas 1), elegidas por las palabras de los productos en paleta(). Todas con papel
   // picado, que toma sus colores (precio y accion). Contraste medido en la prueba b1: 5:1 o más en cada pareja.
   carbon: {
-    fondo: '#F6F2EE', hoja: '#E9E2DA', tinta: '#1F1A17', suave: '#564C45', precio: '#B0281A', accion: '#1F1A17', accionHonda: '#3A322D', sobreAccion: '#FFFFFF', linea: '#D9CFC4',
+    fondo: '#F6F2EE', hoja: '#E9E2DA', tinta: '#1F1A17', suave: '#564C45', precio: '#B0281A', accion: '#1F1A17', accionHonda: '#3A322D', sobreAccion: '#FFFFFF', linea: '#D9CFC4', campo: '#1F1A17', sobreCampo: '#FFFFFF',
     titulo: `Rockwell, "Roboto Slab", "Rockwell Nova", Georgia, serif`, pesoTitulo: 700, producto: `Rockwell, "Roboto Slab", Georgia, serif`, pesoProducto: 700,
     letra: LETRA, picado: true,
   },
   rosa: {
-    fondo: '#FFF5F8', hoja: '#FBE1EA', tinta: '#3A1426', suave: '#6A4256', precio: '#A8144F', accion: '#17695D', accionHonda: '#10524A', sobreAccion: '#FFFFFF', linea: '#F0C6D5',
+    fondo: '#FFF5F8', hoja: '#FBE1EA', tinta: '#3A1426', suave: '#6A4256', precio: '#A8144F', accion: '#17695D', accionHonda: '#10524A', sobreAccion: '#FFFFFF', linea: '#F0C6D5', campo: '#A8144F', sobreCampo: '#FFFFFF',
     titulo: `Futura, "Century Gothic", "Avenir Next", ${LETRA}`, pesoTitulo: 700, producto: `"Avenir Next", Avenir, ${LETRA}`, pesoProducto: 600,
     letra: LETRA, picado: true,
   },
   canela: {
-    fondo: '#FAF3EA', hoja: '#EEDFCB', tinta: '#2E1D14', suave: '#5E4838', precio: '#8E4A1C', accion: '#5B3A22', accionHonda: '#46301C', sobreAccion: '#FFFFFF', linea: '#DECBB2',
+    fondo: '#FAF3EA', hoja: '#EEDFCB', tinta: '#2E1D14', suave: '#5E4838', precio: '#8E4A1C', accion: '#5B3A22', accionHonda: '#46301C', sobreAccion: '#FFFFFF', linea: '#DECBB2', campo: '#8E4A1C', sobreCampo: '#FFFFFF',
     titulo: `Baskerville, "Libre Baskerville", "Baskerville Old Face", Georgia, serif`, pesoTitulo: 700, producto: `Baskerville, "Libre Baskerville", Georgia, serif`, pesoProducto: 700,
     letra: LETRA, picado: true,
   },
   belleza: {
-    fondo: '#FBF6F4', hoja: '#F3E5E2', tinta: '#2A2230', suave: '#5F5260', precio: '#94395A', accion: '#2A2230', accionHonda: '#46394F', sobreAccion: '#FFFFFF', linea: '#E6D2CE',
+    fondo: '#FBF6F4', hoja: '#F3E5E2', tinta: '#2A2230', suave: '#5F5260', precio: '#94395A', accion: '#2A2230', accionHonda: '#46394F', sobreAccion: '#FFFFFF', linea: '#E6D2CE', campo: '#2A2230', sobreCampo: '#F3E5E2',
     titulo: `Didot, "Bodoni 72", "Bodoni MT", "Noto Serif Display", Georgia, serif`, pesoTitulo: 400, producto: LETRA, pesoProducto: 600,
     letra: LETRA, picado: false,
   },
   servicio: {
-    fondo: '#F7F3EA', hoja: '#ECE3D0', tinta: '#18222F', suave: '#4F5866', precio: '#1F4E8C', accion: '#1F4E8C', accionHonda: '#163A6A', sobreAccion: '#FFFFFF', linea: '#DCD1BA',
+    fondo: '#F7F3EA', hoja: '#ECE3D0', tinta: '#18222F', suave: '#4F5866', precio: '#1F4E8C', accion: '#1F4E8C', accionHonda: '#163A6A', sobreAccion: '#FFFFFF', linea: '#DCD1BA', campo: '#1F4E8C', sobreCampo: '#FFFFFF',
     titulo: `"Avenir Next", Avenir, Futura, "Segoe UI", Roboto, ${LETRA}`, pesoTitulo: 700, producto: `"Avenir Next", Avenir, ${LETRA}`, pesoProducto: 600,
     letra: LETRA, picado: false,
   },
@@ -206,7 +208,7 @@ export function paleta(n) {
   return BELLEZA.test(todo) ? PALETAS.belleza : PALETAS.servicio;
 }
 
-// Papel picado (solo comida): una tira de banderitas de papel colgadas de un hilo, en chile y verde, con sus cortes.
+// Papel picado (solo el cartel de comida, r8-impeccable P-F3): una tira de banderitas de papel colgadas de un hilo, en chile y verde, con sus cortes.
 // Es un SVG propio en un data: URL, así que no carga nada de otro sitio. alto en px de CSS (el tile es de 72 x 46).
 export function papelPicado(p, alto = 46) {
   const corte = (x) => `<path d="M${x + 14} 12l5 7-5 7-5-7z"/><circle cx="${x + 7}" cy="26" r="2.2"/><circle cx="${x + 21}" cy="26" r="2.2"/><circle cx="${x + 14}" cy="31" r="1.6"/>`;

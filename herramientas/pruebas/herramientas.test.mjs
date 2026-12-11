@@ -482,6 +482,74 @@ test('r6-11: el aviso de demostración de la estética va al final del archivo y
   for (const x of p.json.posts) assert.doesNotMatch(x.texto, /demostración|ficticio/);
 });
 
+// r8-impeccable: los píxeles de una imagen PNG, para ver qué se dibujó sin leer su HTML.
+function pixeles(ruta) {
+  const png = PNG.sync.read(readFileSync(ruta));
+  const color = (x, y) => { const i = (y * png.width + x) * 4; return '#' + [0, 1, 2].map((k) => png.data[i + k].toString(16).padStart(2, '0')).join('').toUpperCase(); };
+  return { png, color };
+}
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const cerca = (a, b, d = 40) => rgb(a).reduce((s, v, i) => s + Math.abs(v - rgb(b)[i]), 0) <= d;
+
+test('r8 P-F4: el aviso de demostración de Tamales va en su propio campo y no sale en la página ni en los posts', async () => {
+  assert.ok(DEMO.aviso.startsWith('Negocio de demostración'), 'el aviso sigue en el archivo de demo');
+  assert.doesNotMatch(DEMO.descripcion, /demostración|ficticio/);
+  const a = await herramienta('armar_pagina', { negocio: DEMO, carpeta_salida: join(tmp, 'sitio-r8-4') });
+  assert.equal(a.codigo, 0, JSON.stringify(a.json));
+  assert.doesNotMatch(readFileSync(join(a.json.carpeta, 'index.html'), 'utf8'), /demostración|ficticio/);
+  const p = await herramienta('posts', { negocio: DEMO, url: 'https://cuadrilla-demo.pages.dev/', carpeta_salida: join(tmp, 'posts-r8-4'), cantidad: 3 });
+  for (const x of p.json.posts) assert.doesNotMatch(x.texto, /demostración|ficticio/);
+});
+
+test('r8 P-F1, P-F3 y P-F7: los posts sin papel picado, el post 1 sobre el color pleno de su paleta y sin hueco', async () => {
+  const { PALETAS } = await import('../lib/comun.mjs');
+  const url = 'https://cuadrilla-demo.pages.dev/';
+  // Como el negocio del video: sin descripción, con eslogan y barrio. Y el demo, con descripción.
+  const video = { ...DEMO, descripcion: '', eslogan: 'Calientitos desde las 7', direccion: 'Santa María la Ribera, Ciudad de México' };
+  for (const [caso, negocio, campo] of [['demo', DEMO, PALETAS.comida.campo], ['video', video, PALETAS.comida.campo], ['estética', ESTETICA, PALETAS.belleza.campo]]) {
+    const p = await herramienta('posts', { negocio, url, carpeta_salida: join(tmp, `posts-r8-${caso.replace(/\W/g, '')}`), cantidad: 3 });
+    assert.equal(p.codigo, 0, JSON.stringify(p.json));
+    for (const [i, x] of p.json.posts.entries()) {
+      // Los primeros 60 px de cada post son de un solo color: ahí iba la tira de papel picado, de 66 px.
+      const { png, color } = pixeles(x.png);
+      const fondo = color(0, 0);
+      let distintos = 0;
+      for (let y = 0; y < 60; y++) for (let x2 = 0; x2 < png.width; x2 += 3) if (color(x2, y) !== fondo) distintos++;
+      assert.equal(distintos, 0, `${caso}, post ${i + 1}: la franja de arriba trae dibujo (papel picado)`);
+      if (i < 2) assert.equal(fondo, campo, `${caso}: el post ${i + 1} va (o empieza) sobre el campo de su paleta, no en crema`);
+    }
+    const hueco = huecoMayor(p.json.posts[0].png);
+    assert.ok(hueco < 150, `${caso}: hueco de ${hueco} px en el post 1 (P-F7)`);
+  }
+});
+
+test('r8 P-F3 y P-F5: el cartel conserva su papel picado y el punteado de cada precio se imprime', async () => {
+  const { PALETAS } = await import('../lib/comun.mjs');
+  // Nombres cortos y sin eslogan, para que el punteado sea lo único que cruza la hoja entre el nombre y el precio.
+  const corto = { ...DEMO, eslogan: '', productos: [{ nombre: 'Atole', precio: 10 }, { nombre: 'Elote', precio: 12 }, { nombre: 'Sope', precio: 15 }] };
+  const c = await herramienta('cartel_qr', { negocio: corto, url: 'https://cuadrilla-demo.pages.dev/', ruta_pdf: join(tmp, 'cartel-r8', 'cartel.pdf') });
+  assert.equal(c.codigo, 0, JSON.stringify(c.json));
+  const { png, color } = pixeles(c.json.png_vista);
+  // El papel picado: arriba, dentro del marco (de y = 92 a 165 en la vista a escala 2), banderitas verdes de maíz.
+  let verdes = 0;
+  for (let y = 92; y < 165; y++) for (let x = 120; x < png.width - 120; x += 2) if (cerca(color(x, y), PALETAS.comida.accion)) verdes++;
+  assert.ok(verdes > 300, `el cartel de comida sigue con papel picado (${verdes} px verdes)`);
+  // El punteado: renglones con más de 120 puntos oscuros entre 2.6 y 6.3 pulgadas. En el color de las rayas (1.5:1
+  // sobre blanco) ningún punto pasa de claro, así que no había ni uno.
+  const renglones = [];
+  for (let y = 0; y < png.height; y++) {
+    let puntos = 0, corrida = 0;
+    for (let x = 499; x <= 1210; x++) {
+      const i = (y * png.width + x) * 4;
+      if (png.data[i] + png.data[i + 1] + png.data[i + 2] < 450) corrida++;
+      else { if (corrida > 0 && corrida <= 6) puntos++; corrida = 0; }
+    }
+    if (puntos > 120) renglones.push(y);
+  }
+  const lineas = renglones.filter((y, i) => i === 0 || y - renglones[i - 1] > 4).length;
+  assert.equal(lineas, 3, `un punteado oscuro por cada uno de los 3 precios (renglones: ${renglones.join(',')})`);
+});
+
 test('servicio: la página de la estética agenda citas, con duración y precio', async () => {
   const { codigo, json } = await herramienta('armar_pagina', { negocio: ESTETICA, carpeta_salida: join(tmp, 'sitio-estetica') });
   assert.equal(codigo, 0, JSON.stringify(json));
@@ -521,7 +589,7 @@ test('b1: cada tipo y rubro tiene su paleta cerrada, y el papel picado es solo d
   for (const [k, p] of Object.entries(PALETAS)) {
     const pares = [];
     for (const t of ['tinta', 'suave', 'precio', 'accion']) for (const f of ['fondo', 'hoja']) pares.push([`${t}/${f}`, p[t], p[f]]);
-    pares.push(['sobreAccion/accion', p.sobreAccion, p.accion], ['sobreAccion/accionHonda', p.sobreAccion, p.accionHonda], ['hoja/tinta', p.hoja, p.tinta], ['precio/blanco', p.precio, '#FFFFFF']);
+    pares.push(['sobreCampo/campo', p.sobreCampo, p.campo], ['sobreAccion/accion', p.sobreAccion, p.accion], ['sobreAccion/accionHonda', p.sobreAccion, p.accionHonda], ['hoja/tinta', p.hoja, p.tinta], ['precio/blanco', p.precio, '#FFFFFF']);
     for (const [par, a, b] of pares) assert.ok(razon(a, b) >= 5, `${k} ${par}: ${razon(a, b).toFixed(2)}:1`);
   }
   // El papel picado de cada variante lleva sus colores, no los de maíz.

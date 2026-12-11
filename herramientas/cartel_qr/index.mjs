@@ -28,8 +28,7 @@ body{font-family:${p.letra};color:${p.tinta};overflow:hidden;-webkit-print-color
 .marco{position:absolute;inset:.4in;border:5pt solid ${p.precio};display:flex;flex-direction:column;align-items:center;text-align:center;padding:.3in .45in .28in;overflow:hidden}
 .picado{position:absolute;left:0;right:0;top:0;height:.4in;background:${papelPicado({ ...p, hoja: '#FFFFFF' }, 38)}}
 h1{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:${tam}pt;line-height:1;letter-spacing:-.01em;text-wrap:balance;margin-top:${p.picado ? '.38in' : '.1in'}}
-.filete{width:1.1in;height:7pt;margin-top:.14in;border-top:1.6pt solid ${p.precio};border-bottom:1.6pt solid ${p.precio};flex:none}
-.eslogan{font-family:${p.titulo};font-style:italic;font-size:20pt;line-height:1.2;margin-top:.1in;text-wrap:balance}
+.eslogan{font-family:${p.titulo};font-style:italic;font-size:20pt;line-height:1.2;margin-top:.16in;text-wrap:balance}
 .llamado{font-family:${p.titulo};font-weight:${p.pesoTitulo === 400 ? 400 : 700};font-size:34pt;line-height:1.05;margin-top:auto;padding-top:.16in}
 .qr{width:3.8in;height:3.8in;margin-top:.02in;flex:none}
 .qr svg{width:100%;height:100%;display:block}
@@ -37,7 +36,8 @@ h1{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:${tam}pt;line-h
 .precios{list-style:none;display:grid;gap:.04in;width:100%;max-width:6.2in;margin-top:auto;padding-top:.16in;text-align:left}
 .precios li{display:flex;align-items:baseline;gap:.1in;font-size:26pt;line-height:1.2}
 .precios li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.precios li i{flex:1;border-bottom:1.4pt dotted ${p.linea};min-width:.2in}
+/* el punteado une el nombre con su precio: en el color de las rayas no se imprimía */
+.precios li i{flex:1;border-bottom:1.4pt dotted ${p.suave};min-width:.2in}
 .precios b{color:${p.precio};font-variant-numeric:tabular-nums}
 .mas{font-size:14pt;color:${p.suave};margin-top:.04in}
 .pie{margin-top:auto;padding-top:.14in;border-top:1pt solid ${p.linea};width:100%;font-size:16pt;color:${p.suave}}
@@ -47,7 +47,6 @@ h1{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:${tam}pt;line-h
 </style></head><body><div class="marco">
 ${p.picado ? '<div class="picado"></div>' : ''}
 <h1>${esc(n.nombre)}</h1>
-<div class="filete"></div>
 ${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
 <p class="llamado">${w.llamadoCartel}</p>
 <div class="qr">${svgQr}</div>
