@@ -5,20 +5,27 @@ import { join, resolve } from 'node:path';
 import { correr, exigir, texto, nombreSitio } from '../lib/comun.mjs';
 import { wrangler, resumen, exigirSesion, proyectos, buscar, dominio } from '../lib/wrangler.mjs';
 
+// Un proyecto nuevo de Pages a veces responde 200 y luego 522 unos segundos: se exigen
+// SEGUIDAS respuestas 200 seguidas para que el revisor no encuentre la página caída (núcleo r3, 19:10).
+const SEGUIDAS = 3;
+
 async function esperar200(url, segundos) {
   const fin = Date.now() + segundos * 1000;
   let ultimo = 'sin respuesta';
+  let seguidas = 0;
   while (Date.now() < fin) {
     try {
-      const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10000) });
-      if (r.status === 200) return true;
+      const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10000), cache: 'no-store' });
       ultimo = `HTTP ${r.status}`;
+      seguidas = r.status === 200 ? seguidas + 1 : 0;
+      if (seguidas >= SEGUIDAS) return true;
     } catch (e) {
       ultimo = e.cause?.code || e.message;
+      seguidas = 0;
     }
     await new Promise((s) => setTimeout(s, 3000));
   }
-  throw new Error(`Publiqué, pero ${url} no respondió 200 en ${segundos} s (último: ${ultimo}).`);
+  throw new Error(`Publiqué, pero ${url} no respondió 200 ${SEGUIDAS} veces seguidas en ${segundos} s (último: ${ultimo}).`);
 }
 
 correr(async (entrada) => {
