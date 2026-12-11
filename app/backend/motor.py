@@ -230,23 +230,84 @@ class Motor:
             finally:
                 self._en_curso = None
 
+    async def _quitar_pagina(self, eid: str) -> tuple[bool | None, dict[str, Any] | None]:
+        """Núcleo r12 (r6-trampas, falla 2): la página de un encargo que falló no se queda en internet.
+
+        (None, None) si nunca se publicó; si no, (True si ya no está en internet, la fila del rastro).
+        """
+        e = self.almacen.obtener(eid)
+        ar = (e or {}).get("archivos") or {}
+        sitio = ar.get("nombre_sitio")
+        if not ar.get("url") or not sitio:
+            return None, None
+        inicio, t0 = ahora(), time.monotonic()
+        salida: dict[str, Any] = {}
+        error = ""
+        if sitio in SITIOS_RESERVADOS:  # el del video nunca se borra (publicar tampoco publica ahí)
+            error = f"{sitio} es un sitio reservado: no se borra"
+        else:
+            try:
+                salida, _ = await self.herr.correr("borrar_pagina", {"nombre_sitio": sitio})
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                error = _resumen(f"{type(exc).__name__}: {exc}", 300)
+        # «No existe un proyecto con ese nombre»: tampoco está en internet.
+        quitada = not error and (salida.get("borrado") is True or "no existe" in str(salida.get("nota", "")).lower())
+        fila = {"rol": "motor", "tarea": "pagina", "herramienta": "borrar_pagina", "inicio": inicio, "fin": ahora(),
+                "segundos": round(time.monotonic() - t0, 2), "resultado": "ok" if quitada else "error",
+                "entrada": json.dumps({"nombre_sitio": sitio}), "salida": error or _resumen(salida)}
+        return quitada, fila
+
     async def _fallar(self, eid: str, motivo: str, tid: str | None = None, rastro: str = "",
                       sin_cuota: bool = False) -> None:
+        quitada, fila_borrar = await self._quitar_pagina(eid)
+
         def fn(e):
+            ar = e["archivos"]
+            url = ar.get("url")
+            final = motivo
+            if quitada:
+                final += " Quitamos tu página de internet: no quedó nada publicado a tu nombre."
+                for k in ("url", "url_despliegue"):
+                    ar.pop(k, None)
+            elif quitada is False:
+                ultimo = e["comprobantes"][-1]["comprobante"] if e["comprobantes"] else []
+                faltas = [f"«{f['prueba']}»" for f in ultimo if f.get("resultado") != "ok"]
+                falto = (", ".join(faltas[:-1]) + " y " + faltas[-1] if len(faltas) > 1 else faltas[0]) if faltas \
+                    else "que el revisor la terminara de revisar"
+                final += f" Tu página sigue en internet, en {url}, pero no está terminada: le faltó {falto}."
             e["estado"] = "fallo"
-            e["motivo_fallo"] = motivo
+            e["motivo_fallo"] = final
             e["sin_cuota"] = sin_cuota
             e["pregunta"] = None
             # La pantalla de fallo lee el motivo del detalle de la primera tarea en fallo.
             quien = tid or next((t["id"] for t in e["tareas"] if t["estado"] in ("trabajando", "revisando")), "jefe")
-            poner_tarea(e, quien, "fallo", motivo)
-            if rastro:  # lo técnico (el nombre de la excepción) va solo al rastro, nunca a la pantalla
-                momento = ahora()
-                e["rastro"].append({"n": len(e["rastro"]) + 1, "rol": "motor", "tarea": quien, "herramienta": "motor",
-                                    "inicio": momento, "fin": momento, "segundos": 0, "resultado": "error",
-                                    "entrada": "", "salida": rastro})
+            poner_tarea(e, quien, "fallo", final)
+            # Núcleo r12: ninguna tarea queda «trabajando» o «revisando». Las que fallan llevan el mismo motivo,
+            # porque la App lo lee de la primera tarea en fallo; la App dice «Tu página sí quedó publicada»
+            # solo si la página queda en «lista».
+            for t in e["tareas"]:
+                p = t["id"]
+                if p == quien or t["estado"] in ("lista", "fallo"):
+                    continue
+                if t["estado"] == "pendiente":
+                    poner_tarea(e, p, None, "No empezó porque el encargo se detuvo.")
+                elif p == "pagina" and quitada is False:
+                    poner_tarea(e, p, "lista", f"Sigue en internet, en {url}, pero no está terminada.")
+                elif p in ("cartel", "posts") and ar.get(f"hecho_{p}") and p not in e["devoluciones_pendientes"]:
+                    poner_tarea(e, p, "lista", "Lo hizo, pero no se entregó porque el encargo se detuvo.")
+                else:
+                    poner_tarea(e, p, "fallo", final)
+            for fila, salida in ((fila_borrar, None), (None, rastro)):
+                if fila is None and salida:  # lo técnico (el nombre de la excepción) va solo al rastro
+                    momento = ahora()
+                    fila = {"rol": "motor", "tarea": quien, "herramienta": "motor", "inicio": momento,
+                            "fin": momento, "segundos": 0, "resultado": "error", "entrada": "", "salida": salida}
+                if fila is not None:
+                    e["rastro"].append({"n": len(e["rastro"]) + 1, **fila})
             if e["comprobantes"]:
-                e["entrega"] = {"resumen": motivo, "enlaces": [], "archivos": [],
+                e["entrega"] = {"resumen": final, "enlaces": [], "archivos": [],
                                 "comprobante": e["comprobantes"][-1]["comprobante"]}
         await self.almacen.cambiar(eid, fn)
 
@@ -390,7 +451,8 @@ class Motor:
         e = self.almacen.obtener(eid)
         fuente = self._fuente(e)
         cot = comparar.cotejar(e["relectura"]["productos"], (e["negocio"] or {}).get("productos") or [],
-                               e.get("confirmados"), fuente)
+                               e.get("confirmados"), fuente,
+                               [(c["pregunta"], str(c["respuesta"])) for c in self._respuestas_fuente(e)])
         dudas = cot["dudas"]
 
         def fn(e):

@@ -130,8 +130,19 @@ def _mismos(plan: list[dict], leidos: list[dict], pares: dict[int, int], confirm
     return mismos
 
 
+def _dicho(nombre: str, valor: Decimal, dichos: list[tuple[str, str]] | None) -> bool:
+    """Núcleo r12 (r6-trampas, falla 4): si el precio salió de una respuesta de la persona al jefe.
+
+    Cuenta cuando la pregunta o la respuesta nombran el producto y la respuesta trae ese precio
+    («El esquite grande a $45 y el elote preparado a $35.»).
+    """
+    clave = normalizar(nombre)
+    return bool(clave) and any(
+        f" {clave} " in f" {normalizar(p + ' ' + r)} " and valor in precios_escritos(r) for p, r in dichos or [])
+
+
 def cotejar(leidos: list[dict], plan: list[dict], confirmados: dict[str, Any] | None = None,
-            fuente: str = "tu menú") -> dict[str, Any]:
+            fuente: str = "tu menú", dichos: list[tuple[str, str]] | None = None) -> dict[str, Any]:
     """Compara la lectura del revisor con los productos del plan.
 
     *confirmados* son las respuestas de la persona, por nombre normalizado del producto:
@@ -174,8 +185,10 @@ def cotejar(leidos: list[dict], plan: list[dict], confirmados: dict[str, Any] | 
         lp = precio(q.get("precio"))
         if lp is not None and lp == pp:
             bien += 1
+            de = "Tú nos dijiste" if _dicho(p["nombre"], lp, dichos) else "El revisor leyó"
+            en = "" if de == "Tú nos dijiste" else f" en {fuente}"
             filas.append({"prueba": prueba, "resultado": "ok",
-                          "evidencia": f"El revisor leyó {pesos(lp)} en {fuente}: es el mismo precio de tu página."})
+                          "evidencia": f"{de} {pesos(lp)}{en}: es el mismo precio de tu página."})
         else:
             dudas.append({"clave": clave, "nombre": p["nombre"], "tipo": "precio", "leido": _n(lp), "plan": _n(pp)})
             leyo = f"leyó {pesos(lp)}" if lp is not None else "no pudo leer el precio"
