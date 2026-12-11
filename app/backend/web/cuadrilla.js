@@ -1,17 +1,20 @@
-// Cuadrilla · pantallas del diseño v1 conectadas a la API v1 (docs/contrato-api.md).
-// Textos de la interfaz: diseno/v1/LEEME.md, palabra por palabra. Los textos nuevos del
-// núcleo están anotados en entregas/nucleo-r2.md.
+// Cuadrilla · pantallas de la persona, conectadas a la API v1 (docs/contrato-api.md).
+// Textos: diseno/v1/LEEME.md y el pase de UX r1 (entregas/ui-r1.md, con la crítica revision/r5-plan-ux.md).
+// El grabador del video (app/pruebas/grabar_encargo.mjs) usa #texto, #foto, #enviar, #tel, #formPregunta, .opcion,
+// #otra, #libre, #c-ver y #e-piezas: no cambiarlos.
 (function () {
   'use strict';
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ZONA = 'America/Mexico_City';
 
+  // rol -> [etiqueta, icono, cómo se nombra lo que hace]
   const ROLES = {
-    jefe: ['Jefe', 'jefe'], marca: ['Marca', 'marca'], pagina: ['Página', 'pagina'],
-    cartel: ['Cartel', 'cartel'], redes: ['Redes', 'redes'], revisor: ['Revisor', 'revisor'],
+    jefe: ['Jefe', 'jefe', 'el reparto'], marca: ['Marca', 'marca', 'tu marca'], pagina: ['Página', 'pagina', 'tu página'],
+    cartel: ['Cartel', 'cartel', 'tu cartel'], redes: ['Redes', 'redes', 'tus publicaciones'], revisor: ['Revisor', 'revisor', 'la revisión'],
   };
-  const rolDe = (r) => ROLES[r] || [r.charAt(0).toUpperCase() + r.slice(1), 'lapiz'];
+  const rolDe = (r) => ROLES[r] || [r.charAt(0).toUpperCase() + r.slice(1), 'lapiz', r];
+  const etapaDe = (r) => (r === 'jefe' ? 'jefe' : r === 'revisor' ? 'revisor' : 'ayudantes');
   const ESTADO_TAREA = {
     pendiente: ['En espera', 'espera'], trabajando: ['Trabajando', null], revisando: ['En revisión', 'lupa'],
     lista: ['Lista', 'check'], fallo: ['Falló', 'x'],
@@ -21,16 +24,33 @@
     revisando: 'El revisor está comprobando todo', listo: 'Tu encargo está listo', necesita_tu_ayuda: 'Necesitamos algo de ti',
     fallo: 'No pudimos terminar tu encargo',
   };
+  // Estado del encargo en «Tus encargos»: [palabra, clase de la pastilla, icono]
+  const ESTADO_ENCARGO = {
+    recibido: ['Trabajando', 'trabajando', 'reloj'], planeando: ['Trabajando', 'trabajando', 'reloj'], trabajando: ['Trabajando', 'trabajando', 'reloj'],
+    revisando: ['En revisión', 'trabajando', 'lupa'], necesita_tu_ayuda: ['Te necesita', 'ayuda', 'pregunta'], listo: ['Listo', 'lista', 'check'],
+    fallo: ['No se pudo', 'fallo', 'x'],
+  };
+  // Lo que hizo cada herramienta, en palabras (b5 de r5-plan-ux): nunca el nombre de la herramienta.
+  const HECHO = {
+    cuadrilla_preguntar: 'Te hizo una pregunta', cuadrilla_guardar_plan: 'Repartió el trabajo', cuadrilla_armar_pagina: 'Armó tu página',
+    cuadrilla_publicar_pagina: 'La subió a internet', publicar_pagina: 'Subió tus piezas junto a tu página', cuadrilla_cartel_qr: 'Hizo tu cartel con su QR',
+    cuadrilla_posts: 'Hizo tus publicaciones', cuadrilla_guardar_lectura: 'Volvió a leer tu mensaje y tu foto', cuadrilla_comprobar: 'Comprobó cada pieza',
+    cuadrilla_devolver: 'Regresó una pieza para rehacerla',
+  };
   const PANTALLAS = ['s-pedir', 's-trabajo', 's-pregunta', 's-comprobante', 's-entrega', 's-rechazado', 's-fallo'];
 
   // ---- utilidades ----------------------------------------------------------------
-  const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: ZONA });
+  // «5:05 p.m.» sin cortarse entre la hora y el «p.m.».
+  const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: ZONA }).replace(/\s/g, '\u00a0');
+  const dia = (iso) => new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', timeZone: ZONA });
   const fechaLarga = (iso) => new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric', timeZone: ZONA }) + ', ' + hora(iso);
+  const diaHora = (iso) => (dia(iso) === dia(new Date().toISOString()) ? 'hoy' : dia(iso)) + ', ' + hora(iso);
   function fechaSello(iso) {
     const d = new Date(iso);
     const p = (o) => d.toLocaleDateString('es-MX', { ...o, timeZone: ZONA });
     return `${p({ day: '2-digit' })} ${p({ month: 'short' }).replace('.', '').toUpperCase()} ${p({ year: 'numeric' })}`;
   }
+  const y = (l) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1]);
   const direccion = (url) => String(url || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
   // Direcciones dentro de la evidencia en letra de máquina. Se buscan en el texto crudo
   // y cada trozo se escapa por separado, para no partir una entidad HTML.
@@ -47,16 +67,36 @@
     return out + esc(s.slice(i));
   }
   async function api(ruta, cuerpo) {
-    const r = await fetch(ruta, cuerpo ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) } : {});
+    let r;
+    try {
+      r = await fetch(ruta, cuerpo ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) } : {});
+    } catch (_) {
+      throw Object.assign(new Error('sin conexión'), { red: true });
+    }
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(d.error || String(r.status)), { status: r.status });
     return d;
   }
+  // Errores en palabras de la persona y con qué hacer (b9): nunca el texto del navegador ni el del servidor.
+  function humano(err, que) {
+    if (err && err.red) return 'No pudimos hablar con la cuadrilla. Revisa que Cuadrilla siga abierta en esta Mac y vuelve a intentarlo; lo que escribiste sigue aquí.';
+    if (err && (err.status === 413 || /foto|imagen/i.test(err.message))) return 'No pudimos usar esa foto. Prueba con otra o toma una nueva.';
+    if (que === 'respuesta') return 'No se mandó tu respuesta. Vuelve a intentarlo en un momento.';
+    return 'Algo falló de nuestro lado. Vuelve a intentarlo en un momento; lo que escribiste sigue aquí.';
+  }
+  function decirError(caja, t) { caja.textContent = t || ''; caja.hidden = !t; }
   const guardar = (id, datos) => { try { sessionStorage.setItem('cuadrilla:' + id, JSON.stringify(datos)); } catch (_) { /* sin espacio: no pasa nada */ } };
   const leer = (id) => { try { return JSON.parse(sessionStorage.getItem('cuadrilla:' + id) || 'null'); } catch (_) { return null; } };
-  function mostrar(id) {
+  let pantallaActual = null;
+  function mostrar(id, titulo) {
     PANTALLAS.forEach((p) => { $('#' + p).hidden = p !== id; });
-    document.title = 'Cuadrilla';
+    document.title = titulo ? `${titulo} · Cuadrilla` : 'Cuadrilla';
+    // Al cambiar de pantalla, el foco va a su título: el lector de pantalla dice dónde está la persona.
+    if (pantallaActual && pantallaActual !== id) {
+      const h = $('#' + id + ' h1');
+      if (h) h.focus({ preventScroll: true });
+    }
+    pantallaActual = id;
   }
   function anunciar(t) { if (t) $('#anuncio').textContent = t; }
   function cita(pantalla, e) {
@@ -158,15 +198,40 @@
     });
   }
 
+  // ---- Tus encargos (b8): la lista vive en este navegador (localStorage), sin cuentas ni servidor nuevo ----------
+  const MIS = 'cuadrilla:mis-encargos';
+  const misLeer = () => { try { const l = JSON.parse(localStorage.getItem(MIS) || '[]'); return Array.isArray(l) ? l.filter((x) => x && /^[\w-]+$/.test(x.id)) : []; } catch (_) { return []; } };
+  const misGuardar = (l) => { try { localStorage.setItem(MIS, JSON.stringify(l.slice(0, 8))); } catch (_) { /* sin espacio: la lista no se guarda */ } };
+  const misAgregar = (id, t, creado) => misGuardar([{ id, texto: String(t || '').slice(0, 300), creado }, ...misLeer().filter((x) => x.id !== id)]);
+  async function pintarMis() {
+    const l = misLeer(), sec = $('#misEncargos');
+    if (!l.length) { sec.hidden = true; return; }
+    let estados = null;
+    try { estados = Object.fromEntries((await api('/api/encargos')).map((e) => [e.id, e.estado])); } catch (_) { /* sin conexión: la lista sin estado */ }
+    const vivos = estados ? l.filter((x) => x.id in estados) : l;
+    if (estados && vivos.length !== l.length) misGuardar(vivos);
+    sec.hidden = !vivos.length;
+    $('#misLista').innerHTML = vivos.map((x) => {
+      const [palabra, clase, icono] = (estados && ESTADO_ENCARGO[estados[x.id]]) || ['', '', ''];
+      return `<li><a class="mi-encargo" href="#/e/${x.id}"><span class="mi-texto">${esc(x.texto)}</span><span class="mi-pie">${palabra
+        ? `<span class="estado e-${clase}"><svg class="i"><use href="#i-${icono}"/></svg>${palabra}</span>` : ''}<span class="chico suave">${x.creado ? esc(diaHora(x.creado)) : ''}</span></span>
+        <svg class="i i-flecha"><use href="#i-flecha"/></svg></a></li>`;
+    }).join('');
+  }
+
   // ---- (a) Pedir -------------------------------------------------------------------
-  const form = $('#form'), texto = $('#texto'), inputFoto = $('#foto'), aviso = $('#aviso');
+  const form = $('#form'), texto = $('#texto'), inputFoto = $('#foto'), errorPedir = $('#errorPedir');
+  let fotoDatos = null, ejemploConFoto = false, avisoFoto = '';
   montarDictado($('[data-dictado="texto"]'), texto);
-  let fotoDatos = null;
-  const AVISO_NOTA = aviso.textContent;
   const conFoto = (si) => form.classList.toggle('con-foto', si);
+  texto.addEventListener('input', () => decirError(errorPedir, ''));
   document.querySelectorAll('.ejemplo').forEach((b) => b.addEventListener('click', () => {
-    texto.value = b.dataset.texto; texto.focus();
-    if (b.dataset.foto) $('#fotoBoton').focus();
+    texto.value = b.dataset.texto;
+    decirError(errorPedir, '');
+    ejemploConFoto = !!b.dataset.foto;
+    // b6: el ejemplo de la foto abre el selector de fotos (cámara o galería); los otros dejan escribir.
+    if (ejemploConFoto && !fotoDatos) inputFoto.click();
+    else texto.focus();
   }));
   // La foto se reduce a 1600 px y JPEG antes de mandarla: pesa menos y se lee igual.
   function reducir(archivo) {
@@ -175,7 +240,7 @@
       lector.onerror = mal;
       lector.onload = () => {
         const img = new Image();
-        img.onerror = () => ok(lector.result);
+        img.onerror = () => mal(new Error('no es una imagen'));
         img.onload = () => {
           const lado = Math.max(img.width, img.height), k = Math.min(1, 1600 / lado);
           const c = document.createElement('canvas');
@@ -190,50 +255,128 @@
   }
   inputFoto.addEventListener('change', async () => {
     const f = inputFoto.files[0]; if (!f) return;
-    fotoDatos = await reducir(f);
-    $('#fotoMini').src = fotoDatos; conFoto(true);
+    try {
+      fotoDatos = await reducir(f);
+      $('#fotoMini').src = fotoDatos; conFoto(true); decirError(errorPedir, '');
+      anunciar('Tu foto está lista.');
+    } catch (_) {
+      inputFoto.value = ''; fotoDatos = null; conFoto(false);
+      decirError(errorPedir, 'No pudimos abrir esa foto. Prueba con otra o toma una nueva.');
+    }
   });
-  $('#quitarFoto').addEventListener('click', () => { inputFoto.value = ''; fotoDatos = null; conFoto(false); });
+  $('#quitarFoto').addEventListener('click', () => { inputFoto.value = ''; fotoDatos = null; conFoto(false); inputFoto.focus(); anunciar('Quitaste la foto.'); });
   async function mandar(textoEncargo, foto) {
     const cuerpo = { texto: textoEncargo.trim() || 'Te mando una foto.' };
     if (foto) cuerpo.foto = foto;
     const d = await api('/api/encargos', cuerpo);
     guardar(d.id, { texto: cuerpo.texto, foto: foto || null });
+    misAgregar(d.id, cuerpo.texto, new Date().toISOString());
     location.hash = '#/e/' + d.id;
   }
+  // «Te mando la foto…» sin foto: se avisa una vez; si vuelve a tocar sin cambiar nada, se manda igual.
+  const diceFoto = (t) => /\b(te mando|aqu[ií] (va|est[aá])|te env[ií]o|adjunto)\b.{0,40}\bfoto\b/i.test(t);
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     terminarDictado();
     if (!texto.value.trim() && !fotoDatos) {
-      aviso.textContent = 'Escribe tu encargo o manda una foto para empezar.'; aviso.style.color = 'var(--fallo)'; texto.focus(); return;
+      decirError(errorPedir, hayDictado() ? 'Escribe tu encargo, díctalo o manda una foto para empezar.' : 'Escribe tu encargo o manda una foto para empezar.');
+      texto.focus(); return;
     }
-    const boton = $('#enviar'); boton.disabled = true;
+    if (!fotoDatos && (ejemploConFoto || diceFoto(texto.value)) && avisoFoto !== texto.value) {
+      avisoFoto = texto.value;
+      decirError(errorPedir, 'Falta tu foto: toca «Mandar una foto» y elige la de tu menú. Si no tienes, toca «Hacer mi encargo» otra vez.');
+      inputFoto.focus(); return;
+    }
+    const boton = $('#enviar');
+    boton.disabled = true; boton.textContent = 'Mandando tu encargo…';
+    decirError(errorPedir, '');
     try { await mandar(texto.value, fotoDatos); }
-    catch (e) { aviso.textContent = e.message; aviso.style.color = 'var(--fallo)'; }
-    finally { boton.disabled = false; }
+    catch (e) { decirError(errorPedir, humano(e, 'encargo')); }
+    finally { boton.disabled = false; boton.textContent = 'Hacer mi encargo'; }
   });
   function pantallaPedir(params) {
     mostrar('s-pedir');
-    aviso.textContent = AVISO_NOTA; aviso.style.color = '';
+    decirError(errorPedir, '');
     if (params.get('texto') !== null) texto.value = params.get('texto');
+    pintarMis();
   }
 
   // ---- (b) Trabajando -----------------------------------------------------------------
-  const lista = $('#tareas'), molde = $('#t-tarea');
+  const molde = $('#t-tarea');
   let antes = {}, idPintado = null;
   function pastilla(estado) {
     const [t, icono] = ESTADO_TAREA[estado] || [estado, null];
     return icono ? `<svg class="i"><use href="#i-${icono}"/></svg>${t}` : `<span class="puntos" aria-hidden="true"><i></i><i></i><i></i></span>${t}`;
   }
-  function filaPrueba(f) {
+  // Qué hizo cada tarea, con su hora. Un intento que falló y luego salió no se cuenta; si es el último, «lo intenta otra vez».
+  function pasos(llamadas) {
+    const l = llamadas.filter((x, i) => x.resultado === 'ok' || !llamadas.slice(i + 1).some((z) => z.herramienta === x.herramienta && z.resultado === 'ok'));
+    return l.slice(-3).map((x) => {
+      const hecho = HECHO[x.herramienta] || 'Trabajó en su parte';
+      return `<li><time>${esc(hora(x.inicio))}</time>${x.resultado === 'ok' ? esc(hecho) : `${esc(hecho)}: no salió a la primera y lo intenta otra vez`}</li>`;
+    }).join('');
+  }
+  function ahoraTexto(e) {
+    if (e.estado === 'recibido') return 'Tu encargo está en la fila. El jefe lo toma en cuanto termine el anterior.';
+    if (e.estado === 'planeando') return 'El jefe está leyendo tu encargo para ver qué hace cada ayudante.';
+    if (e.estado === 'revisando') return 'El revisor abre tu página, lee el QR de tu cartel y revisa tus publicaciones. Si algo falla, se lo regresa al ayudante.';
+    const nombre = (t) => rolDe(t.rol)[2];
+    const haciendo = e.tareas.filter((t) => t.estado === 'trabajando' || t.estado === 'revisando').map(nombre);
+    const despues = e.tareas.filter((t) => t.estado === 'pendiente').map(nombre);
+    let s = haciendo.length ? `Ahora se ${haciendo.length > 1 || /^tus /.test(haciendo[0]) ? 'están' : 'está'} haciendo ${y(haciendo)}.` : '';
+    if (despues.length) s += ` Después: ${y(despues)}.`;
+    return s.trim();
+  }
+  // Pruebas en palabras de la persona (b4): las 6 que ella entiende arriba, las técnicas plegadas.
+  const PRUEBA_SIMPLE = {
+    'La página abre': 'Tu página abre', 'Productos y precios': 'Tus productos están con su precio', 'Servicios y precios': 'Tus servicios están con su precio',
+    'Botones de WhatsApp': 'El botón de WhatsApp lleva a tu número', 'QR del cartel': 'El código QR del cartel lleva a tu página',
+    'Cartel en PDF': 'El cartel se imprime en una hoja carta', 'Posts para redes': 'Tus publicaciones están listas y llevan tu enlace',
+  };
+  const PRUEBA_TECNICA = {
+    'Sin formularios': 'Tu página no pide datos en formularios', 'Sin recursos de terceros': 'Todo se carga desde tu propia página',
+    'Vista previa al compartir': 'Al compartir tu enlace se ve una imagen',
+  };
+  // Por qué el revisor regresó una pieza, dicho como falla (el nombre de la prueba dice lo que debía pasar).
+  const FALLA = {
+    'La página abre': 'tu página no abría', 'Productos y precios': 'faltaba un producto o un precio', 'Servicios y precios': 'faltaba un servicio o un precio',
+    'Botones de WhatsApp': 'un botón de WhatsApp no llevaba a tu número', 'QR del cartel': 'el código QR no llevaba a tu página',
+    'Cartel en PDF': 'el cartel no salió bien en PDF', 'Posts para redes': 'una publicación no estaba bien', 'Sin formularios': 'la página tenía un formulario',
+    'Sin recursos de terceros': 'la página cargaba algo de otro sitio', 'Vista previa al compartir': 'faltaba la imagen para compartir',
+  };
+  const fallaDe = (prueba) => FALLA[prueba] || (/^Precio: /.test(prueba) ? `el precio de ${prueba.slice(8)} no coincidía` : 'no pasó una de sus pruebas');
+  const esPrecio = (f) => /^(Precio|Producto): /.test(f.prueba);
+  const nombrePrueba = (f) => PRUEBA_SIMPLE[f.prueba] || PRUEBA_TECNICA[f.prueba] || f.prueba;
+  function filaPrueba(f, extra = '') {
     const ok = f.resultado === 'ok';
     return `<li data-resultado="${ok ? 'ok' : 'fallo'}"><span class="marca-prueba" aria-hidden="true"><svg class="i"><use href="#i-${ok ? 'check' : 'x'}"/></svg></span>
-      <p class="prueba-nombre">${esc(f.prueba)}</p><p class="prueba-resultado">${ok ? 'Bien' : 'No funciona'}</p>
-      <p class="prueba-evidencia">${conCodigo(f.evidencia)}</p></li>`;
+      <p class="prueba-nombre">${esc(nombrePrueba(f))}</p><p class="prueba-resultado">${ok ? 'Bien' : 'No funciona'}</p>
+      <p class="prueba-evidencia">${conCodigo(f.evidencia)}</p>${extra}</li>`;
+  }
+  // Las pruebas de precio, una por producto, van dentro de «Tus productos están con su precio».
+  function filaPrecio(f) {
+    const ok = f.resultado === 'ok', nombre = f.prueba.replace(/^(Precio|Producto): /, ''), precio = (String(f.evidencia).match(/\$\s?\d[\d.,]*/) || [''])[0];
+    return `<li data-resultado="${ok ? 'ok' : 'fallo'}"><svg class="i i-chico" aria-hidden="true"><use href="#i-${ok ? 'check' : 'x'}"/></svg>
+      <span class="precio-nombre">${esc(nombre)}${ok ? '' : `<span class="precio-mal">${esc(f.evidencia)}</span>`}</span>${ok && precio ? `<span class="precio-valor">${esc(precio)}</span>` : ''}
+      <span class="oculto">${ok ? 'bien' : 'no funciona'}</span></li>`;
+  }
+  // Reparte un comprobante: [filas de arriba (HTML), filas técnicas (HTML), cuántas técnicas]
+  function repartirPruebas(comp) {
+    const precios = comp.filter(esPrecio), resto = comp.filter((f) => !esPrecio(f));
+    const subPrecios = precios.length ? `<div class="precios"><p class="chico suave">El revisor volvió a leer cada precio en tu mensaje y tu foto:</p><ul>${precios.map(filaPrecio).join('')}</ul></div>` : '';
+    let arriba = '', tecnicas = '', n = 0, puso = false;
+    for (const f of resto) {
+      const productos = f.prueba === 'Productos y precios' || f.prueba === 'Servicios y precios';
+      if (PRUEBA_SIMPLE[f.prueba] || f.resultado !== 'ok') { arriba += filaPrueba(f, productos ? subPrecios : ''); if (productos) puso = true; }
+      else { tecnicas += filaPrueba(f); n++; }
+    }
+    if (subPrecios && !puso) arriba = filaPrueba({ prueba: 'Productos y precios', resultado: precios.every((f) => f.resultado === 'ok') ? 'ok' : 'fallo', evidencia: '' }, subPrecios) + arriba;
+    return [arriba, tecnicas, n];
   }
   function pantallaTrabajo(e, rastro) {
-    mostrar('s-trabajo'); cita('s-trabajo', e);
-    if (idPintado !== e.id) { lista.innerHTML = ''; antes = {}; idPintado = e.id; $('#titular').dataset.estado = ''; }
+    mostrar('s-trabajo', TITULAR[e.estado]); cita('s-trabajo', e);
+    const relevo = $('#relevo');
+    if (idPintado !== e.id) { relevo.querySelectorAll('.tareas').forEach((l) => { l.innerHTML = ''; }); antes = {}; idPintado = e.id; $('#titular').dataset.estado = ''; }
     const avisos = [];
     const listas = e.tareas.filter((t) => t.estado === 'lista').length;
     const titular = $('#titular');
@@ -241,48 +384,65 @@
     titular.dataset.estado = e.estado; titular.textContent = TITULAR[e.estado] || e.estado;
     const repartidas = e.tareas.length > 1;
     $('#subtitulo').textContent = repartidas
-      ? `Empezó a las ${hora(e.creado)} · ${listas} de ${e.tareas.length} tareas listas`
+      ? `Empezó a las ${hora(e.creado)} · ${listas} de ${e.tareas.length} partes listas`
       : `Empezó a las ${hora(e.creado)}`;
     $('#tramos').innerHTML = repartidas ? e.tareas.map((t) => `<span data-estado="${esc(t.estado)}"></span>`).join('') : '';
+    $('#ahora').textContent = ahoraTexto(e);
     const llamadas = (rastro && rastro.herramientas) || [];
+    const comps = (rastro && rastro.comprobantes) || [];
+    const ultimo = comps[comps.length - 1];
+    const devueltas = ((rastro && rastro.devoluciones) || []).filter(() => ultimo && !ultimo.todo_ok);
     e.tareas.forEach((t) => {
-      let li = lista.querySelector(`[data-id="${CSS.escape(t.id)}"]`);
+      const lista = relevo.querySelector(`[data-etapa="${etapaDe(t.rol)}"] .tareas`);
+      let li = relevo.querySelector(`.tarea[data-id="${CSS.escape(t.id)}"]`);
       if (!li) { li = molde.content.firstElementChild.cloneNode(true); li.dataset.id = t.id; lista.append(li); }
       const [rol, icono] = rolDe(t.rol);
       li.querySelector('.tarea-rol').textContent = rol;
       li.querySelector('.icono-caja use').setAttribute('href', `#i-${icono}`);
       li.querySelector('.tarea-titulo').textContent = t.titulo;
-      li.querySelector('.tarea-detalle').textContent = t.detalle;
+      // motor.py:979 pone el motivo técnico del revisor en el detalle; la tarjeta ya dice el motivo en palabras
+      // (tarea-devuelta), así que aquí basta con decir qué pasa ahora. shortcut: quitar cuando el motor aplique M6 (entregas/ui-r1-textos.md).
+      const rehace = t.estado === 'trabajando' && /^El revisor devolvió esta pieza para rehacerla:/.test(t.detalle);
+      li.querySelector('.tarea-detalle').textContent = rehace ? 'La está haciendo otra vez.' : t.detalle;
       li.querySelector('.estado').innerHTML = pastilla(t.estado);
-      // Rastro: las herramientas reales que usó esta tarea, con su hora.
       const suyas = llamadas.filter((x) => x.tarea === t.id);
-      const h = li.querySelector('.tarea-herramientas');
-      h.hidden = !suyas.length;
-      h.textContent = suyas.length ? 'Herramientas: ' + suyas.map((x) => `${x.herramienta.replace(/^cuadrilla_/, '')}${x.resultado === 'ok' ? '' : ' (error)'} ${hora(x.inicio)}`).join(' · ') : '';
+      const p = li.querySelector('.tarea-pasos');
+      p.hidden = !suyas.length; p.innerHTML = suyas.length ? pasos(suyas) : '';
+      // El revisor se lo regresó: se nota en la tarjeta del ayudante, con la prueba que no pasó.
+      const dev = t.estado !== 'lista' && devueltas.filter((d) => d.tarea === t.id).pop();
+      const pd = li.querySelector('.tarea-devuelta');
+      pd.hidden = !dev;
+      if (dev) pd.querySelector('span').textContent = dev.origen === 'persona' ? 'Lo rehace con el precio que confirmaste.'
+        : `El revisor se lo regresó porque ${fallaDe(String(dev.motivo || '').split(':')[0].trim())}.`;
+      li.classList.toggle('devuelta', !!dev);
       if (antes[t.id] && antes[t.id] !== t.estado) {
         avisos.push(`${rol}: ${(ESTADO_TAREA[t.estado] || [t.estado])[0]}`);
         if (t.estado === 'lista') { li.classList.remove('recien'); void li.offsetWidth; li.classList.add('recien'); }
       }
       li.dataset.estado = t.estado; antes[t.id] = t.estado;
     });
-    lista.querySelectorAll('.tarea-hueco').forEach((x) => x.remove());
-    if (e.tareas.length < 2) lista.insertAdjacentHTML('beforeend', '<li class="tarea-hueco">Las tareas van a aparecer aquí en cuanto el jefe reparta el trabajo.</li>');
-    // Lo que encontró el revisor: el último comprobante con fallas, mientras se rehace.
-    const comps = (rastro && rastro.comprobantes) || [];
-    const ultimo = comps[comps.length - 1];
+    relevo.querySelector('[data-etapa="ayudantes"] .tarea-hueco').hidden = e.tareas.some((t) => etapaDe(t.rol) === 'ayudantes');
+    relevo.querySelector('[data-etapa="revisor"]').hidden = !e.tareas.some((t) => t.rol === 'revisor') && e.tareas.length < 2;
+    // Lo que regresó el revisor, mientras se rehace: solo lo que no pasó.
     const hall = $('#hallazgos');
-    hall.hidden = !(ultimo && !ultimo.todo_ok);
-    if (!hall.hidden) hall.querySelector('.pruebas').innerHTML = ultimo.comprobante.map(filaPrueba).join('');
+    const malas = ultimo && !ultimo.todo_ok ? ultimo.comprobante.filter((f) => f.resultado !== 'ok') : [];
+    hall.hidden = !malas.length;
+    if (malas.length) hall.querySelector('.pruebas').innerHTML = malas.map((f) => filaPrueba(f)).join('');
     anunciar(avisos.join('. '));
   }
 
   // ---- (c) Pregunta -------------------------------------------------------------------
   let preguntaPintada = null;
+  // «$28, lo escribiste tú»: el precio en grande y de dónde sale en chico (b10). La coma queda en el texto del botón.
+  function opcionHtml(o) {
+    const m = String(o).match(/^(\$\s?\d[\d.,]*)\s*,\s*(.+)$/);
+    const dentro = m ? `<b>${esc(m[1])}</b><span class="oculto">, </span><span class="opcion-origen">${esc(m[2])}</span>` : `<b>${esc(o)}</b>`;
+    return `<button type="button" class="opcion" data-respuesta="${esc(o)}"><span class="opcion-texto">${dentro}</span><svg class="i i-flecha" aria-hidden="true"><use href="#i-flecha"/></svg></button>`;
+  }
   function pantallaPregunta(e) {
-    mostrar('s-pregunta'); cita('s-pregunta', e);
+    mostrar('s-pregunta', 'Necesitamos algo de ti'); cita('s-pregunta', e);
     const p = e.pregunta || { texto: '', opciones: [] };
-    // Mientras la persona responde, nada avanza: lo que no está listo está «en espera», como en el
-    // diseño (pregunta.html). Antes, con la pregunta del revisor, salía «Página: trabajando» con el ícono de pausa.
+    // Mientras la persona responde, nada avanza: lo que no está listo está «en espera».
     $('#enPausa').innerHTML = e.tareas.map((t) => {
       const rol = rolDe(t.rol)[0];
       if (t.estado === 'lista') return `<li class="l-ok"><svg class="i"><use href="#i-check"/></svg>${esc(rol)}: lista</li>`;
@@ -293,54 +453,64 @@
     preguntaPintada = clave;
     const m = p.texto.match(/^[^?]*\?/);
     const grande = m ? m[0].trim() : p.texto, resto = m ? p.texto.slice(m[0].length).trim() : '';
-    // «Otro precio» lo da ya «Escribir otra respuesta» del diseño: aquí no sale como botón (la API lo conserva).
+    // «Otro precio» lo da ya «Escribir otra respuesta»: aquí no sale como botón (la API lo conserva).
     const opciones = (p.opciones || []).filter((o) => !/^otro precio$/i.test(String(o).trim()));
     const esTel = !(p.opciones || []).length && /whatsapp|tel[eé]fono|n[uú]mero/i.test(p.texto);
-    let h = `<p class="antetitulo">${p.de === 'revisor' ? 'El revisor te pregunta:' : 'El jefe de cuadrilla te pregunta:'}</p>
-      <h1 class="titulo-grande" id="p-texto" style="margin-top:8px">${esc(grande)}</h1>${resto ? `<p>${esc(resto)}</p>` : ''}`;
+    let h = `<p class="antetitulo">${p.de === 'revisor' ? '<svg class="i i-chico"><use href="#i-revisor"/></svg>El revisor te pregunta:' : '<svg class="i i-chico"><use href="#i-jefe"/></svg>El jefe de cuadrilla te pregunta:'}</p>
+      <h1 class="titulo-grande" id="p-texto" tabindex="-1">${esc(grande)}</h1>${resto ? `<p class="pregunta-resto">${esc(resto)}</p>` : ''}`;
     if (esTel) {
       h += `<p class="aviso-publico chico"><svg class="i i-chico"><use href="#i-ojo"/></svg>Este número se va a ver en tu página y en tu cartel.</p>
         <label class="oculto" for="tel">Tu número de WhatsApp, 10 dígitos</label>
         <div class="campo-tel"><span aria-hidden="true">+52</span>
-          <input id="tel" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="10 dígitos" maxlength="14"></div>
+          <input id="tel" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="10 dígitos" maxlength="14" aria-describedby="ayudaTel"></div>
         <p class="ayuda-campo chico" id="ayudaTel">Escribe los 10 dígitos, sin el +52.</p>
         <div class="pregunta-acciones"><button class="boton boton-principal boton-ancho" type="submit">Usar este número</button></div>`;
     } else {
       if (opciones.length) {
-        h += `<div class="opciones" role="group" aria-label="Elige una respuesta">${opciones.map((o) =>
-          `<button type="button" class="opcion" data-respuesta="${esc(o)}">${esc(o)}<svg class="i i-flecha"><use href="#i-flecha"/></svg></button>`).join('')}</div>
-          <button type="button" class="boton-texto" id="otra" style="margin-top:8px" aria-expanded="false" aria-controls="masRespuesta">Escribir otra respuesta</button>`;
+        h += `<div class="opciones" role="group" aria-label="Elige una respuesta">${opciones.map(opcionHtml).join('')}</div>
+          <button type="button" class="boton-texto" id="otra" aria-expanded="false" aria-controls="masRespuesta">Escribir otra respuesta</button>`;
       }
       h += `<div class="mas-respuesta" id="masRespuesta" ${opciones.length ? 'hidden' : ''}>
-          <label class="oculto" for="libre">Tu respuesta</label>
+          <label class="${opciones.length ? 'oculto' : 'etiqueta-campo'}" for="libre">Tu respuesta</label>
           <input class="campo-texto" id="libre" type="text" maxlength="1000" placeholder="Escribe aquí tu respuesta">
           <div class="dictado dictado-respuesta" data-dictado="libre" hidden>
-            <button type="button" class="boton-dictar" data-dictar aria-describedby="dictadoNotaLibre"><svg class="i"><use href="#i-microfono"/></svg><span>Dictar</span></button>
+            <button type="button" class="boton-medio boton-dictar" data-dictar aria-describedby="dictadoNotaLibre"><svg class="i"><use href="#i-microfono"/></svg><span>Dictar</span></button>
             <p class="dictado-estado chico" role="status"></p>
             <p class="dictado-nota chico" id="dictadoNotaLibre">Tu navegador convierte tu voz en texto.</p>
           </div>
-          <button class="boton boton-principal boton-ancho" type="submit" style="margin-top:12px">Mandar mi respuesta</button></div>`;
+          <button class="boton boton-principal boton-ancho" type="submit">Mandar mi respuesta</button></div>`;
     }
+    h += '<p class="error-caja" id="errorPregunta" role="alert" hidden></p>';
     const f = $('#formPregunta');
     terminarDictado();
     f.innerHTML = h;
     montarDictado(f.querySelector('[data-dictado="libre"]'), f.querySelector('#libre'));
+    const errorP = $('#errorPregunta');
     const responder = async (r) => {
       terminarDictado();
-      try { await api(`/api/encargos/${e.id}/respuesta`, { respuesta: r }); preguntaPintada = null; refrescar(); }
-      catch (err) { alert(err.message); }
+      decirError(errorP, '');
+      f.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      try { await api(`/api/encargos/${e.id}/respuesta`, { respuesta: r }); preguntaPintada = null; anunciar('Respuesta mandada. La cuadrilla sigue.'); refrescar(); }
+      catch (err) {
+        f.querySelectorAll('button').forEach((b) => { b.disabled = false; b.removeAttribute('aria-pressed'); });
+        if (err.status === 409) { preguntaPintada = null; refrescar(); return; } // ya se contestó: la pantalla sigue sola
+        decirError(errorP, humano(err, 'respuesta'));
+      }
     };
     f.onsubmit = (ev) => {
       ev.preventDefault();
       if (esTel) {
         const tel = $('#tel'), ayuda = $('#ayudaTel'), d = tel.value.replace(/\D/g, '');
         if (d.length !== 10) {
-          ayuda.textContent = 'Faltan números: escribe los 10 dígitos de tu WhatsApp.'; ayuda.style.color = 'var(--fallo)';
+          ayuda.textContent = d.length > 10 ? 'Sobran números: escribe solo los 10 dígitos de tu WhatsApp, sin el +52.' : 'Faltan números: escribe los 10 dígitos de tu WhatsApp.';
+          ayuda.classList.add('ayuda-error');
           tel.setAttribute('aria-invalid', 'true'); tel.focus(); return;
         }
         responder(d);
       } else {
-        const v = $('#libre').value.trim(); if (v) responder(v);
+        const libre = $('#libre'), v = libre.value.trim();
+        if (v) responder(v);
+        else { decirError(errorP, 'Escribe tu respuesta para mandarla.'); libre.focus(); }
       }
     };
     f.querySelectorAll('.opcion').forEach((b) => b.addEventListener('click', () => { b.setAttribute('aria-pressed', 'true'); responder(b.dataset.respuesta); }));
@@ -351,7 +521,7 @@
   // ---- (d) Comprobante ------------------------------------------------------------------
   function cuenta(comp) { return { ok: comp.filter((f) => f.resultado === 'ok').length, total: comp.length }; }
   function pantallaComprobante(e) {
-    mostrar('s-comprobante');
+    mostrar('s-comprobante', 'Comprobante del revisor');
     const comp = (e.entrega && e.entrega.comprobante) || [];
     const { ok, total } = cuenta(comp), malas = total - ok;
     $('#c-titulo').textContent = malas === 0 ? 'Revisé tu encargo y todo funciona'
@@ -359,7 +529,12 @@
     $('#c-encargo').textContent = `«${e.texto}»`;
     $('#c-fecha').textContent = fechaLarga(e.actualizado);
     $('#c-resultado').textContent = `${ok} de ${total} pruebas bien`;
-    $('#c-pruebas').innerHTML = comp.map(filaPrueba).join('');
+    const [arriba, tecnicas, n] = repartirPruebas(comp);
+    $('#c-pruebas').innerHTML = arriba;
+    const det = $('#c-tecnicas');
+    det.hidden = !n;
+    $('#c-tecnicas-titulo').textContent = `Pruebas técnicas (${n})${n ? ' · todas bien' : ''}`;
+    det.querySelector('.pruebas').innerHTML = tecnicas;
     const sello = $('#c-sello');
     sello.hidden = malas !== 0;
     const largo = new Date(e.actualizado).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric', timeZone: ZONA });
@@ -367,6 +542,9 @@
     $('#c-sello-texto').innerHTML = `${ok} de ${total}<br>${esc(fechaSello(e.actualizado))}`;
     $('#c-ver').href = `#/e/${e.id}/entrega`;
   }
+  // Al guardar o imprimir, el comprobante sale completo, con las pruebas técnicas abiertas.
+  $('#c-guardar').addEventListener('click', () => window.print());
+  window.addEventListener('beforeprint', () => { $('#c-tecnicas').open = true; });
 
   // ---- (e) Entrega ------------------------------------------------------------------------
   async function compartir(titulo, url) {
@@ -383,10 +561,28 @@
     } catch (_) { /* sin compartir archivos: se usa el respaldo */ }
     respaldo();
   }
-  function descargar(urls) {
-    urls.forEach((u, i) => setTimeout(() => {
-      const a = document.createElement('a'); a.href = u; a.download = u.split('/').pop() || ''; document.body.append(a); a.click(); a.remove();
-    }, i * 400));
+  // Copiar con aviso (b15): portapapeles, o el método viejo; si nada sirve, se dice cómo copiarlo a mano.
+  async function copiar(t) {
+    try { await navigator.clipboard.writeText(t); return true; } catch (_) { /* sigue el método viejo */ }
+    const a = document.createElement('textarea');
+    a.value = t; a.setAttribute('readonly', ''); a.style.position = 'fixed'; a.style.opacity = '0';
+    document.body.append(a); a.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+    a.remove();
+    return ok;
+  }
+  function botonCopiar(b, t, listo, aviso) {
+    b.addEventListener('click', async () => {
+      const s = b.querySelector('span'), antes = s.textContent;
+      const nota = aviso();
+      if (await copiar(t)) {
+        s.textContent = listo; nota.hidden = true; anunciar(listo);
+        setTimeout(() => { s.textContent = antes; }, 2500);
+      } else {
+        nota.hidden = false;
+      }
+    });
   }
   // «El revisor volvió a leer tu menú: 6 de 6 precios coinciden.», del detalle final del revisor.
   function releyo(e) {
@@ -395,7 +591,7 @@
     return i >= 0 ? rev.detalle.slice(i) + ' ' : '';
   }
   function pantallaEntrega(e) {
-    mostrar('s-entrega');
+    mostrar('s-entrega', 'Tu encargo está listo');
     const en = e.entrega || { resumen: '', enlaces: [], archivos: [], comprobante: [] };
     const { ok, total } = cuenta(en.comprobante || []);
     $('#e-marca span').textContent = `Revisado: ${ok} de ${total} pruebas bien`;
@@ -407,80 +603,90 @@
     const pdf = local(en.archivos.find((a) => a.tipo === 'pdf'));
     const vista = local(en.archivos.find((a) => a.tipo === 'vista'));
     const posts = en.archivos.filter((a) => a.tipo === 'png' || a.tipo === 'jpg').map(local);
+    const servicio = e.tipo === 'servicio';
     let h = '';
     en.enlaces.forEach((l, i) => {
       h += `<section class="tarjeta pieza pieza-pagina" aria-labelledby="p-pagina-${i}">
         <div class="pieza-vista" aria-hidden="true"><div class="cel cel-real"><iframe src="${esc(l.url)}" title="" tabindex="-1" loading="lazy" sandbox=""></iframe></div></div>
-        <div class="pila"><div><h2 id="p-pagina-${i}">${esc(l.titulo)}</h2><span class="direccion">${esc(direccion(l.url))}</span></div>
-          <p class="suave">${e.tipo === 'servicio' ? 'Mándala a tus clientes. Desde ahí ven tus servicios y te piden cita por WhatsApp.' : 'Mándala a tus clientes. Desde ahí ven lo que vendes y te piden por WhatsApp.'}</p>
+        <div class="pila"><div><h2 id="p-pagina-${i}">${esc(l.titulo)}</h2><span class="direccion" id="dir-${i}">${esc(direccion(l.url))}</span></div>
+          <p class="suave">${servicio ? 'Mándala a tus clientes. Desde ahí ven tus servicios y te piden cita por WhatsApp.' : 'Mándala a tus clientes. Desde ahí ven lo que vendes y te piden por WhatsApp.'}</p>
           <div class="botones">
-            <a class="boton boton-principal" href="${esc(l.url)}" target="_blank" rel="noopener" style="flex-basis:100%"><svg class="i"><use href="#i-abrir"/></svg>Abrir mi página</a>
+            <a class="boton boton-principal boton-abrir" href="${esc(l.url)}" target="_blank" rel="noopener"><svg class="i"><use href="#i-abrir"/></svg>Abrir mi página</a>
             <button type="button" class="boton boton-secundario" data-compartir="${esc(l.url)}" data-titulo="${esc(l.titulo)}"><svg class="i"><use href="#i-compartir"/></svg>Compartir</button>
-            <button type="button" class="boton boton-secundario" data-copiar="${esc(l.url)}"><svg class="i"><use href="#i-copiar"/></svg><span>Copiar enlace</span></button>
+            <button type="button" class="boton boton-secundario" data-copiar="${esc(l.url)}" data-dir="dir-${i}"><svg class="i"><use href="#i-copiar"/></svg><span>Copiar enlace</span></button>
           </div>
-          <p class="chico suave"><svg class="i i-chico" style="display:inline;vertical-align:-3px;margin-right:6px"><use href="#i-ojo"/></svg>Tu página es pública: cualquiera con el enlace la puede ver.</p></div></section>`;
+          <p class="nota-copiar chico" role="alert" hidden>No se pudo copiar solo. Mantén presionada la dirección de arriba y elige «Copiar».</p>
+          <p class="chico suave nota-icono"><svg class="i i-chico"><use href="#i-ojo"/></svg>Tu página es pública: cualquiera con el enlace la puede ver.</p></div></section>`;
     });
     if (pdf) {
       h += `<section class="tarjeta pieza pieza-cartel" aria-labelledby="p-cartel">
         <div class="pieza-vista" aria-hidden="true">${vista ? `<img class="cartel-real" src="${esc(vista.url)}" alt="">` : ''}</div>
-        <div><h2 id="p-cartel">Cartel con QR para imprimir</h2><p class="suave" style="margin-top:4px">Tamaño carta. Pégalo en tu negocio: quien lo escanee llega a tu página.</p></div>
+        <div><h2 id="p-cartel">Cartel con QR para imprimir</h2><p class="suave">Tamaño carta. Pégalo en tu ${servicio ? 'local' : 'puesto'}: quien lo escanee llega a tu página.</p></div>
         <div class="botones">
           <a class="boton boton-secundario" href="${esc(pdf.url)}" download><svg class="i"><use href="#i-descargar"/></svg>Descargar cartel (PDF)</a>
           <button type="button" class="boton boton-secundario" data-compartir-archivos="cartel"><svg class="i"><use href="#i-compartir"/></svg>Compartir</button>
         </div></section>`;
     }
     if (posts.length) {
-      const n = posts.length;
+      const n = posts.length, conTexto = posts.some((p) => p.texto);
       h += `<section class="tarjeta pieza pieza-posts" aria-labelledby="p-posts">
-        <div class="pieza-vista" aria-hidden="true"><div class="fila-posts">${posts.map((p) => `<img class="post-real" src="${esc(p.url)}" alt="">`).join('')}</div></div>
-        <div><h2 id="p-posts">${n} publicaciones para tus redes</h2><p class="suave" style="margin-top:4px">Imagen y texto listos para Facebook, Instagram o tu estado de WhatsApp.</p></div>
-        <div class="botones">
-          <button type="button" class="boton boton-secundario" data-descargar-posts><svg class="i"><use href="#i-descargar"/></svg>Descargar las ${n}</button>
-          <button type="button" class="boton boton-secundario" data-compartir-archivos="posts"><svg class="i"><use href="#i-compartir"/></svg>Compartir</button>
-        </div></section>`;
+        <div><h2 id="p-posts">${n} publicaciones para tus redes</h2><p class="suave">Imágenes listas para Facebook, Instagram o tu estado de WhatsApp.${conTexto ? ' Cada una trae su texto para copiar y pegar.' : ''}</p></div>
+        <ol class="lista-posts">${posts.map((p, i) => `<li class="post-uno">
+          <img class="post-real" src="${esc(p.url)}" alt="Publicación ${i + 1}">
+          ${p.texto ? `<p class="post-texto">${esc(p.texto)}</p>` : ''}
+          <div class="botones">
+            ${p.texto ? `<button type="button" class="boton boton-secundario" data-copiar-texto="${i}"><svg class="i"><use href="#i-copiar"/></svg><span>Copiar texto</span></button>` : ''}
+            <a class="boton boton-secundario" href="${esc(p.url)}" download aria-label="Descargar la publicación ${i + 1}"><svg class="i"><use href="#i-descargar"/></svg>Descargar</a>
+          </div>
+          <p class="nota-copiar chico" role="alert" hidden>No se pudo copiar solo. Mantén presionado el texto y elige «Copiar».</p></li>`).join('')}</ol>
+        <div class="botones"><button type="button" class="boton boton-secundario" data-compartir-archivos="posts"><svg class="i"><use href="#i-compartir"/></svg>Compartir las ${n}</button></div></section>`;
     }
+    const todoBien = total > 0 && ok === total;
     h += `<section class="tarjeta pieza pieza-comprobante" aria-labelledby="p-comp">
       <div class="comprobante-corto"><span class="marca-prueba" aria-hidden="true"><svg class="i"><use href="#i-revisor"/></svg></span>
-        <div><h2 id="p-comp">El revisor comprobó ${ok} de ${total} pruebas</h2><p class="chico suave">${esc(releyo(e))}La página abre, el botón lleva a tu WhatsApp y el QR lleva a tu página.</p></div></div>
+        <div><h2 id="p-comp">El revisor comprobó ${ok} de ${total} pruebas</h2><p class="chico suave">${esc(releyo(e))}${todoBien
+          ? 'La página abre, el botón lleva a tu WhatsApp y el QR lleva a tu página.' : 'Mira en el comprobante qué no funcionó.'}</p></div></div>
       <a class="boton boton-secundario" href="#/e/${esc(e.id)}">Ver comprobante</a></section>`;
     const cont = $('#e-piezas');
     cont.innerHTML = h;
     const pagina = en.enlaces[0];
     cont.querySelectorAll('[data-compartir]').forEach((b) => b.addEventListener('click', () => compartir(b.dataset.titulo, b.dataset.compartir)));
-    cont.querySelectorAll('[data-copiar]').forEach((b) => b.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(b.dataset.copiar); } catch (_) { return; }
-      const s = b.querySelector('span'); s.textContent = 'Enlace copiado'; setTimeout(() => { s.textContent = 'Copiar enlace'; }, 2000);
+    cont.querySelectorAll('[data-copiar]').forEach((b) => botonCopiar(b, b.dataset.copiar, 'Enlace copiado', () => {
+      // Si no se pudo copiar, la dirección queda seleccionada para copiarla a mano.
+      const d = document.getElementById(b.dataset.dir), r = document.createRange();
+      r.selectNodeContents(d); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      return b.closest('.pila').querySelector('.nota-copiar');
     }));
+    cont.querySelectorAll('[data-copiar-texto]').forEach((b) => botonCopiar(b, posts[Number(b.dataset.copiarTexto)].texto, 'Texto copiado',
+      () => b.closest('.post-uno').querySelector('.nota-copiar')));
     const respaldoPagina = () => pagina && compartir(pagina.titulo, pagina.url);
     cont.querySelectorAll('[data-compartir-archivos]').forEach((b) => b.addEventListener('click', () => {
       const urls = b.dataset.compartirArchivos === 'cartel' ? [pdf.url] : posts.map((p) => p.url);
       compartirArchivos(urls, b.dataset.compartirArchivos === 'cartel' ? 'Cartel con QR para imprimir' : 'Publicaciones para tus redes', respaldoPagina);
     }));
-    const dp = cont.querySelector('[data-descargar-posts]');
-    if (dp) dp.addEventListener('click', () => descargar(posts.map((p) => p.url)));
   }
 
   // ---- (f) Rechazo y fallo -----------------------------------------------------------------
   function pantallaRechazado(e) {
-    mostrar('s-rechazado');
+    mostrar('s-rechazado', 'Este encargo no lo podemos hacer');
     $('#r-motivo').textContent = e.tareas[0].detalle;
     $('#r-texto').textContent = `Tu encargo: «${e.texto}»`;
     $('#r-cambiar').href = '#/pedir?texto=' + encodeURIComponent(e.texto);
   }
   function pantallaFallo(e) {
-    mostrar('s-fallo');
+    mostrar('s-fallo', 'No pudimos terminar tu encargo');
     const mala = e.tareas.find((t) => t.estado === 'fallo');
-    $('#f-motivo').textContent = mala ? mala.detalle : '';
+    $('#f-motivo').textContent = mala ? mala.detalle : 'Algo se detuvo y la cuadrilla no pudo seguir.';
     const comp = (e.entrega && e.entrega.comprobante) || [];
     $('#f-revisor').hidden = !comp.length;
-    $('#f-pruebas').innerHTML = comp.map(filaPrueba).join('');
+    $('#f-pruebas').innerHTML = comp.filter((f) => f.resultado !== 'ok').map((f) => filaPrueba(f)).join('');
     $('#f-tareas').innerHTML = e.tareas.map((t) => {
       const [rol, icono] = rolDe(t.rol);
-      let caja = 'class="icono-caja caja-espera"', est = 'e-pendiente', ic = 'espera';
+      let caja = 'icono-caja caja-espera', est = 'e-pendiente', ic = 'espera';
       let palabra = t.estado === 'pendiente' ? 'No empezó' : (ESTADO_TAREA[t.estado] || [t.estado])[0];
-      if (t.estado === 'lista') { caja = 'class="icono-caja" style="background:var(--tinte-ok);color:var(--ok)"'; est = 'e-lista'; ic = 'check'; palabra = 'Lista'; }
-      if (t.estado === 'fallo') { caja = 'class="icono-caja" style="background:var(--tinte-fallo);color:var(--fallo)"'; est = 'e-fallo'; ic = 'x'; palabra = 'Falló'; }
-      return `<li><span ${caja}><svg class="i"><use href="#i-${icono}"/></svg></span>${esc(rol)}<span class="estado ${est}"><svg class="i"><use href="#i-${ic}"/></svg>${palabra}</span></li>`;
+      if (t.estado === 'lista') { caja = 'icono-caja caja-ok'; est = 'e-lista'; ic = 'check'; palabra = 'Lista'; }
+      if (t.estado === 'fallo') { caja = 'icono-caja caja-fallo'; est = 'e-fallo'; ic = 'x'; palabra = 'Falló'; }
+      return `<li><span class="${caja}"><svg class="i"><use href="#i-${icono}"/></svg></span>${esc(rol)}<span class="estado ${est}"><svg class="i"><use href="#i-${ic}"/></svg>${palabra}</span></li>`;
     }).join('');
     const pag = e.tareas.find((t) => t.rol === 'pagina');
     const publicada = pag && (pag.estado === 'lista' || pag.estado === 'revisando');
@@ -488,9 +694,13 @@
       ? 'Tu página sí quedó publicada. Si lo intentas otra vez, usamos el mismo texto y la misma foto.'
       : 'No se publicó nada a tu nombre. Si lo intentas otra vez, usamos el mismo texto y la misma foto.';
     $('#f-cambiar').href = '#/pedir?texto=' + encodeURIComponent(e.texto);
+    const errorF = $('#errorFallo');
+    decirError(errorF, '');
     $('#f-otra').onclick = async () => {
       const g = leer(e.id) || { texto: e.texto, foto: null };
-      try { await mandar(g.texto, g.foto); } catch (err) { alert(err.message); }
+      const b = $('#f-otra');
+      b.disabled = true;
+      try { await mandar(g.texto, g.foto); } catch (err) { decirError(errorF, humano(err, 'encargo')); } finally { b.disabled = false; }
     };
   }
 
@@ -501,7 +711,7 @@
     const [ruta, consulta] = location.hash.replace(/^#/, '').split('?');
     const params = new URLSearchParams(consulta || '');
     const m = (ruta || '').match(/^\/e\/([\w-]+)(\/entrega)?$/);
-    if (!m) { pantallaPedir(params); return; }
+    if (!m) { $('#sinConexion').hidden = true; pantallaPedir(params); return; }
     const id = m[1];
     let e, rastro = null;
     try {
@@ -509,8 +719,12 @@
       if (!['listo', 'fallo'].includes(e.estado)) rastro = await api(`/api/encargos/${id}/rastro`).catch(() => null);
     } catch (err) {
       if (err.status === 404) { location.hash = '#/'; return; }
+      // Sin conexión con la App: se dice y se sigue intentando, sin perder la pantalla.
+      $('#sinConexion').hidden = false;
       reloj = setTimeout(refrescar, 3000); return;
     }
+    $('#sinConexion').hidden = true;
+    if (!misLeer().some((x) => x.id === e.id)) misAgregar(e.id, e.texto, e.creado);
     if (e.estado === 'necesita_tu_ayuda') pantallaPregunta(e);
     else if (e.estado === 'listo') (m[2] ? pantallaEntrega : pantallaComprobante)(e);
     else if (e.estado === 'fallo') (e.rechazado === true ? pantallaRechazado : pantallaFallo)(e);
