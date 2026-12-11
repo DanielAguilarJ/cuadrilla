@@ -454,7 +454,7 @@ export function crear(caja, opciones) {
   const matOk = new MeshBasicMaterial(Object.assign({ map: texSello('REVISADO', '#146C3A', 1) }, tinta));
   const matMal = new MeshBasicMaterial(Object.assign({ map: texSello('NO PASA', '#B3261E', 2) }, tinta));
   function ponerMarcas(nombre, padre, x, y, z) {
-    const geo = new CircleGeometry(0.21, 40); // el doble que la palomita de antes
+    const geo = new CircleGeometry(0.26, 40); // más del doble que la palomita de antes (0.12)
     const ok = new Mesh(geo, matOk), mal = new Mesh(geo, matMal);
     [ok, mal].forEach((m) => { m.position.set(x, y, z); m.rotation.z = (8 * Math.PI) / 180; m.scale.setScalar(0.001); padre.add(m); });
     marcas[nombre] = { ok, mal, vOk: 0, vMal: 0 };
@@ -766,7 +766,8 @@ export function crear(caja, opciones) {
         const ruta = [casa('revisor')];
         const nodos = [];
         let s = 0, prev = ruta[0];
-        const VEL = 6, PARADA = 0.6;
+        const VEL = 6, PARADA = modo === 'angosto' ? 0.85 : 0.6;
+        let enCuadro = null;
         const ir = (p, extra) => { s += Math.hypot(p.x - prev.x, p.z - prev.z) / VEL; nodos.push(Object.assign({ t: s, p }, extra)); prev = p; };
         ir({ x: prev.x, z: D.pasillo });
         orden.forEach((pz) => {
@@ -788,6 +789,9 @@ export function crear(caja, opciones) {
           const r = obj.revisor;
           r.x = a0.p.x + (b0.p.x - a0.p.x) * k; r.z = a0.p.z + (b0.p.z - a0.p.z) * k;
           const parado = a0.pieza && !a0.sale;
+          // en el celular la cámara va con él, a la pieza que va a sellar
+          const va = b0.pieza || a0.pieza;
+          if (modo === 'angosto' && va && va !== enCuadro) { enCuadro = va; foco = [va]; encuadrar(true); }
           if (!parado) { const dx = b0.p.x - a0.p.x, dz = b0.p.z - a0.p.z; if (Math.abs(dx) > Math.abs(dz) + 0.01) r.giro = Math.atan2(dx, dz); else r.giro = 0; } // al entrar y salir, de frente
           else {
             r.giro = 0;

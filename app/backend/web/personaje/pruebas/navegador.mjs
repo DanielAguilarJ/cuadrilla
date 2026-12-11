@@ -82,6 +82,41 @@ try {
       });
       await pg.screenshot({ path: path.join(salida, 'citas-1280-claro.png') });
       await ctx.close();
+    }
+    { // los avisos sueltos de la App (cuadrilla.js) y estado() juntos: cada cosa actúa una vez, en orden
+      const { ctx, pg, errores } = await pagina();
+      await pg.goto(base + 'demo.html?sin=1'); await pg.waitForTimeout(1500);
+      r.avisosApp = await pg.evaluate(async () => {
+        const P = CuadrillaPersonaje, espera = (n) => new Promise((ok) => setTimeout(ok, n));
+        const sondeo = (avisos, estado) => { avisos.forEach((a) => P.evento(a)); P.estado(estado); };
+        const antes = P.medidas().acciones;
+        sondeo([{ tipo: 'encargo', estado: 'planeando' }], 'esperando');
+        // la App manda primero el estado y luego el paso que lo causó: el módulo los reordena
+        sondeo([{ tipo: 'encargo', estado: 'trabajando' }, { tipo: 'tarea', id: 'pagina', rol: 'pagina', estado: 'trabajando' }, { tipo: 'paso', tarea: 'jefe', rol: 'jefe', hecho: 'Repartió el trabajo', resultado: 'ok' }], 'esperando');
+        await espera(50);
+        sondeo([{ tipo: 'paso', tarea: 'pagina', rol: 'pagina', hecho: 'Armó tu página', resultado: 'ok' }], 'esperando');
+        sondeo([{ tipo: 'encargo', estado: 'listo' }], 'listo');
+        P.estado('listo');
+        await espera(9000);
+        return { acciones: P.medidas().acciones - antes, linea: document.querySelector('.cp-linea').textContent, error: P.medidas().error };
+      });
+      r.avisosApp.errores = errores;
+      await ctx.close();
+    }
+    { // un fallo sin cuota: pausa, no fracaso
+      const { ctx, pg, errores } = await pagina({ viewport: { width: 390, height: 844 } });
+      await pg.goto(base + 'demo.html?sin=1'); await pg.waitForTimeout(1500);
+      r.sinCuota = await pg.evaluate(async () => {
+        const P = CuadrillaPersonaje;
+        P.evento({ encargo: { id: 'k1', estado: 'planeando', tareas: [] } });
+        P.evento({ encargo: { id: 'k1', estado: 'fallo', rechazado: false, sin_cuota: true, tareas: [{ id: 'jefe', rol: 'jefe', estado: 'fallo', detalle: 'Cuadrilla se quedó sin turnos de Kiro por ahora. Tu encargo está bien: vuelve a intentarlo en un rato.' }] } });
+        P.estado('error');
+        await new Promise((ok) => setTimeout(ok, 5000));
+        return { linea: document.querySelector('.cp-linea').textContent, acciones: P.medidas().acciones };
+      });
+      r.sinCuota.errores = errores;
+      await pg.screenshot({ path: path.join(salida, 'sin-cuota-390-claro.png') });
+      await ctx.close();
       const s = await pagina();
       await s.pg.goto(base + 'demo.html?sin=1&montar=0');
       r.antesDeMontar = await s.pg.evaluate(() => { const P = CuadrillaPersonaje; P.desmontar(); return { evento: P.evento({ encargo: { id: 'w', estado: 'recibido', tareas: [] } }), ficha: P.ficha({ nombre: 'Prueba', tipo: 'servicio', productos: [] }), estado: P.estado('pregunta'), vestidor: typeof P.abrirVestidor }; });

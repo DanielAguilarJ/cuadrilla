@@ -30,6 +30,8 @@ function instantanea(f, t, id) {
   const fin = estado === 'listo' || estado === 'fallo';
   // Como la API: desde el plan, el encargo trae una tarea por pieza (todas «lista» al terminar).
   const tareas = conPlan ? [['pagina', 'pagina'], ['cartel', 'cartel'], ['posts', 'redes']].map(([tid, rol]) => ({ id: tid, rol, estado: estado === 'listo' ? 'lista' : 'trabajando' })) : [];
+  // y al fallar, la tarea del jefe con el motivo en su detalle (como la vista pública del encargo)
+  if (estado === 'fallo') tareas.push({ id: 'jefe', rol: 'jefe', estado: 'fallo', detalle: r.motivo_fallo || '' });
   return {
     encargo: { id, texto: f.encargo.texto, estado, tipo: conPlan ? f.encargo.tipo : null, rechazado: f.encargo.rechazado, pregunta: null, tareas, creado: f.encargo.creado, actualizado: hist.length ? hist[hist.length - 1].cuando : f.encargo.creado },
     // Como la App: al terminar ya no pide el rastro, solo el encargo.
