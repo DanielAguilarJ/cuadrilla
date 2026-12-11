@@ -49,15 +49,18 @@ Los ejemplos completos están en `pruebas/demo-tamales.json` (comida, sin `tipo`
 
 ### Paletas (sin campo nuevo)
 
-`paleta(negocio)` en `lib/comun.mjs` elige una de tres paletas cerradas por tipo y rubro. El agente no la elige y el contrato no cambia.
+`paleta(negocio)` en `lib/comun.mjs` elige una de seis paletas cerradas por tipo y rubro. El agente no la elige y el contrato no cambia. En comida, cada producto vota por la variante cuyas palabras lleva (maíz primero, así «Guajolota (torta de tamal)» es maíz); gana la de más votos, y con empate o sin votos queda maíz. Solo votan los nombres de los productos, no el del negocio.
 
 | Paleta | Cuándo | Colores | Letra del nombre |
 |---|---|---|---|
-| `comida` | `tipo` comida | maíz y chile, botones verdes, con papel picado | Iowan Old Style, Palatino, Georgia |
+| `comida` (maíz) | comida con tamal, atole, champurrado, elote, gordita, sope, quesadilla…, o sin otra que gane | maíz y chile, botones verdes, con papel picado | Iowan Old Style, Palatino, Georgia |
+| `carbon` | comida con taco, pastor, suadero, carnitas, birria, torta, gringa… | carbón y chile, papel picado rojo y negro | Rockwell, Roboto Slab, Georgia |
+| `rosa` | comida con agua, jamaica, nieve, paleta, postre, pastel, fresa… | rosa mexicano y verde agua, papel picado de esos dos | Futura, Century Gothic, Avenir Next |
+| `canela` | comida con pan, concha, cuernito, bolillo, café, chocolate… | canela y café, papel picado de esos dos | Baskerville, Georgia |
 | `belleza` | servicio cuyo nombre o servicios dicen estética, salón, barbería, corte, tinte, uñas, manicure, peinado… | rosa viejo y tinta, sin papel picado | Didot, Bodoni, Georgia |
 | `servicio` | cualquier otro servicio con cita | azul y arena, sin papel picado | Avenir Next, Futura, la del sistema |
 
-Contraste WCAG medido en cada pareja de texto: de 5.3:1 a 15:1. Todo con letras del sistema; nada se baja de otro sitio. El papel picado es un SVG propio dentro de la página.
+Contraste WCAG de cada pareja de texto (página, cartel en blanco y post 3 al revés): 5:1 o más en las seis paletas; la prueba b1 lo mide. Todo con letras del sistema; nada se baja de otro sitio. El papel picado es un SVG propio dentro de la página.
 
 ### Lo que lee el revisor (no cambiar sin cambiar `comprobar`)
 

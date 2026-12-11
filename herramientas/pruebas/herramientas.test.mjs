@@ -470,14 +470,38 @@ test('servicio: la página de la estética agenda citas, con duración y precio'
 });
 
 test('b1: cada tipo y rubro tiene su paleta cerrada, y el papel picado es solo de comida', async () => {
-  const { paleta, PALETAS } = await import('../lib/comun.mjs');
+  const { paleta, PALETAS, papelPicado } = await import('../lib/comun.mjs');
   assert.equal(paleta(validarNegocio(DEMO)), PALETAS.comida);
   assert.equal(paleta(validarNegocio(ESTETICA)), PALETAS.belleza);
   assert.equal(paleta(validarNegocio({ ...ESTETICA, nombre: 'Barbería El Chino', productos: [{ nombre: 'Afeitado', precio: 90 }] })), PALETAS.belleza);
   const plomero = validarNegocio({ tipo: 'servicio', nombre: 'Plomería Hernández', whatsapp: NUMERO, productos: [{ nombre: 'Destape de drenaje', precio: 450 }] });
   assert.equal(paleta(plomero), PALETAS.servicio);
   assert.equal(paleta(validarNegocio({ ...DEMO, nombre: 'Tortas El Corte' })), PALETAS.comida, 'comida siempre es comida, aunque diga «corte»');
-  assert.deepEqual(Object.values(PALETAS).map((p) => p.picado), [true, false, false]);
+  assert.deepEqual(Object.fromEntries(Object.entries(PALETAS).map(([k, p]) => [k, p.picado])), { comida: true, carbon: true, rosa: true, canela: true, belleza: false, servicio: false });
+  // r6-paginas 1: dentro de comida, la variante sale de las palabras de los productos. Tamales y Gorditas siguen en maíz.
+  const comida = (nombre, productos) => validarNegocio({ nombre, whatsapp: NUMERO, productos: productos.map((x, i) => ({ nombre: x, precio: 10 + i })) });
+  assert.equal(paleta(comida('Tacos El Güero', ['Taco de pastor', 'Taco de suadero', 'Gringa de pastor', 'Refresco'])), PALETAS.carbon);
+  assert.equal(paleta(comida('Nieves Doña Mary', ['Nieve de limón', 'Paleta de fresa', 'Agua de jamaica, litro'])), PALETAS.rosa);
+  assert.equal(paleta(comida('Panadería La Espiga', ['Concha', 'Cuernito', 'Café de olla'])), PALETAS.canela);
+  assert.equal(paleta(comida('Gorditas La Güera', ['Gordita de chicharrón', 'Gordita de queso', 'Agua de jamaica'])), PALETAS.comida, 'gana maíz, 2 a 1');
+  assert.equal(paleta(comida('Tamales Doña Chayo', ['Tamal verde', 'Guajolota (torta de tamal)', 'Café de olla'])), PALETAS.comida, 'la guajolota es maíz aunque diga torta');
+  assert.equal(paleta(comida('La Esquina', ['Refresco', 'Agua de jamaica', 'Torta de milanesa'])), PALETAS.comida, 'empate: se queda maíz');
+  assert.equal(paleta(comida('Doña Pan', ['Refresco'])), PALETAS.comida, 'el nombre del negocio no vota');
+  // Contraste WCAG de cada pareja de texto de cada paleta: 5:1 o más (la página, el cartel en blanco y el post 3 al revés).
+  const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const razon = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  for (const [k, p] of Object.entries(PALETAS)) {
+    const pares = [];
+    for (const t of ['tinta', 'suave', 'precio', 'accion']) for (const f of ['fondo', 'hoja']) pares.push([`${t}/${f}`, p[t], p[f]]);
+    pares.push(['sobreAccion/accion', p.sobreAccion, p.accion], ['sobreAccion/accionHonda', p.sobreAccion, p.accionHonda], ['hoja/tinta', p.hoja, p.tinta], ['precio/blanco', p.precio, '#FFFFFF']);
+    for (const [par, a, b] of pares) assert.ok(razon(a, b) >= 5, `${k} ${par}: ${razon(a, b).toFixed(2)}:1`);
+  }
+  // El papel picado de cada variante lleva sus colores, no los de maíz.
+  for (const k of ['carbon', 'rosa', 'canela']) {
+    const picado = decodeURIComponent(papelPicado(PALETAS[k]));
+    assert.ok(picado.includes(PALETAS[k].precio) && picado.includes(PALETAS[k].accion), k);
+    assert.ok(!picado.includes(PALETAS.comida.accion), `${k} no usa el verde de maíz`);
+  }
   const a = await herramienta('armar_pagina', { negocio: plomero, carpeta_salida: join(tmp, 'sitio-plomero') });
   const html = readFileSync(join(a.json.carpeta, 'index.html'), 'utf8');
   assert.match(html, new RegExp(`--precio:${PALETAS.servicio.precio}`));

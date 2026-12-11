@@ -148,6 +148,23 @@ export const PALETAS = {
     titulo: `"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif`, pesoTitulo: 700, producto: `"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif`, pesoProducto: 700,
     letra: LETRA, picado: true,
   },
+  // Variantes de comida (r6-paginas 1), elegidas por las palabras de los productos en paleta(). Todas con papel
+  // picado, que toma sus colores (precio y accion). Contraste medido en la prueba b1: 5:1 o más en cada pareja.
+  carbon: {
+    fondo: '#F6F2EE', hoja: '#E9E2DA', tinta: '#1F1A17', suave: '#564C45', precio: '#B0281A', accion: '#1F1A17', accionHonda: '#3A322D', sobreAccion: '#FFFFFF', linea: '#D9CFC4',
+    titulo: `Rockwell, "Roboto Slab", "Rockwell Nova", Georgia, serif`, pesoTitulo: 700, producto: `Rockwell, "Roboto Slab", Georgia, serif`, pesoProducto: 700,
+    letra: LETRA, picado: true,
+  },
+  rosa: {
+    fondo: '#FFF5F8', hoja: '#FBE1EA', tinta: '#3A1426', suave: '#6A4256', precio: '#A8144F', accion: '#17695D', accionHonda: '#10524A', sobreAccion: '#FFFFFF', linea: '#F0C6D5',
+    titulo: `Futura, "Century Gothic", "Avenir Next", ${LETRA}`, pesoTitulo: 700, producto: `"Avenir Next", Avenir, ${LETRA}`, pesoProducto: 600,
+    letra: LETRA, picado: true,
+  },
+  canela: {
+    fondo: '#FAF3EA', hoja: '#EEDFCB', tinta: '#2E1D14', suave: '#5E4838', precio: '#8E4A1C', accion: '#5B3A22', accionHonda: '#46301C', sobreAccion: '#FFFFFF', linea: '#DECBB2',
+    titulo: `Baskerville, "Libre Baskerville", "Baskerville Old Face", Georgia, serif`, pesoTitulo: 700, producto: `Baskerville, "Libre Baskerville", Georgia, serif`, pesoProducto: 700,
+    letra: LETRA, picado: true,
+  },
   belleza: {
     fondo: '#FBF6F4', hoja: '#F3E5E2', tinta: '#2A2230', suave: '#5F5260', precio: '#94395A', accion: '#2A2230', accionHonda: '#46394F', sobreAccion: '#FFFFFF', linea: '#E6D2CE',
     titulo: `Didot, "Bodoni 72", "Bodoni MT", "Noto Serif Display", Georgia, serif`, pesoTitulo: 400, producto: LETRA, pesoProducto: 600,
@@ -162,8 +179,28 @@ export const PALETAS = {
 
 const BELLEZA = /\b(estetica|salon|belleza|barber|peluquer|corte|tinte|unas|manicur|pedicur|peinado|maquillaje|ceja|pestana|depilac|spa|keratina|alaciado|mechas|barba)/;
 
+// Comida: cada producto vota por la primera variante cuyas palabras lleva (en este orden, así «Guajolota (torta de
+// tamal)» es maíz). Gana la de más votos; con empate o sin votos queda maíz (comida), la de siempre. Solo cuentan los
+// nombres de los productos, que son datos de la persona: el nombre del negocio no («Doña» se lee «dona»).
+const VARIANTES_COMIDA = [
+  ['comida', /\b(tamal|atole|champurrado|elote|esquite|gordita|tlacoyo|sope|huarache|quesadilla|tlayuda|tortilla|memela|pambazo|guajolota|maiz|tostada|enchilada)/],
+  ['carbon', /\b(taco|taquito|pastor|suadero|carnitas|birria|barbacoa|asada|arrachera|gringa|torta|hamburgues|alambre|campechan|tripa|longaniza|chorizo|cecina|pozole)/],
+  ['rosa', /\b(agua|jamaica|horchata|nieve|helado|paleta|raspado|postre|pastel|gelatina|flan|fresa|chamoy|frappe|malteada|licuado)/],
+  ['canela', /\b(pan\b|panes\b|panader|concha|cuernito|cuerno|bolillo|telera|churro|galleta|cafe|chocolate|canela|empanada|oreja|polvoron)/],
+];
+
 export function paleta(n) {
-  if (n.tipo !== 'servicio') return PALETAS.comida;
+  if (n.tipo !== 'servicio') {
+    const votos = Object.fromEntries(VARIANTES_COMIDA.map(([k]) => [k, 0]));
+    for (const p of n.productos) {
+      const nombre = p.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const v = VARIANTES_COMIDA.find(([, re]) => re.test(nombre));
+      if (v) votos[v[0]]++;
+    }
+    const mas = Math.max(...Object.values(votos));
+    const ganan = Object.keys(votos).filter((k) => votos[k] === mas);
+    return PALETAS[mas > 0 && ganan.length === 1 ? ganan[0] : 'comida'];
+  }
   const todo = [n.nombre, n.descripcion, ...n.productos.map((p) => p.nombre)].join(' ')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   return BELLEZA.test(todo) ? PALETAS.belleza : PALETAS.servicio;
