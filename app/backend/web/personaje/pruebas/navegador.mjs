@@ -10,6 +10,7 @@ const [, , base, salida, bandera, rutaQuieta, anchoQuieta] = process.argv;
 fs.mkdirSync(salida, { recursive: true });
 const nav = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu'] });
 const r = {};
+const fallas = [];
 async function pagina(opc = {}) {
   const ctx = await nav.newContext({ viewport: opc.viewport || { width: 1280, height: 760 }, reducedMotion: opc.reducido ? 'reduce' : 'no-preference', colorScheme: opc.tema || 'light', deviceScaleFactor: opc.dsf || 1 });
   const pg = await ctx.newPage();
@@ -103,6 +104,23 @@ try {
       r.avisosApp.errores = errores;
       await ctx.close();
     }
+    { // r3 (ensayo-personaje.md, falla 4): montada a mitad, la ficha que llega después del reparto no tapa lo de ahora
+      const { ctx, pg, errores } = await pagina();
+      await pg.goto(base + 'demo.html?caso=devolucion&hasta=13'); await pg.waitForTimeout(1500); // antes del siguiente momento del rastro (2,3 s)
+      r.fichaTarde = await pg.evaluate(() => ({ linea: document.querySelector('.cp-linea').textContent, letrero: CuadrillaPersonaje.medidas().letrero, enCola: CuadrillaPersonaje.medidas().enCola }));
+      r.fichaTarde.errores = errores;
+      await pg.screenshot({ path: path.join(salida, 'ficha-tarde-1280-claro.png') });
+      await ctx.close();
+      // y en el camino normal (la ficha llega con el reparto en curso), el jefe sí anota en su libreta
+      const n = await pagina();
+      await n.pg.goto(base + 'demo.html?caso=preguntas&hasta=4'); await n.pg.waitForTimeout(1500);
+      r.fichaATiempo = await n.pg.evaluate(() => ({ linea: document.querySelector('.cp-linea').textContent, letrero: CuadrillaPersonaje.medidas().letrero }));
+      r.fichaATiempo.errores = n.errores;
+      // veredicto: con el arreglo la línea sigue en la devolución; sin él decía «Chuy anotó tu negocio…»
+      if (!(/^Don Beto le devuelve tu cartel/.test(r.fichaTarde.linea) && r.fichaTarde.letrero === 'Tamales Doña Chayo')) fallas.push('fichaTarde: ' + r.fichaTarde.linea);
+      if (!/^Chuy anotó tu negocio/.test(r.fichaATiempo.linea)) fallas.push('fichaATiempo: ' + r.fichaATiempo.linea);
+      await n.ctx.close();
+    }
     { // un fallo sin cuota: pausa, no fracaso
       const { ctx, pg, errores } = await pagina({ viewport: { width: 390, height: 844 } });
       await pg.goto(base + 'demo.html?sin=1'); await pg.waitForTimeout(1500);
@@ -152,3 +170,4 @@ try {
 } finally { await nav.close(); }
 fs.writeFileSync(path.join(salida, 'navegador.json'), JSON.stringify(r, null, 1));
 console.log(JSON.stringify(r, null, 1));
+if (fallas.length) { console.error('FALLA: ' + fallas.join(' | ')); process.exitCode = 1; } else console.error('OK: pruebas con veredicto en verde');

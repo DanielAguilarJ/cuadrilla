@@ -1150,7 +1150,10 @@ export function crear(caja, opciones) {
       actual = { A, t: 0, prisa: prisa || 1, listo };
       pedir();
     },
-    recomponer(lista) {
+    recomponer(lista, conservar) {
+      // conservar: solo deja el resultado de lo que ya pasó (letrero, ropa) sin tocar lo que está en curso,
+      // ni quién está encendido, ni la cámara.
+      if (conservar) { (lista || []).forEach((a) => hacer(a).fin()); pedir(); return; }
       if (actual) terminar();
       (lista || []).forEach((a) => { const A = hacer(a); A.inicio(); A.fin(); });
       const ult = (lista || [])[lista.length - 1];

@@ -60,8 +60,7 @@ async function correr(caso) {
   };
   const hasta = Math.min(ts.length, Number(q.get('hasta')) || 0);
   if (hasta) {
-    // Montada a mitad: la ficha ya estaba y el rastro llega de golpe; lo pasado se pone quieto.
-    if (f.ficha && instantanea(f, ts[hasta - 1], id).conPlan) { fichaHecha = true; P.ficha(f.ficha); }
+    // Montada a mitad, como la App: primero el encargo y su rastro (lo pasado se pone quieto), después la ficha.
     dar(ts[hasta - 1]);
   }
   let espera = 600;

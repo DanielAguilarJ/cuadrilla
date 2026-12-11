@@ -18,7 +18,7 @@ const cola = [];
 let vista = null;           // {raiz, escenaCaja, linea, vivo, escena}
 let tipo = null, tipoMontaje = null;
 let ficha = null;           // solo en memoria: la ficha (y su WhatsApp) nunca se guarda en el navegador
-let tocando = false, turno = 0, reloj = null, cargaEscena = null;
+let tocando = false, turno = 0, reloj = null, cargaEscena = null, enCurso = null;
 const medidas = { montajes: 0, montado: 0, primerCuadroMs: null, cargaMs: null, webgl: null, error: '' };
 const anotarError = (err) => { medidas.error = String((err && err.message) || err); };
 
@@ -72,11 +72,11 @@ function siguiente() {
   if (tocando || !vista) return;
   const a = cola.shift();
   if (!a) return;
-  tocando = true;
+  tocando = true; enCurso = a;
   decir(a.texto);
   const prisa = Math.min(4, 1 + Math.max(0, cola.length - 1) * 0.6);
   const v = vista, mio = ++turno;
-  const listo = () => { if (vista !== v || mio !== turno) return; tocando = false; siguiente(); };
+  const listo = () => { if (vista !== v || mio !== turno) return; tocando = false; enCurso = null; siguiente(); };
   if (v.escena) {
     try { v.escena.actuar(a, prisa, listo); return; } catch (err) { anotarError(err); }
   }
@@ -121,7 +121,7 @@ function montar(contenedor, opciones) {
       if (!v.escena) { quieta(); return; }
       // Lo que ya pasó antes de montar se pone quieto, sin repetir la función.
       v.escena.recomponer(vivas());
-      if (tocando) { turno++; tocando = false; } // lo que estaba en curso sin escena ya se leyó
+      if (tocando) { turno++; tocando = false; enCurso = null; } // lo que estaba en curso sin escena ya se leyó
       siguiente();
     }).catch((err) => { anotarError(err); quieta(); siguiente(); });
     return true;
@@ -131,7 +131,7 @@ function montar(contenedor, opciones) {
 function desmontar() {
   try {
     if (!vista) return;
-    const v = vista; vista = null; tocando = false; turno++;
+    const v = vista; vista = null; tocando = false; enCurso = null; turno++;
     clearTimeout(reloj);
     if (v.escena) v.escena.destruir();
     v.raiz.remove();
@@ -204,7 +204,17 @@ function fichaPublica(d) {
     prendaVista = prenda;
     const para = tipo === 'servicio' ? 'para tus citas' : 'para tu cocina';
     const texto = `${ajuste.nombre} anotó tu negocio${nombre ? `: «${nombre}»` : ''}${productos ? `, ${productos} ${productos === 1 ? 'producto' : 'productos'}` : ''}${d.whatsapp ? ' y tu WhatsApp' : ''}.${cambia ? ` Se pone ${PRENDA_TEXTO[prenda]} ${para}.` : ''}`;
-    encolar([{ tipo: 'anotar', clave: 'f:' + nombre, actores: ['jefe'], texto, datos: { vestido: vestido() } }]);
+    const a = { tipo: 'anotar', clave: 'f:' + nombre, actores: ['jefe'], texto, datos: { vestido: vestido() } };
+    // Si el reparto ya pasó (la App montó a mitad del encargo), la ficha es de antes: el letrero y la ropa
+    // se ponen quietos y la línea sigue diciendo lo que pasa ahora (ensayo-personaje.md, falla 4).
+    const iReparto = hechas.findIndex((x) => x.tipo === 'repartir');
+    if (iReparto >= 0 && !cola.includes(hechas[iReparto]) && hechas[iReparto] !== enCurso) {
+      a.pasada = true;
+      hechas.splice(iReparto + 1, 0, a);
+      if (vista && vista.escena) vista.escena.recomponer([a], true);
+      return true;
+    }
+    encolar([a]);
     return true;
   } catch (err) { anotarError(err); return false; }
 }
