@@ -1,10 +1,10 @@
 // Hace un encargo real desde la App, como lo haría una persona, y lo graba en video (sin audio).
 // Pantalla de celular de 390 x 844; el video sale del mismo tamaño (Playwright graba a tamaño CSS).
 // Uso: node app/pruebas/grabar_encargo.mjs --foto menu.png --carpeta <carpeta> [--base http://127.0.0.1:5492]
-//        [--whatsapp 5500000000] [--salida encargo.json] [--limite 1800]
+//        [--whatsapp 5500000000] [--salida encargo.json] [--limite 1800] [--precios menu.json]
 // Usa playwright-core de herramientas/node_modules y el Chrome instalado (no baja navegadores).
-// Solo responde la pregunta del WhatsApp; si el jefe pregunta otra cosa, la anota y termina.
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+// Responde la pregunta del WhatsApp y, con --precios, las del revisor; si preguntan otra cosa, la anota y termina.
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,15 @@ const base = (args.base || 'http://127.0.0.1:5492').replace(/\/$/, '');
 const carpeta = resolve(args.carpeta || '.');
 const limite = Number(args.limite || 1800) * 1000;
 const whatsapp = args.whatsapp || '5500000000';
+// --precios: JSON {"Tamal verde de pollo": 25, ...} con el menú de la foto, para contestarle al revisor.
+const precios = args.precios ? JSON.parse(readFileSync(resolve(args.precios), 'utf8')) : null;
+const normal = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const precioDe = (nombre) => {
+  const n = normal(nombre);
+  const k = Object.keys(precios || {}).find((x) => normal(x) === n || normal(x).includes(n) || n.includes(normal(x)));
+  return k == null ? null : precios[k];
+};
+let alRevisor = 0;
 const TEXTO = 'Quiero vender mis tamales en línea. Vendo en Santa María la Ribera, de lunes a sábado de 7 a 11 de la mañana. Aquí va la foto de mi menú.';
 
 const MX = 'America/Mexico_City';
@@ -79,6 +88,29 @@ try {
           await pagina.locator('#formPregunta button[type="submit"]').click();
           respondidas++;
           log(`respondió el WhatsApp (${whatsapp}) desde la App`);
+          await espera(3000);
+        } else if (e.pregunta.de === 'revisor' && precios && alRevisor < 3) {
+          // La persona contesta con el precio de su menú (--precios), tocando el botón si está.
+          const nombre = (e.pregunta.texto.match(/«([^»]+)»/) || [])[1] || '';
+          const real = precioDe(nombre);
+          const quiere = real == null ? ['No lo vendo'] : [`$${real}`, `Sí, a $${real}`];
+          const boton = pagina.locator('.opcion').filter({ hasText: new RegExp(`^(${quiere.map((q) => q.replace(/[$.]/g, '\\$&')).join('|')})$`) });
+          if (await boton.count()) {
+            await boton.first().click();
+            log(`respondió al revisor tocando «${(await boton.first().textContent()).trim()}» (${nombre})`);
+          } else if (real != null) {
+            await pagina.locator('#otra').click().catch(() => {});
+            await pagina.locator('#libre').pressSequentially(String(real), { delay: 90 });
+            await espera(800);
+            await pagina.locator('#formPregunta button[type="submit"]').click();
+            log(`respondió al revisor escribiendo ${real} (${nombre})`);
+          } else {
+            log(`el revisor preguntó por «${nombre}», que no está en --precios: se deja sin responder`);
+            codigo = 3;
+            await espera(5000);
+            break;
+          }
+          alRevisor++;
           await espera(3000);
         } else {
           log('la pregunta no es el WhatsApp: se deja sin responder');
