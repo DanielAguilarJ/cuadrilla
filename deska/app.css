@@ -71,7 +71,9 @@ main { padding-bottom: 18px; }
 .etiqueta { display: flex; align-items: center; gap: 6px; font: 600 var(--t-chico)/1.3 var(--letra); color: var(--deska-text-secondary); margin: 14px 0 8px; }
 .etiqueta svg.i { width: 18px; height: 18px; }
 .tarjeta > .etiqueta:first-child { margin-top: 0; }
-.cita { margin: 0 0 12px; padding-left: 12px; border-left: 2px solid var(--deska-border); font: 500 16px/1.4 var(--letra-titulo); }
+.cita { margin: 0 0 12px; padding-left: 12px; border-left: 2px solid var(--deska-border); font: 400 var(--t-cuerpo)/1.45 var(--letra); } /* D-F3: el texto de la persona, a 15 px y sin serif */
+.enlace-revisado { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: underline; text-underline-offset: 3px; } /* D-F1 */
+.ayuda-codigo { margin-top: 14px; }
 .secundario { color: var(--deska-text-secondary); }
 .terciario { color: var(--deska-text-secondary); font-size: var(--t-chico); margin-top: 10px; }
 .aviso-error { color: var(--fallo); margin-top: 10px; }
@@ -159,8 +161,6 @@ button.fila-encargo:hover { border-color: var(--anil); }
 
 /* ---------- La pregunta ---------- */
 .tarjeta.destacada { border: 1.5px solid var(--cempa); }
-.cinta { display: inline-flex; align-items: center; gap: 6px; background: var(--cempa); color: var(--sobre-cempa); font: 650 var(--t-chico)/1 var(--letra); padding: 6px 10px; border-radius: var(--radio-chico); }
-.cinta svg.i { width: 16px; height: 16px; }
 .destacada .etiqueta { margin-top: 14px; }
 .pregunta { font: 600 21px/1.25 var(--letra-titulo); text-wrap: balance; margin: 0 0 6px; }
 .opciones { display: grid; gap: 8px; margin: 12px 0 4px; }
@@ -194,7 +194,7 @@ button.fila-encargo:hover { border-color: var(--anil); }
 .corte { margin: 18px -16px; border: 0; border-top: 1.5px dashed var(--deska-text-tertiary); }
 .pruebas { list-style: none; padding: 0; }
 .pruebas li { display: grid; grid-template-columns: 30px 1fr auto; gap: 2px 12px; align-items: start; }
-.pruebas li + li { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--deska-border); }
+.pruebas > li + li { /* D-F4: solo entre pruebas, no entre los precios de una prueba */ margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--deska-border); }
 .marca-prueba { grid-row: span 2; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; }
 .marca-prueba svg.i { width: 18px; height: 18px; stroke-width: 2.6; }
 [data-resultado="ok"] .marca-prueba { background: var(--ok); color: var(--deska-surface); }

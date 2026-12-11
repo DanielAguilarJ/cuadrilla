@@ -192,14 +192,22 @@ async function relevo(ruta, { metodo = 'GET', cuerpo, ms = 8000 } = {}) {
       body: cuerpo ? JSON.stringify(cuerpo) : undefined,
     })
     const datos = await res.json().catch(() => null)
-    if (!res.ok) throw new ErrorRelevo(res.status, datos && datos.error, (datos && datos.mensaje) || `El relevo respondió ${res.status}.`)
+    // r8: la persona no sabe qué es el relevo; estos textos salen en la pantalla de emparejar y en los avisos.
+    if (!res.ok) throw new ErrorRelevo(res.status, datos && datos.error, (datos && datos.mensaje) || `Cuadrilla no respondió bien (${res.status}). Intenta otra vez en un momento.`)
     return datos
   } catch (err) {
     if (err instanceof ErrorRelevo) throw err
-    throw new ErrorRelevo(0, 'red', 'No hay conexión con el relevo de Cuadrilla.')
+    throw new ErrorRelevo(0, 'red', 'No hay conexión con Cuadrilla. Revisa tu internet e intenta otra vez.')
   } finally {
     clearTimeout(reloj)
   }
+}
+
+// r8: el relevo (relevo/src/index.js, emparejar) dice «la página del puente»; en la pantalla de emparejar
+// el panel lo dice con palabras de la persona, según el código de error.
+const TEXTO_EMPAREJAR = {
+  codigo_vencido: 'Ese código ya no sirve. Pide uno nuevo en tu Mac, en la misma página donde lo viste.',
+  codigo_incorrecto: 'El código no coincide. Revísalo en tu Mac y escríbelo otra vez.',
 }
 
 // --- estado del panel -----------------------------------------------------------
@@ -235,7 +243,7 @@ deska.on('storage', ({ key, value }) => {
 
 function conexion() {
   let estado = ['pendiente', 'Sin conectar', 'espera']
-  if (token && fallos > 0) estado = ['fallo', 'Sin relevo', 'alerta']
+  if (token && fallos > 0) estado = ['fallo', 'Sin conexión', 'alerta']
   else if (token && !datos) estado = ['trabajando', 'Conectando…']
   else if (token && datos.puente && datos.puente.conectado) estado = ['lista', 'Tu Mac, conectada', 'check']
   else if (token) estado = ['fallo', datos.puente && datos.puente.visto ? `Tu Mac no responde desde las ${hora(datos.puente.visto)}` : 'Tu Mac no ha respondido', 'alerta']
@@ -366,7 +374,7 @@ const montar = {
         irA({ nombre: 'inicio' })
         sondear()
       } catch (err) {
-        mostrarError('e-emparejar', err.message)
+        mostrarError('e-emparejar', TEXTO_EMPAREJAR[err.codigo] || err.message)
         boton.disabled = false
       }
     })
@@ -499,7 +507,8 @@ const refrescar = {
     $('d-titular').className = `titular ${d.estado}`
     const listas = tareas.filter((t) => t.estado === 'lista').length
     let sub = `Empezó a las ${hora(d.creado)}`
-    if (tareas.length > 1) sub += ` · ${listas} de ${tareas.length} tareas listas`
+    // D-F6 (r8-impeccable): «pasos listos», como la App (cuadrilla.js, B8 de r7-uso.md).
+    if (tareas.length > 1) sub += ` · ${listas} de ${tareas.length} pasos listos`
     if (rechazo) sub = 'El jefe de cuadrilla revisó tu encargo'
     else if (esPausa(d)) sub = 'Pausa de nuestro lado'
     else if (d.estado === 'fallo') sub = 'Encargo detenido'
@@ -640,7 +649,7 @@ function pintarEntrega(d) {
   const pruebas = e.comprobante || []
   const ok = pruebas.filter((p) => p.resultado === 'ok').length
   $('x-revisado').textContent = pruebas.length ? `Revisado: ${ok} de ${pruebas.length} pruebas bien` : ''
-  $('x-revisado').parentElement.hidden = !pruebas.length
+  $('x-revisado').closest('p').hidden = !pruebas.length
   $('x-resumen').textContent = e.resumen || ''
   // tipo «vista» es la imagen del cartel que la App usa de vista previa; no es una pieza aparte.
   const archivos = (e.archivos || []).filter((a) => a.tipo !== 'vista')

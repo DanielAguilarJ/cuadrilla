@@ -25,21 +25,23 @@
   <template id="t-emparejar">
     <section class="tarjeta">
       <h1 class="titular">Conecta este panel con tu Mac</h1>
-      <p class="secundario">En la Mac donde corre Cuadrilla, abre la página del puente
-        (<code>127.0.0.1:8791</code>). Ahí aparece un código de 8 letras.</p>
-      <form id="f-emparejar" autocomplete="off">
+      <!-- r8-impeccable §4, heurística 2 y 10: sin «puente»; la dirección va como un paso que la persona hace. -->
+      <p class="secundario">Escribe aquí el código de 8 letras que te da Cuadrilla en tu Mac.</p>
+      <form id="f-emparejar" autocomplete="off" aria-describedby="ayuda-codigo">
         <label for="codigo">Código</label>
         <input id="codigo" name="codigo" maxlength="9" placeholder="ABCD-2345" autocapitalize="characters" spellcheck="false" required>
         <button class="principal ancho" type="submit">Conectar</button>
       </form>
       <p id="e-emparejar" class="aviso-error" role="alert" hidden></p>
+      <p id="ayuda-codigo" class="terciario ayuda-codigo">¿Dónde está el código? En la Mac donde tienes Cuadrilla, abre el navegador y escribe <code>127.0.0.1:8791</code> en la barra de direcciones. Cada código sirve una vez y dura 15 minutos; ahí mismo puedes pedir otro.</p>
     </section>
   </template>
 
   <template id="t-inicio">
     <div class="pedir-cabeza">
       <h1 class="titular">¿Qué necesitas que hagamos por ti?</h1>
-      <p class="secundario">Escríbelo con tus palabras. Una cuadrilla lo hace, lo revisa y te lo entrega terminado.</p>
+      <!-- D-F2 (r8-impeccable): la línea de la App (app/backend/web/index.html) sin «o manda una foto de tu menú»: el panel no manda fotos. -->
+      <p class="secundario">Te hacemos tu página con pedidos o citas por WhatsApp, un cartel con QR y 3 publicaciones. Dilo con tus palabras.</p>
     </div>
     <form id="f-encargo" class="tarjeta hoja">
       <label for="texto" class="etiqueta">Tu encargo</label>
@@ -83,16 +85,16 @@
 
   <template id="t-encargo">
     <button id="b-volver" class="enlace volver" type="button"><svg class="i" aria-hidden="true"><use href="#i-flecha"/></svg>Tus encargos</button>
+    <!-- D-F3 (r8-impeccable): primero el estado (titular y avance) y después el encargo; sin cinta que repita el titular. -->
     <section class="tarjeta">
-      <p class="etiqueta">Tu encargo</p>
-      <blockquote id="d-texto" class="cita"></blockquote>
       <h1 id="d-titular" class="titular"></h1>
       <p id="d-sub" class="secundario"></p>
+      <p class="etiqueta">Tu encargo</p>
+      <blockquote id="d-texto" class="cita"></blockquote>
       <p id="d-nota" class="terciario" hidden>Puedes salir de esta pantalla. La cuadrilla sigue trabajando y aquí encuentras tu encargo.</p>
     </section>
 
     <section id="d-pregunta" class="tarjeta destacada" hidden>
-      <p class="cinta"><svg class="i" aria-hidden="true"><use href="#i-alerta"/></svg>Necesitamos algo de ti</p>
       <p id="p-quien" class="etiqueta">El jefe de cuadrilla te pregunta:</p>
       <p id="p-texto" class="pregunta"></p>
       <p id="p-resto" class="secundario" hidden></p>
@@ -136,7 +138,20 @@
       <p id="e-fallo" class="aviso-error" role="alert" hidden></p>
     </section>
 
-    <section id="d-comprobante" class="tarjeta recibo" aria-labelledby="c-titulo" hidden>
+    <!-- D-F1 (r8-impeccable): la entrega va antes del comprobante, para que «Abrir mi página» quede a la vista;
+         «Revisado: N de N pruebas bien» lleva al comprobante, como #e-marca en la App. -->
+    <section id="d-entrega" class="tarjeta" hidden>
+      <p class="etiqueta"><a id="x-marca" class="enlace-revisado" href="#d-comprobante"><svg class="i" aria-hidden="true"><use href="#i-revisor"/></svg><span id="x-revisado"></span></a></p>
+      <h2 class="titular">Lo que te entregamos</h2>
+      <p id="x-resumen"></p>
+      <div id="x-piezas" class="piezas"></div>
+      <p id="x-local" class="terciario" hidden>Lo marcado «en tu Mac» se abre desde Cuadrilla, en la computadora donde corre.</p>
+      <p id="e-abrir" class="aviso-error" role="alert" hidden></p>
+      <p class="secundario">¿Algo no quedó como querías? Haz otro encargo y dinos qué cambiar.</p>
+      <button id="b-otro" class="secundaria ancho" type="button">Hacer otro encargo</button>
+    </section>
+
+    <section id="d-comprobante" class="tarjeta recibo" aria-labelledby="c-titulo" tabindex="-1" hidden>
       <p class="etiqueta"><svg class="i" aria-hidden="true"><use href="#i-revisor"/></svg><span id="c-etiqueta">Comprobante del revisor</span></p>
       <h2 id="c-titulo" class="titular"></h2>
       <dl class="datos">
@@ -155,19 +170,9 @@
       <hr class="corte">
       <div class="recibo-pie">
         <div id="c-sello" class="sello" role="img" hidden><div><b>REVISADO</b><span id="c-sello-texto"></span></div></div>
-        <p>El revisor hizo cada prueba con tu página, tu cartel y tus publicaciones ya terminados. Comprueba los enlaces; no manda mensajes por ti.</p>
+        <!-- D-F5 (r8-impeccable): la frase de la App (app/backend/web/index.html, B10 de r7-uso.md). -->
+        <p>El revisor hizo cada prueba con tu página, tu cartel y tus publicaciones ya terminados. Abrió cada enlace, pero no mandó ningún mensaje por ti.</p>
       </div>
-    </section>
-
-    <section id="d-entrega" class="tarjeta" hidden>
-      <p class="etiqueta"><svg class="i" aria-hidden="true"><use href="#i-revisor"/></svg><span id="x-revisado"></span></p>
-      <h2 class="titular">Lo que te entregamos</h2>
-      <p id="x-resumen"></p>
-      <div id="x-piezas" class="piezas"></div>
-      <p id="x-local" class="terciario" hidden>Lo marcado «en tu Mac» se abre desde Cuadrilla, en la computadora donde corre.</p>
-      <p id="e-abrir" class="aviso-error" role="alert" hidden></p>
-      <p class="secundario">¿Algo no quedó como querías? Haz otro encargo y dinos qué cambiar.</p>
-      <button id="b-otro" class="secundaria ancho" type="button">Hacer otro encargo</button>
     </section>
 
     <h2 id="d-equipo">Lo que hace cada quien</h2>
