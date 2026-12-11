@@ -201,7 +201,7 @@
     const grande = m ? m[0].trim() : p.texto, resto = m ? p.texto.slice(m[0].length).trim() : '';
     const opciones = p.opciones || [];
     const esTel = !opciones.length && /whatsapp|tel[eé]fono|n[uú]mero/i.test(p.texto);
-    let h = `<p class="antetitulo">El jefe de cuadrilla te pregunta:</p>
+    let h = `<p class="antetitulo">${p.de === 'revisor' ? 'El revisor te pregunta:' : 'El jefe de cuadrilla te pregunta:'}</p>
       <h1 class="titulo-grande" id="p-texto" style="margin-top:8px">${esc(grande)}</h1>${resto ? `<p>${esc(resto)}</p>` : ''}`;
     if (esTel) {
       h += `<p class="aviso-publico chico"><svg class="i i-chico"><use href="#i-ojo"/></svg>Este número se va a ver en tu página y en tu cartel.</p>
@@ -285,6 +285,12 @@
       const a = document.createElement('a'); a.href = u; a.download = u.split('/').pop() || ''; document.body.append(a); a.click(); a.remove();
     }, i * 400));
   }
+  // «El revisor volvió a leer tu menú: 6 de 6 precios coinciden.», del detalle final del revisor.
+  function releyo(e) {
+    const rev = e.tareas.find((t) => t.id === 'revisor');
+    const i = rev ? rev.detalle.indexOf('El revisor volvió a leer') : -1;
+    return i >= 0 ? rev.detalle.slice(i) + ' ' : '';
+  }
   function pantallaEntrega(e) {
     mostrar('s-entrega');
     const en = e.entrega || { resumen: '', enlaces: [], archivos: [], comprobante: [] };
@@ -332,7 +338,7 @@
     }
     h += `<section class="tarjeta pieza pieza-comprobante" aria-labelledby="p-comp">
       <div class="comprobante-corto"><span class="marca-prueba" aria-hidden="true"><svg class="i"><use href="#i-revisor"/></svg></span>
-        <div><h2 id="p-comp">El revisor comprobó ${ok} de ${total} pruebas</h2><p class="chico suave">La página abre, el botón lleva a tu WhatsApp y el QR lleva a tu página.</p></div></div>
+        <div><h2 id="p-comp">El revisor comprobó ${ok} de ${total} pruebas</h2><p class="chico suave">${esc(releyo(e))}La página abre, el botón lleva a tu WhatsApp y el QR lleva a tu página.</p></div></div>
       <a class="boton boton-secundario" href="#/e/${esc(e.id)}">Ver comprobante</a></section>`;
     const cont = $('#e-piezas');
     cont.innerHTML = h;

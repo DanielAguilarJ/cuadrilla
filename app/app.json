@@ -1,6 +1,6 @@
 {
   "name": "cuadrilla",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "displayName": "Cuadrilla",
   "description": "Pides algo en tus palabras (o mandas una foto) y una cuadrilla de agentes te lo entrega terminado y revisado.",
   "author": "DanielAguilarJ",
@@ -17,11 +17,12 @@
       {
         "name": "cuadrilla_guardar_plan",
         "title": "Guardar el plan del encargo",
-        "description": "Solo el jefe. Guarda los datos del negocio y las piezas que hay que hacer. Llámala una vez, cuando ya tengas todo lo que solo la persona puede dar (su WhatsApp y los precios que no pudiste leer). Si falta algo, usa cuadrilla_preguntar. productos es un texto JSON: una lista de objetos {\"nombre\", \"precio\", \"descripcion\"}. piezas es una lista con algunas de: pagina, cartel, posts.",
+        "description": "Solo el jefe. Guarda los datos del negocio y las piezas que hay que hacer. Llámala una vez, cuando ya tengas todo lo que solo la persona puede dar (su WhatsApp y los precios que no pudiste leer). Si falta algo, usa cuadrilla_preguntar. tipo es comida (un negocio que vende comida o productos) o servicio (atiende con cita: estética, barbería, uñas, masajes, consultorio, clases); si dudas, comida. productos es un texto JSON: una lista de objetos {\"nombre\", \"precio\", \"descripcion\", \"duracion\"}; duracion es opcional, un texto corto de hasta 30 letras para un servicio que atiende con cita (por ejemplo \"45 min\"), solo si la persona lo dijo o se lee en su foto. piezas es una lista con algunas de: pagina, cartel, posts.",
         "inputSchema": {
           "type": "object",
           "properties": {
             "encargo_id": {"type": "string", "maxLength": 64},
+            "tipo": {"type": "string", "enum": ["comida", "servicio"]},
             "nombre": {"type": "string", "maxLength": 80},
             "eslogan": {"type": "string", "maxLength": 140},
             "descripcion": {"type": "string", "maxLength": 600},
@@ -115,13 +116,29 @@
           "type": "object",
           "properties": {
             "encargo_id": {"type": "string", "maxLength": 64},
-            "cantidad": {"type": "integer", "minimum": 1, "maximum": 5}
+            "cantidad": {"type": "integer", "minimum": 3, "maximum": 5}
           },
           "required": ["encargo_id"],
           "additionalProperties": false
         },
         "timeoutSeconds": 420,
         "maxResultChars": 6000
+      },
+      {
+        "name": "cuadrilla_guardar_lectura",
+        "title": "Guardar lo que el revisor leyó",
+        "description": "Revisor, antes de comprobar. Guarda lo que tú mismo leíste en lo que dio la persona (la foto de su menú, su texto y sus respuestas), sin ver lo que leyó el jefe. productos es un texto JSON: una lista de objetos {\"nombre\", \"precio\"} tal como están escritos; precio es null si no se lee. No inventes ni completes nada.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "encargo_id": {"type": "string", "maxLength": 64},
+            "nombre_negocio": {"type": "string", "maxLength": 80},
+            "productos": {"type": "string", "maxLength": 6000}
+          },
+          "required": ["encargo_id", "productos"],
+          "additionalProperties": false
+        },
+        "maxResultChars": 2000
       },
       {
         "name": "cuadrilla_comprobar",

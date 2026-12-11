@@ -2,11 +2,11 @@
 
 No usa agentes ni Kiro Crew: un «turno» simulado llama a las mismas herramientas de
 agente que llamaría el agente. Sirve para probar la API v1, el estado, el ciclo del
-revisor y el rastro sin gastar cuota. Publica de verdad en Cloudflare Pages con el
-sitio fijo de pruebas (cuadrilla-pruebas-tamales) salvo que se pase otro nombre.
+revisor y el rastro sin gastar cuota. Publica de verdad en Cloudflare Pages, en el sitio
+que el motor fija para el encargo (cuadrilla-<negocio>-<id>), y al final lo borra.
 
 Uso (desde la raíz del repo, con un Python que tenga aiohttp):
-  python app/pruebas/prueba_simulada.py [--puerto 5493] [--sitio cuadrilla-pruebas-tamales]
+  python app/pruebas/prueba_simulada.py [--puerto 5493] [--precio-distinto 28]
 """
 
 from __future__ import annotations
@@ -32,8 +32,21 @@ from backend.hooks import AJUSTES_BASE  # noqa: E402
 from backend.motor import Motor  # noqa: E402
 
 LENTO = 0.0
-DEMO = json.loads((RAIZ / "herramientas/pruebas/demo-tamales.json").read_text(encoding="utf-8"))
-NEG = DEMO.get("negocio", DEMO)
+PRECIO_DISTINTO = 0
+# --demo: tamales (comida, el del video) o estetica (servicio con cita y duración, de oficios r3).
+DEMOS = {
+    "tamales": ("demo-tamales.json", "quiero vender mis tamales en línea", "55 0000 0000"),
+    "estetica": ("demo-estetica.json", "quiero que mis clientas me pidan cita en línea", "55 0000 0001"),
+}
+DEMO_ELEGIDA = "tamales"
+NEG: dict = {}
+
+
+def cargar_demo(nombre: str) -> None:
+    global NEG, DEMO_ELEGIDA
+    DEMO_ELEGIDA = nombre
+    demo = json.loads((RAIZ / "herramientas/pruebas" / DEMOS[nombre][0]).read_text(encoding="utf-8"))
+    NEG = demo.get("negocio", demo)
 
 
 class TurnosSimulados:
@@ -76,6 +89,14 @@ class TurnosSimulados:
                 await h("cuadrilla_posts", {"encargo_id": eid, "cantidad": 3})
                 llamadas = 1
             return SimpleNamespace(reply=f"Hice {pieza}.", credits=0, turns=llamadas, stopped="")
+        if agent == "cuadrilla-revisor" and "Turno de relectura" in prompt:
+            # El revisor «lee» el menú por su cuenta; con --precio-distinto lee mal un precio.
+            leidos = [{"nombre": p["nombre"], "precio": p["precio"]} for p in NEG["productos"]]
+            if PRECIO_DISTINTO:
+                leidos[-1]["precio"] = PRECIO_DISTINTO
+            r = await h("cuadrilla_guardar_lectura", {"encargo_id": eid, "productos": json.dumps(leidos, ensure_ascii=False)})
+            assert r["ok"], r
+            return SimpleNamespace(reply="Leí el menú.", credits=0, turns=1, stopped="")
         if agent == "cuadrilla-revisor":
             r = await h("cuadrilla_comprobar", {"encargo_id": eid})
             for f in r.get("comprobante", []):
@@ -88,14 +109,14 @@ class TurnosSimulados:
         raise AssertionError(agent)
 
     def _plan(self, eid, numero):
-        return {"encargo_id": eid, "nombre": NEG["nombre"], "eslogan": NEG["eslogan"],
+        return {"encargo_id": eid, "tipo": NEG.get("tipo", "comida"), "nombre": NEG["nombre"], "eslogan": NEG["eslogan"],
                 "descripcion": NEG["descripcion"], "productos": json.dumps(NEG["productos"], ensure_ascii=False),
                 "whatsapp": numero, "direccion": NEG.get("direccion", ""), "horario": NEG.get("horario", ""),
                 "piezas": ["pagina", "cartel", "posts"], "resumen": "Página, cartel y 3 posts."}
 
 
-async def principal(puerto: int, sitio: str, datos: Path, quedarse: int = 0) -> int:
-    ajustes = dict(AJUSTES_BASE, puerto=puerto, nombre_sitio_fijo=sitio, modelo="simulado")
+async def principal(puerto: int, datos: Path, quedarse: int = 0) -> int:
+    ajustes = dict(AJUSTES_BASE, puerto=puerto, modelo="simulado")
     almacen = Almacen(datos)
     turnos = TurnosSimulados()
     base = f"http://127.0.0.1:{puerto}"
@@ -126,11 +147,12 @@ async def principal(puerto: int, sitio: str, datos: Path, quedarse: int = 0) -> 
             revisar(r.status == 400, f"sin texto se rechaza (400): {r.status}")
 
             t0 = time.monotonic()
-            r = await s.post(f"{base}/api/encargos", json={"texto": "quiero vender mis tamales en línea"})
+            r = await s.post(f"{base}/api/encargos", json={"texto": DEMOS[DEMO_ELEGIDA][1]})
             cuerpo = await r.json()
             revisar(r.status == 201 and cuerpo.get("estado") == "recibido", f"POST /api/encargos -> 201 recibido: {r.status} {cuerpo}")
             eid = cuerpo["id"]
             vistos: list[str] = []
+            preguntas_revisor: list[str] = []
             respondido = False
             while time.monotonic() - t0 < 600:
                 d = await (await s.get(f"{base}/api/encargos/{eid}")).json()
@@ -138,10 +160,21 @@ async def principal(puerto: int, sitio: str, datos: Path, quedarse: int = 0) -> 
                     vistos.append(d["estado"])
                     print(f"  [{time.monotonic() - t0:6.1f}s] {d['estado']}: " +
                           "; ".join(f"{t['id']}={t['estado']}" for t in d["tareas"]))
-                if d["estado"] == "necesita_tu_ayuda" and not respondido:
+                if d["estado"] == "necesita_tu_ayuda" and (d["pregunta"] or {}).get("de") == "revisor" \
+                        and d["pregunta"]["texto"] not in preguntas_revisor:
+                    # La persona elige el precio que leyó el revisor: así se rehacen las tres piezas.
+                    await asyncio.sleep(LENTO * 3)
+                    preguntas_revisor.append(d["pregunta"]["texto"])
+                    print(f"  pregunta del revisor: {d['pregunta']}")
+                    elegido = f"${PRECIO_DISTINTO}"
+                    revisar(elegido in d["pregunta"]["opciones"] and "Otro precio" in d["pregunta"]["opciones"],
+                            f"el revisor pregunta con los dos precios: {d['pregunta']['opciones']}")
+                    r = await s.post(f"{base}/api/encargos/{eid}/respuesta", json={"respuesta": elegido})
+                    revisar(r.status == 200, f"POST respuesta al revisor -> 200: {r.status}")
+                elif d["estado"] == "necesita_tu_ayuda" and not respondido:
                     await asyncio.sleep(LENTO * 3)
                     revisar(d["pregunta"] and "WhatsApp" in d["pregunta"]["texto"], "el jefe pregunta el WhatsApp")
-                    r = await s.post(f"{base}/api/encargos/{eid}/respuesta", json={"respuesta": "55 0000 0000"})
+                    r = await s.post(f"{base}/api/encargos/{eid}/respuesta", json={"respuesta": DEMOS[DEMO_ELEGIDA][2]})
                     revisar(r.status == 200, f"POST respuesta -> 200: {r.status}")
                     respondido = True
                 if d["estado"] in ("listo", "fallo"):
@@ -160,17 +193,41 @@ async def principal(puerto: int, sitio: str, datos: Path, quedarse: int = 0) -> 
             for est in ("recibido", "planeando", "necesita_tu_ayuda", "trabajando", "revisando", "listo"):
                 revisar(est in historial, f"pasó por {est}")
             comp = ra["comprobantes"]
-            revisar(len(comp) >= 2 and not comp[0]["todo_ok"] and comp[-1]["todo_ok"],
-                    f"primer comprobante con fallo y el último todo ok ({[c['todo_ok'] for c in comp]})")
-            if comp:
-                for f in comp[0]["comprobante"]:
-                    if f["resultado"] == "fallo":
-                        print(f"  1.er comprobante, fallo: {f['prueba']} | {f['evidencia']}")
-            revisar(any(x["tarea"] == "cartel" for x in ra["devoluciones"]), "el revisor devolvió el cartel")
+            if PRECIO_DISTINTO:
+                # Se pregunta antes de comprobar; al rehacer, el cartel ya usa la dirección publicada.
+                revisar(len(preguntas_revisor) == 1, f"el revisor preguntó 1 vez: {preguntas_revisor}")
+                rehechas = sorted(x["tarea"] for x in ra["devoluciones"] if x.get("origen") == "persona")
+                revisar(rehechas == ["cartel", "pagina", "posts"], f"se rehicieron página, cartel y posts: {rehechas}")
+                ultimo = NEG["productos"][-1]["nombre"]
+                fila = next((f for f in (comp[-1]["comprobante"] if comp else []) if f["prueba"] == f"Precio: {ultimo}"), {})
+                revisar(fila.get("evidencia") == f"Tú confirmaste ${PRECIO_DISTINTO}.", f"el comprobante dice lo que confirmó la persona: {fila}")
+            else:
+                revisar(len(comp) >= 2 and not comp[0]["todo_ok"] and comp[-1]["todo_ok"],
+                        f"primer comprobante con fallo y el último todo ok ({[c['todo_ok'] for c in comp]})")
+                if comp:
+                    for f in comp[0]["comprobante"]:
+                        if f["resultado"] == "fallo":
+                            print(f"  1.er comprobante, fallo: {f['prueba']} | {f['evidencia']}")
+                revisar(any(x["tarea"] == "cartel" for x in ra["devoluciones"]), "el revisor devolvió el cartel")
+            precios = [f for f in (comp[-1]["comprobante"] if comp else []) if f["prueba"].startswith("Precio: ")]
+            revisar(len(precios) == len(NEG["productos"]) and all(f["resultado"] == "ok" for f in precios),
+                    f"una prueba de precio por producto, todas ok ({len(precios)})")
+            neg = almacen.obtener(eid)["negocio"]
+            revisar(neg.get("tipo") == NEG.get("tipo", "comida"), f"el plan guarda tipo {neg.get('tipo')}")
+            nombre_prueba = "Servicios y precios" if NEG.get("tipo") == "servicio" else "Productos y precios"
+            de_comprobar = [f for f in (comp[-1]["comprobante"] if comp else []) if f["prueba"] == nombre_prueba]
+            revisar(len(de_comprobar) == 1 and de_comprobar[0]["resultado"] == "ok",
+                    f"comprobar revisó en la página cada nombre y precio: {de_comprobar}")
+            if NEG.get("tipo") == "servicio":
+                revisar(all(p.get("duracion") for p in neg["productos"]), "cada servicio guarda su duración")
+                jefe = next(t for t in d["tareas"] if t["id"] == "jefe")
+                revisar("servicios con precio" in jefe["detalle"], f"el jefe habla de servicios: {jefe['detalle']}")
+            revisor = next(t for t in d["tareas"] if t["id"] == "revisor")
+            revisar("El revisor volvió a leer tu mensaje" in revisor["detalle"], f"el revisor dice que releyó: {revisor['detalle']}")
             usadas = {x["herramienta"] for x in ra["herramientas"]}
             for nombre in ("cuadrilla_preguntar", "cuadrilla_guardar_plan", "cuadrilla_armar_pagina",
                            "cuadrilla_publicar_pagina", "cuadrilla_cartel_qr", "cuadrilla_posts",
-                           "cuadrilla_comprobar", "cuadrilla_devolver"):
+                           "cuadrilla_comprobar", "cuadrilla_guardar_lectura") + (() if PRECIO_DISTINTO else ("cuadrilla_devolver",)):
                 revisar(nombre in usadas, f"rastro tiene {nombre}")
             en = d.get("entrega") or {}
             revisar(bool(en.get("enlaces")) and en["enlaces"][0]["url"].startswith("https://"), f"entrega con URL pública: {en.get('enlaces')}")
@@ -188,9 +245,16 @@ async def principal(puerto: int, sitio: str, datos: Path, quedarse: int = 0) -> 
                     rr = await s.get(a[cual])
                     revisar(rr.status == 200, f"archivo {a['titulo']} ({cual}) responde 200")
             print(f"  duró {segundos} s, {turnos.cuenta} turnos simulados, {len(ra['herramientas'])} llamadas a herramientas")
+            sitio = almacen.obtener(eid)["archivos"].get("nombre_sitio")
+            revisar(bool(sitio) and sitio != "cuadrilla-demo-tamales", f"publicó en su propio sitio: {sitio}")
+            despliegue = (d.get("entrega") or {}).get("url_despliegue")
+            revisar(bool(despliegue), f"la entrega trae url_despliegue: {despliegue}")
             if quedarse:
                 print(f"  servidor abierto {quedarse} s en {base}/#/e/{eid}", flush=True)
                 await asyncio.sleep(quedarse)
+            if sitio and sitio != "cuadrilla-demo-tamales":
+                borrado, _ = await motor.herr.correr("borrar_pagina", {"nombre_sitio": sitio})
+                print(f"  sitio de prueba {sitio} borrado: {borrado}")
     finally:
         await servidor.parar()
         await motor.parar()
@@ -201,13 +265,16 @@ async def principal(puerto: int, sitio: str, datos: Path, quedarse: int = 0) -> 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--puerto", type=int, default=5493)
-    # cuadrilla-demo-tamales guarda la corrida del video (10-dic 17:09) y no se vuelve a publicar.
-    ap.add_argument("--sitio", default="cuadrilla-pruebas-tamales")
     ap.add_argument("--datos", default="")
     ap.add_argument("--quedarse", type=int, default=0, help="segundos que el servidor sigue abierto al final")
     ap.add_argument("--lento", type=float, default=0, help="segundos de espera en cada turno simulado")
+    ap.add_argument("--demo", choices=sorted(DEMOS), default="tamales")
+    ap.add_argument("--precio-distinto", type=int, default=0,
+                    help="el revisor lee este precio en el último producto: se le pregunta a la persona")
     a = ap.parse_args()
     LENTO = a.lento
+    PRECIO_DISTINTO = a.precio_distinto
+    cargar_demo(a.demo)
     datos = Path(a.datos) if a.datos else Path(tempfile.mkdtemp(prefix="cuadrilla-sim-"))
     print("datos en", datos)
-    sys.exit(asyncio.run(principal(a.puerto, a.sitio, datos, a.quedarse)))
+    sys.exit(asyncio.run(principal(a.puerto, datos, a.quedarse)))

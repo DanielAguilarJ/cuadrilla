@@ -20,6 +20,7 @@ from typing import Any, Callable
 
 from aiohttp import web
 
+from . import validar
 from .api import Servidor
 from .estado import Almacen
 from .herramientas import Herramientas
@@ -96,6 +97,18 @@ async def on_shutdown(ctx: Any) -> None:
         await motor.parar()
 
 
+def _esquemas() -> dict[str, dict[str, Any]]:
+    """Herramienta -> inputSchema, leídos del app.json que se instaló con este código."""
+    manifiesto = json.loads((Path(__file__).resolve().parents[1] / "app.json").read_text(encoding="utf-8"))
+    return {t["name"]: t["inputSchema"] for t in manifiesto["agentTools"]["tools"]}
+
+
+# M6: lista cerrada. Kiro Crew no le dice a una App de terceros qué agente llama: strictSession,
+# que daría la sesión, hace que ignore todas sus agentTools (apps/app_agent_tools.py). Por eso no
+# hay revisión de rol aquí; cada herramienta exige el estado y la fase del encargo (motor.py).
+ESQUEMAS = _esquemas()
+
+
 async def herramientas_agente(request: web.Request, ctx: Any) -> web.Response:
     motor = _vivo.get("motor")
     if motor is None:
@@ -106,8 +119,14 @@ async def herramientas_agente(request: web.Request, ctx: Any) -> web.Response:
         cuerpo = None
     if not isinstance(cuerpo, dict) or not isinstance(cuerpo.get("tool"), str):
         return web.json_response({"ok": False, "error": "cuerpo inválido"}, status=400)
-    args = cuerpo.get("arguments") if isinstance(cuerpo.get("arguments"), dict) else {}
-    return web.json_response(await motor.herramienta_agente(cuerpo["tool"], args))
+    nombre = cuerpo["tool"]
+    if nombre not in ESQUEMAS:
+        return web.json_response({"ok": False, "error": f"herramienta desconocida: {nombre[:64]}"}, status=400)
+    args = cuerpo.get("arguments", {})
+    motivo = validar.argumentos(ESQUEMAS[nombre], args)
+    if motivo:
+        return web.json_response({"ok": False, "error": motivo}, status=400)
+    return web.json_response(await motor.herramienta_agente(nombre, args))
 
 
 def register_routes(ctx: Any) -> list[Route]:

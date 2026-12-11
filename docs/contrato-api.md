@@ -14,6 +14,7 @@ El jefe le pregunta a la persona solo lo que únicamente ella puede dar (su núm
 ### Campos agregados después (no cambian ninguno de arriba)
 
 - 10-dic, 17:50: `entrega` trae también `"url_despliegue"`: la dirección fija del despliegue de Cloudflare Pages que se revisó (`https://<id>.<sitio>.pages.dev`), como evidencia; no cambia aunque el sitio se vuelva a publicar. Cada encargo publica en su propio sitio, `cuadrilla-<negocio>-<8 letras del id>`, que fija el motor; `cuadrilla-demo-tamales` está reservado.
+- 10-dic, 17:40: `pregunta` trae también `"de": "jefe"` o `"de": "revisor"`. El revisor pregunta cuando su propia lectura del menú no coincide con la del jefe: un producto por pregunta, con los dos precios como `opciones` y `«Otro precio»` (o `«Sí, a $N»`, `«Otro precio»` y `«No lo vendo»` si un producto está en una lectura y no en la otra). Se responde igual, con `POST /api/encargos/{id}/respuesta`. Con más de 3 dudas pide el menú escrito, sin opciones.
 - 10-dic, 17:05: `GET /api/encargos/{id}` trae también `"rechazado": bool`. Es `true` solo cuando el jefe rechazó el encargo (ilegal, de odio, sexual, suplanta a alguien, o algo que la cuadrilla no hace); el motivo es el `detalle` de la tarea `jefe`. Un `"estado": "fallo"` con `"rechazado": false` es un fallo de nuestro lado (por ejemplo, el jefe no pudo trabajar), aunque solo exista la tarea del jefe: se muestra como fallo, no como rechazo.
 - 10-dic, 16:22: en `entrega.archivos[]`, `url` es el enlace https de la pieza, subida junto a la página (`<página>/piezas/...`), y `url_local` es el enlace de esta Mac, de respaldo. Si la subida falla, `url` es el local. `rol` de cada tarea es `jefe`, `pagina`, `cartel`, `redes` o `revisor`.
 
@@ -27,3 +28,10 @@ Las construye otro chat en la rama `herramientas`, carpeta `herramientas/`. El n
 - `posts` `{"negocio", "url", "carpeta_salida", "cantidad"}` -> `{"posts": [{"png", "texto"}]}`
 - `comprobar` `{"negocio", "url", "pdf", "posts"}` -> `{"comprobante": [{"prueba", "resultado", "evidencia"}], "todo_ok": bool}`
 - `borrar_pagina` `{"nombre_sitio"}` -> `{"borrado": bool}`
+
+### Campos agregados después (10-dic, 17:40; los de arriba no cambian)
+
+- `negocio.tipo`: `"comida"` (por omisión) o `"servicio"`. Lo deduce el jefe; si duda, `"comida"`.
+- `negocio.productos[].duracion`: opcional, texto de hasta 30 caracteres (o un número, que son minutos), para un servicio (por ejemplo `"45 min"`).
+- `posts`: el núcleo pide de 3 a 5 (`comprobar` exige al menos 3).
+- `comprobar` recibe además `"piezas"`: las piezas del plan (`pagina`, `cartel`, `posts`), para correr solo sus pruebas. Su `negocio` es la lectura del revisor: los nombres del plan con los precios que el revisor volvió a leer en la fuente, o que la persona confirmó.

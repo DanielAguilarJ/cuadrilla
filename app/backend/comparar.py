@@ -1,0 +1,207 @@
+"""Cotejo del revisor: su propia lectura de la fuente contra la lectura del jefe (el plan).
+
+La fuente es lo que dio la persona: la foto de su menú, su texto y sus respuestas. El
+revisor la lee otra vez sin ver el plan y guarda su lectura (cuadrilla_guardar_lectura).
+Aquí se empareja producto por producto. Lo que no coincide no lo decide nadie más que la
+persona: se le pregunta (motor.py) y su respuesta queda como confirmada.
+"""
+
+from __future__ import annotations
+
+import difflib
+import json
+import re
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from .validar import _sin_acentos
+
+# Parecido mínimo entre dos nombres para tomarlos como el mismo producto
+# («Champurrado, vaso de medio litro» y «Champurrado (vaso de medio litro)»).
+PARECIDO_MINIMO = 0.75
+MAX_PRODUCTOS = 60
+
+
+def normalizar(nombre: str) -> str:
+    t = _sin_acentos(str(nombre or "").lower())
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", t).split())
+
+
+def precio(valor: Any) -> Decimal | None:
+    """El precio como número: 25, "25", "$25", "$25.00" y "25 pesos" dan 25."""
+    if isinstance(valor, bool) or valor is None:
+        return None
+    if isinstance(valor, (int, float)):
+        texto = str(valor)
+    else:
+        m = re.search(r"\d+(?:[.,]\d{1,2})?", str(valor))
+        if not m:
+            return None
+        texto = m.group(0).replace(",", ".")
+    try:
+        d = Decimal(texto).quantize(Decimal("0.01"))
+    except InvalidOperation:
+        return None
+    return d if d > 0 else None
+
+
+def pesos(d: Decimal | None) -> str:
+    if d is None:
+        return "sin precio"
+    return f"${int(d)}" if d == d.to_integral_value() else f"${d}"
+
+
+def _n(d: Decimal | None) -> int | float | None:
+    """Un precio que se guarda en el estado (JSON): número simple o None."""
+    return None if d is None else numero(d)
+
+
+def numero(d: Decimal) -> int | float:
+    """El precio como lo guarda el plan (validar.productos): entero si no tiene centavos."""
+    return int(d) if d == d.to_integral_value() else float(d)
+
+
+def lectura(texto_json: str) -> tuple[list[dict[str, Any]] | None, str]:
+    """La lista que guardó el revisor: [{"nombre", "precio"}], precio null si no se lee."""
+    try:
+        datos = json.loads(texto_json)
+    except (ValueError, TypeError):
+        return None, "productos no es JSON válido"
+    if not isinstance(datos, list):
+        return None, "productos debe ser una lista"
+    if len(datos) > MAX_PRODUCTOS:
+        return None, f"hay más de {MAX_PRODUCTOS} productos"
+    limpios = []
+    for i, p in enumerate(datos, 1):
+        if not isinstance(p, dict) or not str(p.get("nombre") or "").strip():
+            return None, f"el producto {i} no tiene nombre"
+        d = precio(p.get("precio"))
+        limpios.append({"nombre": str(p["nombre"]).strip()[:80], "precio": numero(d) if d else None})
+    return limpios, ""
+
+
+def _emparejar(a: list[dict], b: list[dict]) -> dict[int, int]:
+    """Pares índice de *a* -> índice de *b*: primero nombres iguales, luego el más parecido."""
+    na, nb = [normalizar(p["nombre"]) for p in a], [normalizar(p["nombre"]) for p in b]
+    pares: dict[int, int] = {}
+    libres_b = set(range(len(b)))
+    for i in range(len(a)):
+        j = next((j for j in sorted(libres_b) if na[i] == nb[j]), None)
+        if j is not None:
+            pares[i] = j
+            libres_b.discard(j)
+    candidatos = sorted(
+        ((difflib.SequenceMatcher(None, na[i], nb[j]).ratio(), i, j)
+         for i in range(len(a)) if i not in pares for j in libres_b),
+        reverse=True,
+    )
+    for r, i, j in candidatos:
+        if r < PARECIDO_MINIMO:
+            break
+        if i not in pares and j in libres_b:
+            pares[i] = j
+            libres_b.discard(j)
+    return pares
+
+
+def cotejar(leidos: list[dict], plan: list[dict], confirmados: dict[str, Any] | None = None,
+            fuente: str = "tu menú") -> dict[str, Any]:
+    """Compara la lectura del revisor con los productos del plan.
+
+    *confirmados* son las respuestas de la persona, por nombre normalizado del producto:
+    {"precio": n} o {"no_vende": true}. Lo confirmado gana sobre las dos lecturas.
+
+    Devuelve {"filas": pruebas del comprobante, "bien", "confirmados", "total",
+    "dudas": [{"clave", "nombre", "tipo": "precio|sobra|falta", "leido", "plan"}]}.
+    """
+    confirmados = confirmados or {}
+    pares = _emparejar(plan, leidos)
+    usados = set(pares.values())
+    filas, dudas, bien, conf = [], [], 0, 0
+    for i, p in enumerate(plan):
+        clave = normalizar(p["nombre"])
+        prueba = f"Precio: {p['nombre']}"
+        pp = precio(p.get("precio"))
+        c = confirmados.get(clave)
+        if c is not None:
+            conf += 1
+            filas.append({"prueba": prueba, "resultado": "ok",
+                          "evidencia": f"Tú confirmaste {pesos(pp)}."})
+            continue
+        if i not in pares:
+            dudas.append({"clave": clave, "nombre": p["nombre"], "tipo": "sobra", "leido": None, "plan": _n(pp)})
+            filas.append({"prueba": prueba, "resultado": "fallo",
+                          "evidencia": f"El plan tiene «{p['nombre']}» con {pesos(pp)}, y el revisor no lo encontró en {fuente}."})
+            continue
+        q = leidos[pares[i]]
+        lp = precio(q.get("precio"))
+        if lp is not None and lp == pp:
+            bien += 1
+            filas.append({"prueba": prueba, "resultado": "ok",
+                          "evidencia": f"El revisor leyó {pesos(lp)} en {fuente}, igual que el plan."})
+        else:
+            dudas.append({"clave": clave, "nombre": p["nombre"], "tipo": "precio", "leido": _n(lp), "plan": _n(pp)})
+            leyo = f"leyó {pesos(lp)}" if lp is not None else "no pudo leer el precio"
+            filas.append({"prueba": prueba, "resultado": "fallo",
+                          "evidencia": f"El revisor {leyo} en {fuente}, y el plan dice {pesos(pp)}."})
+    for j, q in enumerate(leidos):
+        clave = normalizar(q["nombre"])
+        if j in usados or clave in confirmados:
+            continue
+        lp = precio(q.get("precio"))
+        dudas.append({"clave": clave, "nombre": q["nombre"], "tipo": "falta", "leido": _n(lp), "plan": None})
+        filas.append({"prueba": f"Producto: {q['nombre']}", "resultado": "fallo",
+                      "evidencia": f"El revisor leyó «{q['nombre']}» con {pesos(lp)} en {fuente}, y el plan no lo tiene."})
+    return {"filas": filas, "bien": bien, "confirmados": conf, "total": len(plan), "dudas": dudas}
+
+
+def frase(cot: dict[str, Any], fuente: str = "tu menú") -> str:
+    """Lo que la persona lee, por ejemplo «El revisor volvió a leer tu menú: 6 de 6 precios coinciden.»"""
+    bien, conf, total, dudas = cot["bien"], cot["confirmados"], cot["total"], len(cot["dudas"])
+    texto = f"El revisor volvió a leer {fuente}: {bien} de {total} precios coinciden"
+    if conf:
+        texto += f" y tú confirmaste {conf}"
+    if dudas:
+        texto += f". Falta aclarar {dudas}" if dudas > 1 else ". Falta aclarar 1"
+    return texto + "."
+
+
+def pregunta(d: dict[str, Any], fuente: str = "tu menú") -> dict[str, Any]:
+    """Una pregunta simple sobre un producto, con los dos precios como opciones."""
+    n = d["nombre"]
+    if d["tipo"] == "precio":
+        opciones = sorted({precio(x) for x in (d["leido"], d["plan"]) if x is not None})
+        texto = (f"¿Cuánto cuesta «{n}»? El revisor volvió a leer {fuente} y no le coincide el precio. "
+                 "Toca el precio correcto o escribe otro.")
+        return {"texto": texto, "opciones": [pesos(x) for x in opciones] + ["Otro precio"]}
+    if d["tipo"] == "sobra":
+        plan = pesos(precio(d["plan"]))
+        texto = f"¿Vendes «{n}» a {plan}? El revisor no lo encontró en {fuente}."
+        return {"texto": texto, "opciones": [f"Sí, a {plan}", "Otro precio", "No lo vendo"]}
+    leido = pesos(precio(d["leido"])) if d["leido"] is not None else ""
+    a = f" a {leido}" if leido else ""
+    texto = f"¿Vendes «{n}»{a}? El revisor lo vio en {fuente}, pero no está en tu página."
+    opciones = ([f"Sí, a {leido}"] if leido else []) + ["Otro precio", "No lo vendo"]
+    return {"texto": texto, "opciones": opciones}
+
+
+def pregunta_precio_libre(nombre: str) -> dict[str, Any]:
+    # Sin la palabra «número»: la App mostraría el campo de teléfono (cuadrilla.js, esTel).
+    return {"texto": f"¿Cuánto cuesta «{nombre}»? Escribe solo el precio, por ejemplo 25.", "opciones": []}
+
+
+def pregunta_menu(n: int, fuente: str = "tu menú") -> dict[str, Any]:
+    return {"texto": (f"¿Nos escribes tu menú con sus precios? El revisor volvió a leer {fuente} y no le "
+                      f"coinciden {n} productos. También puedes pedir otra vez con una foto más clara."),
+            "opciones": []}
+
+
+def respuesta(texto: str) -> dict[str, Any]:
+    """Lo que la persona contestó: {"precio": n}, {"no_vende": True}, {"otro": True} o {}."""
+    t = normalizar(texto)
+    if t.startswith("no lo vendo") or t in ("no", "no vendo", "ya no lo vendo"):
+        return {"no_vende": True}
+    if t == "otro precio":
+        return {"otro": True}
+    d = precio(texto)
+    return {"precio": numero(d)} if d is not None else {}

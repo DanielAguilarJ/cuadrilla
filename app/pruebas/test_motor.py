@@ -97,12 +97,30 @@ class PruebasRutaDeHerramientas(unittest.TestCase):
             de_arranque._vivo["motor"] = MotorFalso()  # lo que hace on_startup
             ruta = de_rutas.register_routes(None)[0]
 
-            class Peticion:
-                async def json(self):
-                    return {"tool": "cuadrilla_preguntar", "arguments": {"encargo_id": "x"}}
+            def llamar(cuerpo):
+                class Peticion:
+                    async def json(self):
+                        return cuerpo
+                r = asyncio.run(ruta.handler(Peticion(), None))
+                return r.status, json.loads(r.body)
 
-            respuesta = asyncio.run(ruta.handler(Peticion(), None))
-            self.assertEqual(json.loads(respuesta.body), {"ok": True, "llamada": "cuadrilla_preguntar"})
+            self.assertEqual(llamar({"tool": "cuadrilla_preguntar", "arguments": {"encargo_id": "x", "pregunta": "¿Sí?"}}),
+                             (200, {"ok": True, "llamada": "cuadrilla_preguntar"}))
+            # M6: lista cerrada y argumentos según el esquema de app.json.
+            malos = [
+                {"tool": "cuadrilla_borrar_todo", "arguments": {"encargo_id": "x"}},
+                {"tool": "cuadrilla_preguntar", "arguments": {"encargo_id": "x"}},
+                {"tool": "cuadrilla_preguntar", "arguments": {"encargo_id": "x", "pregunta": "¿Sí?", "ruta": "/etc"}},
+                {"tool": "cuadrilla_preguntar", "arguments": {"encargo_id": "x", "pregunta": "a" * 301}},
+                {"tool": "cuadrilla_preguntar", "arguments": {"encargo_id": "x", "pregunta": "¿Sí?", "opciones": ["a"] * 5}},
+                {"tool": "cuadrilla_devolver", "arguments": {"encargo_id": "x", "tarea": "jefe", "motivo": "m"}},
+                {"tool": "cuadrilla_guardar_plan", "arguments": {"encargo_id": 7}},
+                {"tool": "cuadrilla_preguntar", "arguments": "no es objeto"},
+            ]
+            for cuerpo in malos:
+                estado, r = llamar(cuerpo)
+                self.assertEqual(estado, 400, cuerpo)
+                self.assertIs(r["ok"], False, cuerpo)
         finally:
             for k in [k for k in sys.modules if k == raiz or k.startswith(raiz + ".")]:
                 del sys.modules[k]

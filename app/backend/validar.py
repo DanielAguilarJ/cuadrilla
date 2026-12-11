@@ -11,6 +11,8 @@ from typing import Any
 PIEZAS_VALIDAS = ("pagina", "cartel", "posts")
 FOTO_MAX_BYTES = 8 * 1024 * 1024
 TEXTO_MAX = 4000
+TIPOS = ("comida", "servicio")
+DURACION_MAX = 30  # el mismo tope que herramientas/lib/comun.mjs:117
 
 _MAGIAS = (
     (b"\xff\xd8\xff", "jpg"),
@@ -94,14 +96,83 @@ def productos(texto_json: str) -> tuple[list[dict[str, Any]] | None, str]:
             precio = float(m.group(0).replace(",", ".")) if m else precio
             if isinstance(precio, float) and precio.is_integer():
                 precio = int(precio)
-        limpios.append(
-            {
-                "nombre": nombre[:80],
-                "precio": precio,
-                "descripcion": str(p.get("descripcion") or "").strip()[:300],
-            }
-        )
+        limpio = {
+            "nombre": nombre[:80],
+            "precio": precio,
+            "descripcion": str(p.get("descripcion") or "").strip()[:300],
+        }
+        duracion = p.get("duracion")
+        if isinstance(duracion, (int, float)) and not isinstance(duracion, bool) and duracion > 0:
+            duracion = f"{duracion:g} min"  # un número son minutos, como en herramientas/
+        if duracion is not None:
+            if not isinstance(duracion, str) or len(duracion.strip()) > DURACION_MAX:
+                return None, f"la duración de «{nombre}» debe ser un texto corto (hasta {DURACION_MAX} letras)"
+            if duracion.strip():
+                limpio["duracion"] = duracion.strip()
+        limpios.append(limpio)
     return limpios, ""
+
+
+def _valor(nombre: str, v: Any, s: dict[str, Any]) -> str:
+    t = s.get("type")
+    if t == "string":
+        if not isinstance(v, str):
+            return f"{nombre} debe ser texto"
+        if "maxLength" in s and len(v) > s["maxLength"]:
+            return f"{nombre} pasa de {s['maxLength']} caracteres"
+        if "enum" in s and v not in s["enum"]:
+            return f"{nombre} debe ser uno de: {', '.join(s['enum'])}"
+    elif t in ("integer", "number"):
+        if isinstance(v, bool) or not isinstance(v, int if t == "integer" else (int, float)):
+            return f"{nombre} debe ser un número"
+        if ("minimum" in s and v < s["minimum"]) or ("maximum" in s and v > s["maximum"]):
+            return f"{nombre} está fuera de rango"
+    elif t == "boolean":
+        if not isinstance(v, bool):
+            return f"{nombre} debe ser verdadero o falso"
+    elif t == "array":
+        if not isinstance(v, list):
+            return f"{nombre} debe ser una lista"
+        if "maxItems" in s and len(v) > s["maxItems"]:
+            return f"{nombre} tiene más de {s['maxItems']} elementos"
+        for i, x in enumerate(v):
+            motivo = _valor(f"{nombre}[{i}]", x, s.get("items") or {})
+            if motivo:
+                return motivo
+    else:
+        return f"{nombre}: tipo no permitido"
+    return ""
+
+
+def argumentos(esquema: dict[str, Any], args: Any) -> str:
+    """Revisa *args* contra el inputSchema de una agentTool (el subconjunto que usa app.json).
+
+    Devuelve el motivo del rechazo, o "" si está bien. El gateway ya hace esta revisión;
+    esta es la segunda, por si algo llega a la ruta por otro camino (M6).
+    """
+    if not isinstance(args, dict):
+        return "los argumentos deben ser un objeto"
+    props = esquema.get("properties") or {}
+    for r in esquema.get("required") or []:
+        if r not in args:
+            return f"falta {r}"
+    for k, v in args.items():
+        if k not in props:
+            return f"argumento no permitido: {k}"
+        motivo = _valor(k, v, props[k])
+        if motivo:
+            return motivo
+    return ""
+
+
+def tipo(valor: Any) -> tuple[str | None, str]:
+    """El tipo de negocio: «comida» (por omisión) o «servicio»."""
+    t = str(valor or "").strip().lower()
+    if not t:
+        return "comida", ""
+    if t in TIPOS:
+        return t, ""
+    return None, "tipo debe ser comida o servicio"
 
 
 def piezas(lista: list[str]) -> tuple[list[str] | None, str]:
