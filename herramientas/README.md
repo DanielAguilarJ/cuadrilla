@@ -94,6 +94,8 @@ echo '{"negocio": '"$(cat pruebas/demo-tamales.json)"', "carpeta_salida": "salid
 { "carpeta": "salida/sitio", "archivos": ["index.html", "og.png"] }
 ```
 
+Si Chrome no hace `og.png` en 30 s dos veces seguidas, la herramienta no falla: deja la página armada sin `og.png` y la salida trae además `"aviso"`, que dice qué pasó y que hay que volver a armar la página. `comprobar` marca entonces «Vista previa al compartir» en fallo (detalle en `entregas/nucleo-r10.md`, sección 2).
+
 ### publicar_pagina
 
 Publica la carpeta en Cloudflare Pages con `wrangler` (instalado aquí dentro), usando la sesión de wrangler de esta Mac. El nombre siempre lleva el prefijo `cuadrilla-` (si no lo trae, se lo pone) y se limpia a minúsculas, dígitos y guiones. Si el proyecto no existe, lo crea. Antes de subir, cambia `og:image` a una dirección completa y agrega `og:url`. Espera hasta 120 s a que la URL responda 200.
