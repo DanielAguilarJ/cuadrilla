@@ -7,6 +7,7 @@ import asyncio
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -102,6 +103,69 @@ class PruebasSalud(unittest.TestCase):
             self.assertEqual(version.huella(raiz), antes)
             (raiz / "backend" / "motor.py").write_text("A = 2\n", encoding="utf-8")
             self.assertNotEqual(version.huella(raiz), antes)
+
+
+class PruebasPersonaje(unittest.TestCase):
+    """Núcleo r6, parte 7: /web/personaje/{resto} sirve solo lo que hay dentro de web/personaje/.
+
+    La carpeta es del chat del personaje: la prueba usa la suya, temporal, en vez de la real.
+    """
+
+    def con_personaje(self, prueba, crear=True):
+        from backend import api
+
+        with tempfile.TemporaryDirectory() as d:  # en TMPDIR
+            web_ = Path(d) / "web"
+            carpeta = web_ / "personaje"
+            (web_ / "estado.json").parent.mkdir(parents=True)
+            (web_ / "estado.json").write_text('{"whatsapp": "525512345678"}', encoding="utf-8")
+            (Path(d) / "estado.json").write_text('{"whatsapp": "525512345678"}', encoding="utf-8")
+            if crear:
+                (carpeta / "modelos" / "sub").mkdir(parents=True)
+                (carpeta / "personaje.js").write_text("export const a = 1\n", encoding="utf-8")
+                (carpeta / "modelos" / "sub" / "animar.mjs").write_text("export const b = 2\n", encoding="utf-8")
+                (carpeta / "modelos" / "chayo.glb").write_bytes(b"glTF\x02\x00\x00\x00")
+                (carpeta / "fuera.json").symlink_to(web_ / "estado.json")
+            with unittest.mock.patch.object(api, "PERSONAJE", carpeta):
+                asyncio.run(con_cliente(prueba))
+
+    def test_sirve_js_y_mjs_como_javascript_con_subcarpetas(self):
+        async def prueba(c, eid):
+            for ruta, cuerpo in (("personaje.js", "export const a = 1\n"), ("modelos/sub/animar.mjs", "export const b = 2\n")):
+                r = await c.get(f"/web/personaje/{ruta}")
+                self.assertEqual(r.status, 200, ruta)
+                self.assertEqual(r.headers["Content-Type"].split(";")[0], "text/javascript", ruta)
+                self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
+                self.assertEqual(await r.text(), cuerpo)
+            r = await c.get("/web/personaje/modelos/chayo.glb")
+            self.assertEqual(r.status, 200)
+            self.assertEqual(await r.read(), b"glTF\x02\x00\x00\x00")
+            # Aunque el registro de tipos del sistema no conozca .js ni .mjs.
+            from backend import api
+            with unittest.mock.patch.object(api.mimetypes, "guess_type", return_value=(None, None)):
+                for ruta in ("personaje.js", "modelos/sub/animar.mjs"):
+                    r = await c.get(f"/web/personaje/{ruta}")
+                    self.assertEqual(r.headers["Content-Type"].split(";")[0], "text/javascript", ruta)
+        self.con_personaje(prueba)
+
+    def test_no_sale_de_la_carpeta(self):
+        malas = ["%2E%2E%2Festado.json", "..%2festado.json", "%2e%2e/%2e%2e/estado.json",
+                 "modelos/sub/%2E%2E%2F%2E%2E%2F%2E%2E%2Festado.json", "modelos/..%2f..%2f..%2festado.json",
+                 "fuera.json", "%2E%2E%2Findex.html", "..%5c..%5cestado.json", "no-existe.js"]
+
+        async def prueba(c, eid):
+            for ruta in malas:
+                r = await c.get(f"/web/personaje/{ruta}")
+                self.assertEqual(r.status, 404, f"{ruta} -> {r.status}")
+                self.assertNotIn("whatsapp", await r.text(), ruta)
+        self.con_personaje(prueba)
+
+    def test_sin_la_carpeta_da_404_sin_error(self):
+        async def prueba(c, eid):
+            for ruta in ("personaje.js", "modelos/chayo.glb", "%2E%2E%2Festado.json"):
+                r = await c.get(f"/web/personaje/{ruta}")
+                self.assertEqual(r.status, 404, ruta)
+        self.con_personaje(prueba, crear=False)
 
 
 if __name__ == "__main__":

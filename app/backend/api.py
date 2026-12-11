@@ -24,6 +24,11 @@ AQUI = Path(__file__).resolve().parent
 # Una foto de 20 MB (validar.FOTO_MAX_BYTES) en base64 pesa unos 26,7 MB, más el texto.
 MAX_CUERPO = 28 * 1024 * 1024
 CARPETAS_PUBLICAS = ("pagina", "cartel", "posts")
+# El personaje 3D de la App (núcleo r6, parte 7). La carpeta es del chat del personaje; si no existe, 404.
+PERSONAJE = AQUI / "web" / "personaje"
+# Con nosniff (guardia) el navegador no corre un módulo que no llegue como JavaScript, y el registro
+# de tipos del sistema no siempre conoce .mjs.
+TIPOS = {".js": "text/javascript", ".mjs": "text/javascript"}
 
 
 def crear_app(motor: Any, puerto: int) -> web.Application:
@@ -148,7 +153,7 @@ def crear_app(motor: Any, puerto: int) -> web.Application:
             raise web.HTTPNotFound()
         if not destino.is_file():
             raise web.HTTPNotFound()
-        tipo = mimetypes.guess_type(destino.name)[0] or "application/octet-stream"
+        tipo = TIPOS.get(destino.suffix.lower()) or mimetypes.guess_type(destino.name)[0] or "application/octet-stream"
         if tipo.startswith("text/") or tipo.endswith("javascript"):
             tipo += "; charset=utf-8"
         return web.FileResponse(destino, headers={"Content-Type": tipo})
@@ -181,6 +186,10 @@ def crear_app(motor: Any, puerto: int) -> web.Application:
             raise web.HTTPNotFound()
         return servir(AQUI / "web", nombre)
 
+    async def personaje(request: web.Request) -> web.StreamResponse:
+        # Solo dentro de web/personaje/, con subcarpetas; «..» codificado o un enlace hacia fuera dan 404.
+        return servir(PERSONAJE, "/".join(partes(request.match_info["resto"])))
+
     async def depuracion(request: web.Request) -> web.StreamResponse:
         return web.FileResponse(AQUI / "depuracion.html", headers={"Content-Type": "text/html; charset=utf-8"})
 
@@ -193,6 +202,7 @@ def crear_app(motor: Any, puerto: int) -> web.Application:
     app = web.Application(middlewares=[guardia], client_max_size=MAX_CUERPO)
     app.router.add_get("/", pagina)
     app.router.add_get("/web/{archivo}", web_estatico)
+    app.router.add_get("/web/personaje/{resto:.+}", personaje)
     app.router.add_get("/depuracion", depuracion)
     app.router.add_get("/salud", salud)
     app.router.add_post("/api/encargos", crear)
