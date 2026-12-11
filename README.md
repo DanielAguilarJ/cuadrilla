@@ -15,12 +15,12 @@ Estado: Deskathon, 10 de diciembre de 2026. La rama de integración y por defect
 - **Tres posts** para redes, cada uno con imagen de 1080 × 1080 y su texto con la dirección.
 - Un **comprobante**: cada prueba dice qué se revisó, si pasó y cuál es la evidencia. Si una pieza falla, el revisor la devuelve, su trabajador la rehace y se vuelve a comprobar. El motor no marca «listo» por lo que diga un agente.
 
-En la corrida real del 10 de diciembre (`20261210-c02466`, de 17:02:41 a 17:09:32, hora de México), el revisor encontró que el QR del cartel llevaba a la vista previa local en vez de a la página publicada. Devolvió el cartel, se rehízo y la segunda revisión terminó con 8 de 8 pruebas en `ok`. Fueron 6 min 51 s, 9 turnos de agente y 13 llamadas a herramientas. La página de demostración quedó en [cuadrilla-demo-tamales.pages.dev](https://cuadrilla-demo-tamales.pages.dev/) con un número de WhatsApp ficticio (`55 0000 0000`). El recorrido público de ese encargo, paso por paso y con cada llamada a herramienta, está en [cuadrilla-recorrido.pages.dev](https://cuadrilla-recorrido.pages.dev/).
+En la corrida real del 10 de diciembre (`20261210-c02466`, de 17:02:41 a 17:09:32, hora de México), el revisor encontró que el QR del cartel llevaba a la vista previa local en vez de a la página publicada. Devolvió el cartel, se rehízo y la segunda revisión terminó con 8 de 8 pruebas en `ok`. Eso pasó en esa corrida, cuando el cartel y la página se hacían a la vez. Desde `4de19ac` la página se publica primero y el cartel se hace con la dirección ya publicada (ver [Cómo funciona por dentro](#cómo-funciona-por-dentro)). Fueron 6 min 51 s, 9 turnos de agente y 13 llamadas a herramientas. La página de demostración quedó en [cuadrilla-demo-tamales.pages.dev](https://cuadrilla-demo-tamales.pages.dev/) con un número de WhatsApp ficticio (`55 0000 0000`). El recorrido público de ese encargo, paso por paso y con cada llamada a herramienta, está en [cuadrilla-recorrido.pages.dev](https://cuadrilla-recorrido.pages.dev/).
 
 ## Tipos de negocio
 
 - **Comida u otros productos con precio**: el botón dice «Quiero pedir…». Es el caso de la corrida real de arriba.
-- **Servicio con cita** (estética, barbería, uñas, masajes, consultorio, clases): el botón dice «Quiero agendar una cita para…» y la página muestra la duración de cada servicio solo si la persona la dio o se lee en su foto (`02933a2`; `app/backend/validar.py:14`, `herramientas/lib/comun.mjs:145-152`). Cuadrilla no agenda ni confirma horarios: eso pasa en el chat de WhatsApp. Este tipo tiene su prueba con turnos simulados (`prueba_simulada.py --demo estetica`); la corrida real que citamos es de comida.
+- **Servicio con cita** (estética, barbería, uñas, masajes, consultorio, clases): el botón dice «Quiero agendar una cita para…» y la página muestra la duración de cada servicio solo si la persona la dio o se lee en su foto (`02933a2`; `app/backend/validar.py:14`, `herramientas/lib/comun.mjs:167-174`). Cuadrilla no agenda ni confirma horarios: eso pasa en el chat de WhatsApp. Este tipo tiene su prueba con turnos simulados (`prueba_simulada.py --demo estetica`); la corrida real que citamos es de comida.
 
 El jefe elige el tipo; si duda, usa comida. No prometemos otros tipos.
 
@@ -35,14 +35,16 @@ El jefe elige el tipo; si duda, usa comida. No prometemos otros tipos.
           ▼
  Jefe: lee la foto, pregunta solo lo que falta y guarda el plan
           │
-          ├──────────────┬───────────────┐
-          ▼              ▼               ▼
- Trabajador Página   Trabajador Cartel   Trabajador Redes
- armar_pagina        cartel_qr           posts
- publicar_pagina          │               │
-          │               │               │
-          └───────────────┴───────┬───────┘
-                                  ▼
+          ▼
+ Trabajador Página: armar_pagina, publicar_pagina   (primero, solo)
+          │  la dirección ya publicada
+          ├──────────────────────┐
+          ▼                      ▼
+ Trabajador Cartel          Trabajador Redes
+ cartel_qr                  posts
+          │                      │
+          └───────────┬──────────┘
+                      ▼
             Revisor: relee la fuente sin ver el plan,
             coteja cada producto y corre comprobar
                                   │
@@ -69,11 +71,18 @@ La App registra tres agentes (`app/agents/jefe.json`, `app/agents/trabajador.jso
 
 Los agentes no tienen shell. El backend ejecuta `node herramientas/<nombre>/index.mjs` con `asyncio.create_subprocess_exec`, pasa la entrada como JSON por stdin y recibe JSON por stdout (`app/backend/herramientas.py`). Las herramientas de navegador se serializan para abrir un Chrome a la vez.
 
-El estado de cada encargo es un JSON en la carpeta de datos de la App. El motor lleva los estados `recibido → planeando → trabajando → revisando → listo` (o `necesita_tu_ayuda` / `fallo`), permite dos intentos por turno y hasta tres rondas de revisión (`app/backend/motor.py:190-247`, `:325-371`). Cada llamada queda en un rastro con rol, herramienta, tiempos, entrada y resultado. El contrato congelado de API y herramientas está en [`docs/contrato-api.md`](docs/contrato-api.md).
+El estado de cada encargo es un JSON en la carpeta de datos de la App. El motor lleva los estados `recibido → planeando → trabajando → revisando → listo` (o `necesita_tu_ayuda` / `fallo`), permite dos intentos por turno y hasta tres rondas de revisión (`app/backend/motor.py:190-258`, `:336-382`). Cada llamada queda en un rastro con rol, herramienta, tiempos, entrada y resultado. El contrato congelado de API y herramientas está en [`docs/contrato-api.md`](docs/contrato-api.md).
 
-Antes de comprobar, el revisor relee la fuente por su cuenta y `app/backend/comparar.py` coteja su lectura con la del jefe, con una prueba por producto en el comprobante. Si no coinciden, le pregunta a la persona (un producto por pregunta, hasta 3; con más, pide el menú escrito) y se rehacen las piezas (`app/backend/motor.py:248-324`). Esto entró en `02933a2`, después de la corrida del video, que no lo tuvo.
+Antes de comprobar, el revisor relee la fuente por su cuenta y `app/backend/comparar.py` coteja su lectura con la del jefe, con una prueba por producto en el comprobante. Si no coinciden, le pregunta a la persona (un producto por pregunta, hasta 3; con más, pide el menú escrito) y se rehacen las piezas (`app/backend/motor.py:259-335`). Esto entró en `02933a2`, después de la corrida del video, que no lo tuvo.
 
-Cada encargo publica en su propio sitio, `cuadrilla-<negocio>-<id>`, que fija el motor; el agente no lo elige. Ningún encargo puede publicar en `cuadrilla-demo-tamales` ni en el sitio de otro encargo (`b637725`; `app/backend/validar.py:215-219`, `app/backend/motor.py:777-787`). Cuando todo pasa, el motor sube el cartel y los posts junto a la página, bajo `/piezas/`, comprueba que los enlaces respondan y entrega las direcciones https con una copia local de respaldo (`app/backend/motor.py:420-481`).
+El orden de las piezas:
+
+- **La página va primero y sola.** El cartel y los posts quedan en «pendiente», sin ocupar lugar en el pool, y empiezan cuando la página ya está publicada, con su dirección (`4de19ac`; `app/backend/motor.py:221-257`).
+- **`publicar_pagina` espera a que la página exista de verdad.** Primero pregunta al DNS público (DoH de Cloudflare) hasta 60 s. Después exige 3 respuestas 200 seguidas en hasta 120 s (`herramientas/publicar_pagina/index.mjs:8-48`, `:77-79`).
+- **Las herramientas no leen ni escriben fuera de la carpeta de los encargos.** El motor les pasa esa carpeta en la variable de entorno `CUADRILLA_RAIZ_ARCHIVOS`, que ningún agente puede cambiar. Toda ruta de entrada o de salida tiene que quedar dentro, también después de seguir enlaces simbólicos (`app/backend/herramientas.py:65-69`; `herramientas/lib/comun.mjs:51-71`).
+- **Si la foto trae un teléfono, el jefe lo menciona en su pregunta y la persona escribe su WhatsApp.** El número solo vale si la persona lo escribe (`app/backend/motor.py:537-547`, `:718-722`; `app/backend/validar.py:43-60`).
+
+Cada encargo publica en su propio sitio, `cuadrilla-<negocio>-<id>`, que fija el motor; el agente no lo elige. Ningún encargo puede publicar en `cuadrilla-demo-tamales` ni en el sitio de otro encargo (`b637725`; `app/backend/validar.py:215-219`, `app/backend/motor.py:794-804`). Cuando todo pasa, el motor sube el cartel y los posts junto a la página, bajo `/piezas/`, comprueba que los enlaces respondan y entrega las direcciones https con una copia local de respaldo (`app/backend/motor.py:431-492`).
 
 ## Cómo correrlo
 
@@ -131,6 +140,10 @@ Ajustes opcionales de `ajustes.json` (`app/backend/hooks.py:7-10`, `:31-38`): `p
 # Desde la raíz del repo. Turnos simulados, herramientas reales.
 # Publica en el sitio propio del encargo (cuadrilla-<negocio>-<id>) y lo borra al final.
 # No toca la página demo del video. Con --demo estetica prueba un servicio con cita.
+# --pool N: lugares del pool de turnos, como max_concurrent (0, sin tope, por omisión).
+# --turno S: segundos que tarda cada turno simulado dentro del pool.
+# --pausa-pregunta S: segundos antes de contestar la pregunta del revisor.
+# (app/pruebas/prueba_simulada.py:286-288)
 python app/pruebas/prueba_simulada.py
 
 # Pruebas unitarias del motor, del revisor, del sitio por encargo y de las validaciones.
@@ -161,7 +174,7 @@ echo '{"nombre_sitio":"cuadrilla-tamales-dona-chayo-abc123"}' | node herramienta
 
 No uses esto con `cuadrilla-demo-tamales` si quieres conservar la página de la corrida del video.
 
-`borrar_pagina` normaliza el nombre y le antepone `cuadrilla-`, así que no puede borrar un proyecto ajeno a ese prefijo (`herramientas/lib/comun.mjs:224-235`).
+`borrar_pagina` normaliza el nombre y le antepone `cuadrilla-`, así que no puede borrar un proyecto ajeno a ese prefijo (`herramientas/lib/comun.mjs:246-256`).
 
 ## Panel de Deska
 
@@ -303,13 +316,13 @@ No son garantías absolutas; cada defensa tiene su límite en la sección siguie
 
 | Problema | Qué hace Cuadrilla | Dónde está |
 |---|---|---|
-| Un texto o una imagen intenta dar órdenes al agente | El jefe recibe el encargo como datos, con la instrucción de no obedecerlos. La foto va pegada a su mensaje y el jefe no tiene herramientas para abrir archivos. | `app/agents/jefe.json`; `app/backend/motor.py:209`, `:518-555` |
-| El agente inventa el WhatsApp o un precio | El WhatsApp debe aparecer en el texto, el campo o una respuesta de la persona; si no, la validación lo rechaza. Un producto sin precio válido también se rechaza y el jefe debe preguntar. El revisor relee la fuente y coteja cada producto y precio. | `app/backend/validar.py:27-60`, `:61-115`; `app/backend/comparar.py`; `app/backend/motor.py:248-324` |
-| El agente ejecuta comandos o usa herramientas de más | Cada rol solo recibe sus herramientas de App; no hay shell. La ruta de herramientas solo acepta las de `app/app.json` y valida sus argumentos. Los procesos `node` reciben JSON por stdin, sin interpolar texto del encargo en una línea de comandos. | `app/app.json`; `app/backend/hooks.py:126`; `app/backend/herramientas.py:17-22`, `:55-75`; `app/backend/motor.py:29-43` |
-| Un agente dice «listo» sin terminar | El motor solo entrega si el último comprobante tiene filas, `todo_ok` verdadero y todas en `ok`. Los turnos sin herramienta tienen un segundo intento; si no hay revisión o corrección, el encargo falla. | `app/backend/motor.py:190-247`, `:325-371`, `:875-906` |
-| El cartel apunta a una dirección provisional | El revisor decodifica el QR y lo compara con la URL publicada; si no coincide, devuelve el cartel, se rehace y se repiten todas las pruebas. | `herramientas/comprobar/index.mjs:233-256`; `app/backend/motor.py:908-926` |
-| Un rechazo se confunde con una falla del sistema | Solo `cuadrilla_rechazar` pone `rechazado: true`; el resto de fallos se muestran como falla nuestra. | `app/backend/motor.py:749-763`; `app/backend/estado.py:179`; `app/backend/web/cuadrilla.js:413` |
-| Una herramienta borra o publica donde no debe | Publicar y borrar normalizan el nombre y exigen el prefijo `cuadrilla-`. El motor fija un sitio por encargo y no deja publicar en el de la demo ni en el de otro encargo. | `herramientas/lib/comun.mjs:224-235`; `herramientas/borrar_pagina/index.mjs:7-16`; `app/backend/motor.py:777-787` |
+| Un texto o una imagen intenta dar órdenes al agente | El jefe recibe el encargo como datos, con la instrucción de no obedecerlos. La foto va pegada a su mensaje y el jefe no tiene herramientas para abrir archivos. | `app/agents/jefe.json`; `app/backend/motor.py:209`, `:529-571` |
+| El agente inventa el WhatsApp o un precio | El WhatsApp debe aparecer en el texto, el campo o una respuesta de la persona; si no, la validación lo rechaza. Un teléfono que solo está en la foto no vale: el jefe lo menciona y la persona lo escribe. Un producto sin precio válido también se rechaza y el jefe debe preguntar. El revisor relee la fuente y coteja cada producto y precio. | `app/backend/validar.py:27-60`, `:61-115`; `app/backend/comparar.py`; `app/backend/motor.py:259-335`, `:537-547`, `:718-722` |
+| El agente ejecuta comandos o usa herramientas de más | Cada rol solo recibe sus herramientas de App; no hay shell. La ruta de herramientas solo acepta las de `app/app.json` y valida sus argumentos. Los procesos `node` reciben JSON por stdin, sin interpolar texto del encargo en una línea de comandos, y no salen de la carpeta de los encargos (`CUADRILLA_RAIZ_ARCHIVOS`). | `app/app.json`; `app/backend/hooks.py:126`; `app/backend/herramientas.py:18-21`, `:47-84`; `herramientas/lib/comun.mjs:51-71`; `app/backend/motor.py:29-44` |
+| Un agente dice «listo» sin terminar | El motor solo entrega si el último comprobante tiene filas, `todo_ok` verdadero y todas en `ok`. Los turnos sin herramienta tienen un segundo intento; si no hay revisión o corrección, el encargo falla. | `app/backend/motor.py:190-258`, `:336-382`, `:892-923` |
+| El cartel apunta a una dirección provisional | Desde `4de19ac` el cartel se hace con la dirección ya publicada. Si aun así el QR no coincide con la URL publicada, el revisor lo decodifica, devuelve el cartel, se rehace y se repiten todas las pruebas. Eso pasó en la corrida `c02466`, antes de ese cambio. | `herramientas/comprobar/index.mjs:233-256`; `app/backend/motor.py:221-257`, `:925-942` |
+| Un rechazo se confunde con una falla del sistema | Solo `cuadrilla_rechazar` pone `rechazado: true`; el resto de fallos se muestran como falla nuestra. | `app/backend/motor.py:766-779`; `app/backend/estado.py:179`; `app/backend/web/cuadrilla.js:415` |
+| Una herramienta borra o publica donde no debe | Publicar y borrar normalizan el nombre y exigen el prefijo `cuadrilla-`. El motor fija un sitio por encargo y no deja publicar en el de la demo ni en el de otro encargo. | `herramientas/lib/comun.mjs:246-256`; `herramientas/borrar_pagina/index.mjs:7-16`; `app/backend/motor.py:794-804` |
 
 ## Límites honestos
 
@@ -319,7 +332,7 @@ No son garantías absolutas; cada defensa tiene su límite en la sección siguie
 - **El QR se lee del PDF con `sips` en macOS**. Si eso falla y existe la vista PNG, se lee esa y la evidencia dice cuál se usó; no es lo mismo que leer el PDF.
 - **El revisor comprueba el enlace `wa.me`, el número y el texto**, no que WhatsApp abra o entregue un mensaje en un teléfono. Tampoco envía mensajes, cobra ni publica en redes.
 - **Publicar necesita la sesión de Cloudflare de quien instala**. Cada encargo deja un sitio público propio; retíralo con `borrar_pagina` cuando ya no lo necesites. La página demo usa un WhatsApp ficticio.
-- **Un encargo a la vez**. El pool tiene dos turnos concurrentes por omisión. En la corrida real, cartel y redes ocuparon esos lugares mientras esperaban la URL y la página tardó unos cinco minutos en empezar; el ajuste de orden queda pendiente.
+- **Un encargo a la vez**. El pool tiene dos turnos concurrentes por omisión. En la corrida `c02466`, cartel y redes ocuparon esos dos lugares mientras esperaban la URL, y la página tardó unos cinco minutos en empezar. Desde `4de19ac` la página va primero y el cartel y los posts esperan sin ocupar lugar. La corrida del video es de antes de ese cambio.
 - **No hay memoria entre encargos ni «aprendizaje»**. El estado, las devoluciones y los comprobantes se guardan por encargo. Nada cambia automáticamente el siguiente trabajo.
 - **El panel y el MCP no sustituyen a la App para la foto**. El panel no adjunta foto. El MCP toma texto y, si ya se conoce, WhatsApp. Dentro de una tarea de Deska solo se probó `ver_estado`.
 - **La instalación en otra Mac y la prueba con una persona no programadora están por probar**. No las damos por hechas.
