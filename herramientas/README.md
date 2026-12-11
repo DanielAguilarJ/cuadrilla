@@ -161,7 +161,7 @@ El revisor. Cada prueba lleva `resultado` (`ok` o `fallo`) y su evidencia en una
 | pagina | Vista previa al compartir | `og:image` existe, responde 200 como imagen y sus primeros bytes son de un PNG, JPG o WebP (Pages responde 200 con la portada a una ruta que no existe). |
 | cartel | Cartel en PDF | Es un PDF de **1 hoja tamaño carta** y `sips`, el lector de PDF de macOS, lo puede abrir. Un archivo que solo trae las marcas de PDF pero no se abre es fallo. |
 | cartel | QR del cartel | Dibuja el PDF mismo con `sips` a 2200 px de alto, lee su QR y lo compara con la URL. Si el PDF no se abre o no tiene QR, es fallo: la vista PNG de al lado no aprueba nada, porque lo que se imprime es el PDF. |
-| posts | Posts para redes | Llegan al menos 3; cada imagen es un PNG de verdad de 1080x1080, no está en blanco (al menos 4 % de puntos distintos del fondo y 16 colores; los posts reales tienen de 9 % a 34 %), cada texto trae la URL, y nombra cada producto que le toca (`productosDelPost`) con su precio, sin ningún precio de más. La imagen no se lee con OCR: se hace con los mismos datos que el texto. |
+| posts | Posts para redes | Llegan al menos 3; cada imagen es un PNG de verdad de 1080x1080, no está en blanco (al menos 2 % de puntos distintos del fondo y 16 colores; los posts que arman las herramientas tienen de 2,8 % a 37 %, y una barra sola tiene 2 colores), cada texto trae la URL, y nombra cada producto que le toca (`productosDelPost`) con su precio, sin ningún precio de más. La imagen no se lee con OCR: se hace con los mismos datos que el texto. |
 
 `posts` acepta la salida de la herramienta `posts` tal cual, o una lista de rutas PNG.
 

@@ -725,6 +725,53 @@ test('comprobar: el cartel debe ser tamaño carta y llegan al menos 3 posts con 
   assert.match(b.json.comprobante[0].evidencia, /la publicación 1 está casi en blanco \(0\.0 % de contenido, 1 colores\)/);
 });
 
+// r6-trampas, falla 1: el post 3 de la estética (fondo oscuro, poco texto, 3,8 %) se lee completo y el revisor lo
+// devolvía tres veces. Un post ralo pero legible pasa; uno en blanco, una barra sola o un parche chico siguen fallando.
+test('r5-1: un post ralo pero legible pasa y uno casi en blanco sigue fallando', async () => {
+  const url = 'https://cuadrilla-demo.pages.dev/';
+  const rosy = { tipo: 'servicio', nombre: 'Estética Rosy', whatsapp: '55 0000 0009', horario: '', direccion: 'Col. Roma', productos: [{ nombre: 'Corte de dama', precio: 150 }, { nombre: 'Tinte', precio: 450 }, { nombre: 'Uñas acrílicas', precio: 300 }, { nombre: 'Planchado', precio: 200 }] };
+  const barberia = { nombre: 'Barbería El Güero', tipo: 'servicio', productos: [{ nombre: 'Corte', precio: 120, duracion: '30 min' }], whatsapp: '55 0000 0003' };
+  // Los más ralos que arman hoy las herramientas: el post 3 oscuro con solo «Col. Roma» (2,9 %) y el claro de un
+  // servicio con un producto (3,8 %).
+  for (const [caso, negocio] of [['Rosy', rosy], ['barbería', barberia]]) {
+    const p = await herramienta('posts', { negocio, url, carpeta_salida: join(tmp, `posts-r5-1-${caso.replace(/\W/g, '')}`), cantidad: 4 });
+    assert.equal(p.codigo, 0, JSON.stringify(p.json));
+    const c = await herramienta('comprobar', { negocio, url, posts: p.json.posts, piezas: ['posts'] });
+    assert.equal(c.json.todo_ok, true, `${caso}: ${JSON.stringify(c.json.comprobante)}`);
+  }
+  // Imágenes sin contenido: una barra de 30 px (2,8 % pero 2 colores) y un parche de ruido de 90 x 90 px (muchos
+  // colores pero 0,7 %). Cada una va con dos posts buenos, para que la única falla sea esa.
+  const buenos = (await herramienta('posts', { negocio: barberia, url, carpeta_salida: join(tmp, 'posts-r5-1-buenos'), cantidad: 3 })).json.posts;
+  const barra = new PNG({ width: 1080, height: 1080 });
+  barra.data.fill(255);
+  for (let y = 500; y < 530; y++) for (let x = 0; x < 1080; x++) barra.data.fill(60, (y * 1080 + x) * 4, (y * 1080 + x) * 4 + 3);
+  const ruido = new PNG({ width: 1080, height: 1080 });
+  ruido.data.fill(255);
+  for (let y = 500; y < 590; y++) for (let x = 500; x < 590; x++) for (let k = 0; k < 3; k++) ruido.data[(y * 1080 + x) * 4 + k] = (x * 37 + y * 91 + k * 53) % 256;
+  for (const [nombre, png, evidencia] of [['barra', barra, /la publicación 3 está casi en blanco \(2\.8 % de contenido, 2 colores\)/], ['ruido', ruido, /la publicación 3 está casi en blanco \(0\.7 % de contenido, \d+ colores\)/]]) {
+    writeFileSync(join(tmp, `r5-1-${nombre}.png`), PNG.sync.write(png));
+    const posts = [...buenos.slice(0, 2), { png: join(tmp, `r5-1-${nombre}.png`), texto: buenos[2].texto }];
+    const c = await herramienta('comprobar', { negocio: barberia, url, posts, piezas: ['posts'] });
+    assert.equal(c.json.todo_ok, false, `${nombre}: ${JSON.stringify(c.json.comprobante)}`);
+    assert.match(c.json.comprobante[0].evidencia, evidencia, nombre);
+  }
+});
+
+// r6-trampas, falla 5: el comprobante de un servicio sin duraciones decía «y cuánto dura».
+test('r5-5: «y cuánto dura» solo cuando cada servicio trae su duración', async () => {
+  const rosy = { tipo: 'servicio', nombre: 'Estética Rosy', whatsapp: '55 0000 0009', productos: [{ nombre: 'Corte de dama', precio: 150 }, { nombre: 'Tinte', precio: 450 }] };
+  for (const [caso, negocio, dice] of [['sin duraciones', rosy, false], ['con duraciones', ESTETICA, true]]) {
+    const carpeta = `sitio-r5-5-${dice ? 'con' : 'sin'}`;
+    const a = await herramienta('armar_pagina', { negocio, carpeta_salida: join(tmp, carpeta) });
+    assert.equal(a.codigo, 0, JSON.stringify(a.json));
+    const c = await herramienta('comprobar', { negocio, url: urlLocal.replace('/sitio/', `/${carpeta}/`), piezas: ['pagina'] });
+    const prueba = c.json.comprobante.find((x) => x.prueba === 'Servicios y precios');
+    assert.equal(prueba.resultado, 'ok', `${caso}: ${prueba.evidencia}`);
+    if (dice) assert.match(prueba.evidencia, /y cuánto dura \(por ejemplo Corte de dama a \$180, 45 min\)/, caso);
+    else assert.equal(prueba.evidencia, 'En tu página están tus 2 servicios con su nombre y su precio (por ejemplo Corte de dama a $150).', caso);
+  }
+});
+
 test('comprobar: piezas elige qué se revisa; sin piezas se revisan las tres', async () => {
   const solo = await herramienta('comprobar', { negocio: DEMO, url: urlLocal, pdf: '', posts: [], piezas: ['pagina'] });
   assert.equal(solo.codigo, 0, JSON.stringify(solo.json));

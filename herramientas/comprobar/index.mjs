@@ -16,9 +16,12 @@ import {
 
 const PIEZAS = ['pagina', 'cartel', 'posts'];
 const POSTS_MINIMOS = 3;
-// Un post de verdad tiene al menos 4 % de puntos que no son el color de fondo y 16 colores (los medidos van de 9 % a 34 %).
-// Una imagen en blanco da 0 % y una sola barra sobre el fondo, 1,3 %.
-const CONTENIDO_MINIMO = 0.04;
+// Un post de verdad tiene al menos 2 % de puntos que no son el color de fondo y 16 colores. Medido el 11-dic (Páginas
+// r5) en los posts que arman las herramientas, de comida y de servicio, en claro y en oscuro: van de 2,8 % (el post 3
+// oscuro de un servicio con solo «Col. Roma») a 37 %; con 4 % se rechazaba el post 3 de la estética, que se lee
+// completo (r6-trampas, falla 1). Una imagen en blanco da 0 % y 1 color; una barra sola, de 1,4 % a 5,6 % según su
+// alto, pero con 2 colores, así que la frena el mínimo de colores (las letras de verdad dan de 24 a 78).
+const CONTENIDO_MINIMO = 0.02;
 const COLORES_MINIMOS = 16;
 const FIRMA_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -161,7 +164,8 @@ function pruebaProductos(neg, dom, c) {
     resultado: problemas.length ? 'fallo' : 'ok',
     evidencia: problemas.length
       ? `De tus ${n} ${w.cosas}: ${problemas.slice(0, 4).join('; ')}${problemas.length > 4 ? ` y ${problemas.length - 4} más` : ''}.`
-      : `En tu página ${tus} con su nombre y su precio${neg.tipo === 'servicio' ? ' y cuánto dura' : ''} (por ejemplo ${ej.nombre} a ${precioTexto(ej.precio)}${neg.tipo === 'servicio' && ej.duracion ? `, ${ej.duracion}` : ''}).`,
+      // r6-trampas, falla 5: «y cuánto dura» solo si cada servicio trae su duración, que es cuando la página la muestra.
+      : `En tu página ${tus} con su nombre y su precio${neg.tipo === 'servicio' && neg.productos.every((x) => x.duracion) ? ' y cuánto dura' : ''} (por ejemplo ${ej.nombre} a ${precioTexto(ej.precio)}${neg.tipo === 'servicio' && ej.duracion ? `, ${ej.duracion}` : ''}).`,
   });
 }
 
