@@ -222,7 +222,7 @@ function listar(carpeta, base = carpeta) {
     e.isDirectory() ? listar(join(carpeta, e.name), base) : [relative(base, join(carpeta, e.name))]).sort();
 }
 
-correr(async (entrada) => {
+async function armar(entrada) {
   const negocio = validarNegocio(entrada.negocio);
   const destino = texto(entrada.carpeta_salida);
   exigir(destino, 'Falta "carpeta_salida".');
@@ -234,13 +234,48 @@ correr(async (entrada) => {
 
   escribirArchivo(join(carpeta, 'index.html'), htmlPagina(negocio, fotos), 'La página');
 
-  const navegador = await abrirChrome();
-  try {
-    const pagina = await navegador.newPage({ viewport: { width: 1200, height: 630 } });
-    await pagina.setContent(htmlOg(negocio), { waitUntil: 'load' });
-    escribirArchivo(join(carpeta, 'og.png'), await pagina.screenshot(), 'La imagen para compartir');
-  } finally {
-    await navegador.close();
+  const aviso = await imagenParaCompartir(negocio, join(carpeta, 'og.png'));
+  return { carpeta, archivos: listar(carpeta), ...(aviso ? { aviso } : {}) };
+}
+
+// La imagen para compartir (og.png) con Chrome. El 11-dic este paso se trabó dos veces, 25 min en una prueba y
+// 180 s en una simulada (entregas/nucleo-r9.md, sección 6); no se sabe por qué. Por eso tiene su propio tope y
+// Chrome se cierra siempre. Si se pasa del tope, se intenta una vez más con un Chrome nuevo; si vuelve a pasarse,
+// la página queda sin og.png y la salida lo dice en "aviso". No se esconde: index.html sigue pidiendo og.png, así
+// que comprobar marca «Vista previa al compartir» en fallo y el revisor lo ve. Otro error (sin Chrome) falla como antes.
+const TOPE_OG_MS = Number(process.env.CUADRILLA_TOPE_OG_MS) || 30000; // la variable es solo para las pruebas
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function imagenParaCompartir(negocio, ruta) {
+  for (let intento = 1; intento <= 2; intento++) {
+    let navegador = null, vencido = false, reloj;
+    const abriendo = abrirChrome();
+    const trabajo = (async () => {
+      navegador = await abriendo;
+      const pagina = await navegador.newPage({ viewport: { width: 1200, height: 630 } });
+      await pagina.setContent(htmlOg(negocio), { waitUntil: 'load' });
+      const png = await pagina.screenshot();
+      if (!vencido) escribirArchivo(ruta, png, 'La imagen para compartir');
+    })();
+    const tope = new Promise((_, no) => { reloj = setTimeout(() => { vencido = true; no(new TopeOg()); }, TOPE_OG_MS); });
+    try {
+      await Promise.race([trabajo, tope]);
+      return null;
+    } catch (e) {
+      if (!(e instanceof TopeOg)) throw e;
+    } finally {
+      clearTimeout(reloj);
+      trabajo.catch(() => {}); // si siguió después del tope, su error ya no importa
+      // close() con 5 s; si Chrome ni así responde, o si ni terminó de abrir, Playwright lo mata con SIGKILL cuando
+      // esta herramienta termina (su manejador de 'exit'), y si la herramienta se traba, el núcleo corta todo su árbol.
+      if (navegador) await Promise.race([navegador.close().catch(() => {}), espera(5000)]);
+      else abriendo.then((b) => b.close().catch(() => {}), () => {});
+    }
   }
-  return { carpeta, archivos: listar(carpeta) };
-});
+  return `No pude hacer la imagen para compartir (og.png): Chrome no respondió en ${TOPE_OG_MS / 1000} s, dos veces. ` +
+    'La página está armada, pero al compartir el enlace no se vería su imagen. Vuelve a armar la página para intentarlo otra vez.';
+}
+
+class TopeOg extends Error {}
+
+correr(armar);

@@ -932,7 +932,10 @@ class Motor:
             e["archivos"]["vista_url"] = vista
             poner_tarea(e, "pagina", "trabajando", "Ya armó tu página y ahora la está publicando en internet.")
         await self.almacen.cambiar(eid, fn)
-        return {"ok": True, "vista_previa": vista, "archivos": salida.get("archivos", []), "segundos": seg}
+        r = {"ok": True, "vista_previa": vista, "archivos": salida.get("archivos", []), "segundos": seg}
+        if salida.get("aviso"):  # núcleo r10: p. ej., sin og.png porque Chrome no respondió dos veces
+            r["aviso"] = str(salida["aviso"])[:500]
+        return r
 
     async def _h_publicar_pagina(self, eid: str, a: dict[str, Any]) -> dict[str, Any]:
         e = self._requiere(eid, ("trabajando",), "pagina")

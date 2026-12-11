@@ -11,6 +11,8 @@ import asyncio
 import json
 import os
 import shutil
+import signal
+import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -30,6 +32,43 @@ def _node() -> str:
     return shutil.which("node") or next(
         (p for p in ("/opt/homebrew/bin/node", "/usr/local/bin/node") if os.path.exists(p)), "node"
     )
+
+
+def _descendientes(pid: int) -> list[int]:
+    """Los procesos que cuelgan de *pid* (hijos, nietos…), leídos de ps."""
+    try:
+        salida = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    hijos: dict[int, list[int]] = {}
+    for linea in salida.splitlines():
+        partes = linea.split()
+        if len(partes) == 2 and partes[0].isdigit() and partes[1].isdigit():
+            hijos.setdefault(int(partes[1]), []).append(int(partes[0]))
+    vistos: list[int] = []
+    pila = [pid]
+    while pila:
+        for h in hijos.get(pila.pop(), []):
+            if h not in vistos:
+                vistos.append(h)
+                pila.append(h)
+    return vistos
+
+
+def _cortar(proc: asyncio.subprocess.Process) -> None:
+    """Corta la herramienta y todo lo que abrió (núcleo r10). Playwright abre Chrome *detached*, en su propio
+    grupo, así que no basta el grupo de node: antes de matarlo se buscan sus descendientes, que si no quedan
+    huérfanos (el 11-dic, un Chrome de armar_pagina siguió vivo con PPID 1; entregas/nucleo-r9.md).
+    shortcut: un proceso que nazca entre el ps y el kill se escapa; son milisegundos y la herramienta ya está trabada."""
+    for pid in _descendientes(proc.pid):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)  # node y lo que siga en su grupo (start_new_session)
+    except (ProcessLookupError, PermissionError):
+        pass
 
 
 class Herramientas:
@@ -76,6 +115,7 @@ class Herramientas:
             stderr=asyncio.subprocess.PIPE,
             cwd=str(self.carpeta.parent),
             env=env,
+            start_new_session=True,  # su propio grupo, para cortarla con todo lo que abra
         )
         try:
             out, err = await asyncio.wait_for(
@@ -83,9 +123,13 @@ class Herramientas:
                 timeout=TIEMPO_MAX.get(nombre, 180),
             )
         except asyncio.TimeoutError:
-            proc.kill()
+            _cortar(proc)
             await proc.wait()
             raise ErrorHerramienta(f"{nombre} tardó demasiado y la detuve")
+        except asyncio.CancelledError:  # el motor dejó de esperarla (encargo cortado): tampoco queda nada vivo
+            _cortar(proc)
+            await proc.wait()
+            raise
         segundos = round(time.monotonic() - inicio, 2)
         texto = out[:SALIDA_MAX].decode("utf-8", "replace").strip()
         try:
