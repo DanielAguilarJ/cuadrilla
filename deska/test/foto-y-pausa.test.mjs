@@ -34,7 +34,11 @@ test('el núcleo nombra la fuente así: «tu mensaje» sin foto; «tu menú» o 
   assert.match(motor, /if not e\.get\("foto"\):\n\s+return "tu mensaje"\n\s+return "tu lista de precios" if cls\._servicio\(e\) else "tu menú"/)
   assert.match(motor, /detalle \+= " " \+ comparar\.frase\(e\["cotejo"\], self\._fuente\(e\)\)/, 'el detalle final del revisor lleva la fuente')
   assert.match(comparar, /texto = f"El revisor volvió a leer \{fuente\}: /)
-  assert.match(comparar, /"evidencia": f"El revisor leyó \{pesos\(lp\)\} en \{fuente\}: es el mismo precio de tu página\."/)
+  // Núcleo r12 (8a7e163): un precio que dijo la persona es «Tú nos dijiste $45», sin fuente; los demás siguen
+  // «El revisor leyó $25 en <fuente>».
+  assert.match(comparar, /de = "Tú nos dijiste" if _dicho\(p\["nombre"\], lp, dichos\) else "El revisor leyó"/)
+  assert.match(comparar, /en = "" if de == "Tú nos dijiste" else f" en \{fuente\}"/)
+  assert.match(comparar, /"evidencia": f"\{de\} \{pesos\(lp\)\}\{en\}: es el mismo precio de tu página\."/)
 })
 
 test('un encargo sin foto (el del panel) no habla de una foto', () => {
