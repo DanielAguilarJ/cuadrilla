@@ -280,12 +280,12 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 function pagina() {
   const vigente = estado.codigo && new Date(estado.expira) > new Date()
   const linea = (nombre, s) => `<li><b>${nombre}:</b> <span class="${s.ok ? 'ok' : 'mal'}">${esc(s.mensaje)}</span></li>`
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Puente de Cuadrilla</title>
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Conectar Cuadrilla con Deska</title>
 <meta http-equiv="refresh" content="5">
 <style>body{font:16px system-ui;margin:40px auto;max-width:560px;padding:0 20px;color:#222}
 .codigo{font:600 44px ui-monospace,monospace;letter-spacing:4px;background:#f3efe6;padding:18px;border-radius:12px;text-align:center}
 .ok{color:#17803d}.mal{color:#b3261e}button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #888;background:#fff}</style></head>
-<body><h1>Puente de Cuadrilla</h1>
+<body><h1>Conectar Cuadrilla con Deska</h1>
 <p>Para conectar el panel de Deska, escribe este código en el panel:</p>
 <p class="codigo">${vigente ? esc(estado.codigo) : '—'}</p>
 <p>${vigente ? `Sirve una vez y vence a las ${esc(new Date(estado.expira).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }))}.` : 'No hay código vigente.'}</p>

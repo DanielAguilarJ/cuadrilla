@@ -193,13 +193,13 @@ export class Relevo {
     const limpio = String(datos.codigo || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
     const guardado = await this.get('codigo', null)
     if (!guardado || guardado.expira < Date.now()) {
-      return error(410, 'codigo_vencido', 'Ese código ya no sirve. Pide uno nuevo en la página del puente.')
+      return error(410, 'codigo_vencido', 'Ese código ya no sirve. Pide uno nuevo en la página «Conectar Cuadrilla con Deska».')
     }
     if (limpio.length !== 8 || (await sha256(limpio)) !== guardado.h) {
       guardado.intentos += 1
       if (guardado.intentos >= CODIGO_INTENTOS) await this.ctx.storage.delete('codigo')
       else await this.ctx.storage.put('codigo', guardado)
-      return error(403, 'codigo_incorrecto', 'El código no coincide. Revísalo en la página del puente.')
+      return error(403, 'codigo_incorrecto', 'El código no coincide. Revísalo en la página «Conectar Cuadrilla con Deska».')
     }
     await this.ctx.storage.delete('codigo') // un solo uso
     const token = tokenNuevo()

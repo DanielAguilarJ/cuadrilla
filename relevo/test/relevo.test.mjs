@@ -70,6 +70,20 @@ test('el panel de Deska (Origin: null) y la vista previa en localhost sí pasan'
   assert.equal(sinToken.status, 401)
 })
 
+test('los errores del código mandan a la página «Conectar Cuadrilla con Deska», no al puente', async () => {
+  // Núcleo r11 (deska-r8 D-F7): la página del puente se llama así ahora (puente/puente.mjs, pagina()).
+  const { llamar } = montar()
+  const vencido = await llamar('/v1/emparejar', { metodo: 'POST', cuerpo: { codigo: 'AAAA-AAAA' }, origen: 'null' })
+  assert.equal(vencido.status, 410)
+  await llamar('/v1/puente/codigo', { metodo: 'POST', cuerpo: {}, token: SECRETO })
+  const mal = await llamar('/v1/emparejar', { metodo: 'POST', cuerpo: { codigo: 'ZZZZ-ZZZZ' }, origen: 'null' })
+  assert.equal(mal.status, 403)
+  for (const r of [await vencido.json(), await mal.json()]) {
+    assert.match(r.mensaje, /en la página «Conectar Cuadrilla con Deska»\.$/, r.error)
+    assert.doesNotMatch(r.mensaje, /puente/i, r.error)
+  }
+})
+
 test('el tope de encargos por hora es por panel, no global', async () => {
   const { llamar, emparejar } = montar({ TOPE_ENCARGOS_HORA: '2' })
   const a = await emparejar()

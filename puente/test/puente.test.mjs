@@ -107,3 +107,15 @@ test('la pausa por cuota llega al panel con sin_cuota y el tipo de una estética
   assert.match(d.tareas.find((t) => t.estado === 'fallo').detalle, /^La cuadrilla llegó a su límite de trabajo por ahora\./)
   for (const s of subidas) assert.ok(!s.includes('8765 4321') && !s.includes('5587654321'), 'el número salió al relevo')
 })
+
+test('la página del código se llama «Conectar Cuadrilla con Deska»', async () => {
+  // Núcleo r11 (deska-r8 D-F7): el panel ya no dice «puente», así que la página a la que llega la persona tampoco.
+  let html = ''
+  for (let i = 0; i < 50 && !html; i++) {
+    html = await fetch(`http://127.0.0.1:${PAGINA}/`).then((r) => r.text(), () => '')
+    if (!html) await dormir(100)
+  }
+  assert.match(html, /<title>Conectar Cuadrilla con Deska<\/title>/)
+  assert.match(html, /<h1>Conectar Cuadrilla con Deska<\/h1>/)
+  assert.doesNotMatch(html, /Puente de Cuadrilla/)
+})

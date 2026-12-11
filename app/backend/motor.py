@@ -117,6 +117,30 @@ def encontro(n: int) -> str:
     return f"Encontró {n} cosas que no funcionan y se las regresa a quien las hizo para que las rehaga."
 
 
+def titulo_post(negocio: dict[str, Any], i: int, texto: str) -> str:
+    """El título de la publicación *i* (desde 0) según lo que hizo herramientas/posts/index.mjs (deska-r8 D-F7).
+
+    posts hace, en orden: la presentación, la lista con precios, el horario y dónde si la persona dio alguno
+    (postDeLugar) y después un producto por post, en orden (productosDelPost, herramientas/lib/comun.mjs). Cada
+    tema se confirma con el texto que devolvió el post; si no cuadra, queda «Publicación N» y no se inventa.
+    shortcut: copia el orden de posts porque su salida no trae el tema; si un día lo trae, usarlo y borrar esto.
+    """
+    productos = [str(p.get("nombre") or "") for p in negocio.get("productos") or []]
+    horario, direccion = negocio.get("horario"), negocio.get("direccion")
+    if i == 0 and negocio.get("nombre") and texto.startswith(str(negocio["nombre"])):
+        return "Presentación"
+    if i == 1 and productos and all(p in texto for p in productos[:6]):
+        return "Servicios y precios" if negocio.get("tipo") == "servicio" else "Tus precios"
+    if i == 2 and (horario or direccion):
+        if (not horario or "Horario:" in texto) and (not direccion or "Dónde estamos:" in texto):
+            return "Horario y dónde" if horario and direccion else "Horario" if horario else "Dónde estamos"
+    elif i >= 2 and productos:
+        nombre = productos[(i - (3 if horario or direccion else 2)) % len(productos)]
+        if nombre and texto.startswith(nombre):
+            return nombre
+    return f"Publicación {i + 1}"
+
+
 INSTRUCCION = {
     "pagina": "Llama a cuadrilla_armar_pagina y, cuando esté armada, a cuadrilla_publicar_pagina.",
     "cartel": "Llama a cuadrilla_cartel_qr.",
@@ -486,9 +510,11 @@ class Motor:
         if a.get("png_vista"):
             # tipo «vista»: la pantalla de entrega la usa como vista previa del cartel, no como publicación.
             archivos.append(archivo("Vista del cartel", a["png_vista"], "vista"))
-        for i, post in enumerate(a.get("posts") or [], 1):
+        for i, post in enumerate(a.get("posts") or []):
             # b7 (r5-plan-ux): el texto listo para copiar de cada publicación, para la pantalla de entrega.
-            archivos.append({**archivo(f"Publicación {i}", post["png"], "png"), "texto": str(post.get("texto") or "")})
+            texto = str(post.get("texto") or "")
+            titulo = titulo_post(e.get("negocio") or {}, i, texto)
+            archivos.append({**archivo(titulo, post["png"], "png"), "texto": texto})
         nombre = (e["negocio"] or {}).get("nombre", "Tu negocio")
         if self._servicio(e):  # una estética: servicios y citas (entregas/deska-r4.md, «Para el núcleo»)
             partes = [f"«{nombre}» ya tiene su página en internet. Tus clientes ven tus servicios con su precio "

@@ -147,9 +147,10 @@ const PASOS = [
       archivos: [
         pieza('Cartel con QR para imprimir', 'cartel.pdf', 'pdf'),
         pieza('Vista del cartel', 'cartel.png', 'vista'),
-        pieza('Publicación 1', 'post-1.png', 'png'),
-        pieza('Publicación 2', 'post-2.png', 'png'),
-        pieza('Publicación 3', 'post-3.png', 'png'),
+        // Núcleo r11: cada publicación se llama por su tema, como titulo_post de motor.py.
+        pieza('Presentación', 'post-1.png', 'png'),
+        pieza(servicio ? 'Servicios y precios' : 'Tus precios', 'post-2.png', 'png'),
+        pieza('Horario y dónde', 'post-3.png', 'png'),
       ],
       comprobante: [
         { prueba: 'Tu página abre', resultado: 'ok', evidencia: `La abrimos desde internet y respondió bien (código 200): ${SITIO}` },
