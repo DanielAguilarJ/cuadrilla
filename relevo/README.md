@@ -24,7 +24,8 @@ Todas responden JSON con `Access-Control-Allow-Origin: *` (el panel llama con `O
 
 ## Límites
 
-- Tope de 12 encargos por hora (`TOPE_ENCARGOS_HORA`), con 429 y `Retry-After`.
+- Tope de 12 encargos por hora por panel emparejado (`TOPE_ENCARGOS_HORA`), con 429 y `Retry-After`.
+- Navegadores: solo `Origin: null` (el marco de un panel de Deska) y `http://localhost` o `http://127.0.0.1` (la vista previa). Cualquier otro origen recibe 403 antes de tocar nada, también en el preflight. A esos dos se les contesta `Access-Control-Allow-Origin: *`, porque Deska lo pide así para un origen opaco ([panel-sandbox](https://deska.dev/docs/panel-sandbox)). Límite: una página puede fabricar `Origin: null` con un iframe sandbox; ahí frenan el tope por panel y los 5 intentos por código.
 - Cuerpos de hasta 16 KB del panel y 512 KB del puente.
 - Código de emparejamiento: 8 letras, un uso, 15 minutos, 5 intentos.
 - Hasta 10 paneles emparejados; el más viejo sale al entrar el 11.

@@ -6,11 +6,22 @@
 //   - el espejo del estado de los encargos, que el puente sube y el panel lee.
 // No reenvía peticiones a ningún otro sitio: no es un proxy.
 
+// Quién puede llamar desde un navegador. Un panel de Deska corre en un marco de origen
+// opaco y manda Origin: null, y Deska pide que la API conteste * porque una lista de
+// orígenes no le sirve (deska.dev/docs/panel-sandbox, «CORS»). Por eso * solo llega a
+// Origin: null (Deska) y a localhost (la vista previa del panel); cualquier otra web
+// recibe 403 antes de tocar nada. Sin Origin (el puente, curl) no aplica CORS.
+// shortcut: una página puede fabricar Origin: null con un iframe sandbox; los topes por
+// token y los 5 intentos por código son el freno ahí. Cambiar si Deska da un origen propio.
+const ORIGEN_LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/
+const origenPermitido = (origen) => origen === null || origen === 'null' || ORIGEN_LOCAL.test(origen)
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'authorization, content-type',
   'Access-Control-Max-Age': '86400',
+  Vary: 'Origin',
 }
 
 const LIMITE_PANEL = 16 * 1024 // bytes del cuerpo de un pedido del panel
@@ -77,6 +88,12 @@ const esTexto = (v, min, max) => typeof v === 'string' && v.trim().length >= min
 
 export default {
   async fetch(request, env) {
+    if (!origenPermitido(request.headers.get('origin'))) {
+      return new Response(JSON.stringify({ error: 'origen', mensaje: 'Solo el panel de Cuadrilla en Deska.' }), {
+        status: 403,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', Vary: 'Origin' },
+      })
+    }
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
     const url = new URL(request.url)
     if (url.pathname === '/' && request.method === 'GET') {
@@ -124,7 +141,7 @@ export class Relevo {
 
       if (ruta === '/v1/estado' && metodo === 'GET') return this.estado()
       if (ruta === '/v1/salir' && metodo === 'POST') return this.salir(token)
-      if (ruta === '/v1/encargos' && metodo === 'POST') return this.encargar(request)
+      if (ruta === '/v1/encargos' && metodo === 'POST') return this.encargar(request, token)
       const m = ruta.match(/^\/v1\/encargos\/([^/]+)(\/respuesta)?$/)
       if (m && ID_ENCARGO.test(m[1])) {
         if (!m[2] && metodo === 'GET') return this.detalle(m[1])
@@ -217,22 +234,28 @@ export class Relevo {
     return n
   }
 
-  async encargar(request) {
+  async encargar(request, token) {
     const { datos, mal } = await leerJson(request, LIMITE_PANEL)
     if (mal) return mal
     if (!esTexto(datos.texto, 3, 2000)) return error(400, 'texto', 'Escribe qué necesitas (de 3 a 2000 letras).')
     if (datos.whatsapp !== undefined && !(typeof datos.whatsapp === 'string' && /^[+0-9 ()-]{0,24}$/.test(datos.whatsapp))) {
       return error(400, 'whatsapp', 'El WhatsApp solo lleva números, espacios y +.')
     }
+    // El tope es por panel emparejado (hash de su token): un panel no gasta el cupo de los demás.
     const tope = Number(this.env.TOPE_ENCARGOS_HORA || 12)
     const hace1h = Date.now() - 3600 * 1000
-    const recientes = (await this.get('horas', [])).filter((t) => t > hace1h)
+    const porToken = await this.get('horasPorToken', {})
+    const recientes = (porToken[token] || []).filter((t) => t > hace1h)
     if (recientes.length >= tope) {
       const espera = Math.ceil((recientes[0] + 3600 * 1000 - Date.now()) / 1000)
-      return error(429, 'tope', `Ya van ${tope} encargos esta hora. Intenta en unos minutos.`, { 'retry-after': String(espera) })
+      return error(429, 'tope', `Ya van ${tope} encargos esta hora desde este panel. Intenta en unos minutos.`, { 'retry-after': String(espera) })
     }
     recientes.push(Date.now())
-    await this.ctx.storage.put('horas', recientes)
+    const vivos = new Set((await this.get('tokens', [])).map((t) => t.h))
+    const limpio = Object.fromEntries(
+      Object.entries({ ...porToken, [token]: recientes }).filter(([h, ts]) => vivos.has(h) && ts.some((t) => t > hace1h)),
+    )
+    await this.ctx.storage.put('horasPorToken', limpio)
     const pedido = { texto: datos.texto.trim() }
     if (datos.whatsapp) pedido.whatsapp = datos.whatsapp
     const n = await this.nuevoPedido('encargar', pedido)
