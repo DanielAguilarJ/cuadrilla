@@ -117,17 +117,23 @@ const alRelevo = (ruta, cuerpo) => pedir(RELEVO + ruta, { metodo: 'POST', cuerpo
 // Al relevo sube solo lo que el panel muestra (deska/app.js). Lo demás que dé la API
 // (url_local, la vista del cartel, campos nuevos del núcleo) no sale de la Mac.
 const soloCampos = (o, campos) => Object.fromEntries(campos.filter((k) => o && o[k] !== undefined).map((k) => [k, o[k]]))
+// El WhatsApp de la persona no sale de la Mac (núcleo r6): negocio no se sube, y en los textos un
+// número de 10 dígitos o más (la evidencia del botón de WhatsApp lo cita) queda en sus últimos 4.
+// Solo en los textos: los ids y las fechas también son cifras. Igual que mcp/cuadrilla-mcp.mjs.
+const TELEFONO = /\+?\(?\d(?:[\s().-]{0,2}\d){9,}/g
+const tapar = (s) => (typeof s === 'string' ? s.replace(TELEFONO, (m) => '…' + m.replace(/\D/g, '').slice(-4)) : s)
 function paraElPanel(d) {
   const e = d.entrega
   return {
     ...soloCampos(d, ['id', 'texto', 'estado', 'rechazado', 'creado', 'actualizado']),
-    tareas: (d.tareas || []).map((t) => soloCampos(t, ['id', 'rol', 'titulo', 'estado', 'detalle', 'actualizado'])),
-    pregunta: d.pregunta ? { texto: d.pregunta.texto, opciones: d.pregunta.opciones || [], ...(d.pregunta.de ? { de: d.pregunta.de } : {}) } : null,
+    texto: tapar(d.texto),
+    tareas: (d.tareas || []).map((t) => ({ ...soloCampos(t, ['id', 'rol', 'titulo', 'estado', 'detalle', 'actualizado']), detalle: tapar(t.detalle) })),
+    pregunta: d.pregunta ? { texto: tapar(d.pregunta.texto), opciones: (d.pregunta.opciones || []).map(tapar), ...(d.pregunta.de ? { de: d.pregunta.de } : {}) } : null,
     entrega: e ? {
-      resumen: e.resumen,
+      resumen: tapar(e.resumen),
       enlaces: (e.enlaces || []).map((x) => soloCampos(x, ['titulo', 'url'])),
-      archivos: (e.archivos || []).filter((a) => a.tipo !== 'vista').map((a) => soloCampos(a, ['titulo', 'url', 'tipo'])),
-      comprobante: (e.comprobante || []).map((c) => soloCampos(c, ['prueba', 'resultado', 'evidencia'])),
+      archivos: (e.archivos || []).filter((a) => a.tipo !== 'vista').map((a) => ({ ...soloCampos(a, ['titulo', 'url', 'tipo']), titulo: tapar(a.titulo) })),
+      comprobante: (e.comprobante || []).map((c) => ({ ...soloCampos(c, ['prueba', 'resultado', 'evidencia']), evidencia: tapar(c.evidencia) })),
     } : null,
   }
 }
@@ -136,7 +142,7 @@ async function leerEspejo() {
   const lista = await pedir(`${API}/api/encargos`)
   if (!lista.ok || !Array.isArray(lista.datos)) throw new Error(`GET /api/encargos respondió ${lista.status}`)
   const encargos = [...lista.datos].sort((a, b) => String(b.creado).localeCompare(String(a.creado))).slice(0, MAX_ENCARGOS)
-    .map((e) => soloCampos(e, ['id', 'texto', 'estado', 'creado']))
+    .map((e) => ({ ...soloCampos(e, ['id', 'texto', 'estado', 'creado']), texto: tapar(e.texto) }))
   const detalles = {}
   for (const e of encargos) {
     const guardado = detallesFinales.get(e.id)

@@ -168,9 +168,17 @@ function programar(e) {
   }, PASO)
 }
 
+// negocio: como vista_publica de app/backend/estado.py (núcleo r6), desde que el jefe guarda el plan.
+function negocioPublico(e) {
+  if (!e.whatsapp || ['recibido', 'planeando'].includes(e.estado) || e.rechazo || e.sinPlan) return null
+  return e.servicio
+    ? { nombre: 'Estética Lupita', tipo: 'servicio', productos: [{ nombre: 'Corte de dama', precio: 150 }], whatsapp: `52${e.whatsapp}` }
+    : { nombre: 'Tamales Doña Chayo', tipo: 'comida', productos: [{ nombre: 'Tamal verde de pollo', precio: 25 }], whatsapp: `52${e.whatsapp}` }
+}
+
 function publico(e) {
   const { whatsapp, paso, falla, rechazo, sinPlan, sinSubir, servicio, preguntaRevisor, ...resto } = e
-  return { ...resto, rechazado: rechazo && e.estado === 'fallo' }
+  return { ...resto, negocio: negocioPublico(e), rechazado: rechazo && e.estado === 'fallo' }
 }
 
 function enviar(res, status, body) {

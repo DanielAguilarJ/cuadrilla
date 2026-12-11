@@ -164,6 +164,18 @@ def poner_tarea(e: dict[str, Any], tid: str, estado: str | None = None, detalle:
     t["actualizado"] = ahora()
 
 
+def negocio_publico(n: dict[str, Any] | None) -> dict[str, Any] | None:
+    """El negocio como lo guardó cuadrilla_guardar_plan (y lo que la persona le confirmó al revisor).
+
+    Lleva el WhatsApp: esta vista solo la sirve la API local. El puente y el conector no lo suben.
+    """
+    if not n:
+        return None
+    return {"nombre": n.get("nombre", ""), "tipo": n.get("tipo") or "comida",
+            "productos": [{"nombre": p.get("nombre", ""), "precio": p.get("precio")} for p in n.get("productos") or []],
+            "whatsapp": n.get("whatsapp", "")}
+
+
 def vista_publica(e: dict[str, Any]) -> dict[str, Any]:
     """Lo que el contrato v1 expone de un encargo."""
     return {
@@ -179,6 +191,7 @@ def vista_publica(e: dict[str, Any]) -> dict[str, Any]:
         "rechazado": bool(e.get("rechazado")),
         # «comida» o «servicio» desde que el jefe guarda el plan (un plan viejo sin tipo es comida); antes, null.
         "tipo": ((e.get("negocio") or {}).get("tipo") or "comida") if e.get("negocio") else None,
+        "negocio": negocio_publico(e.get("negocio")),
         "creado": e["creado"],
         "actualizado": e["actualizado"],
     }

@@ -77,6 +77,27 @@ test('encargar, ver_estado y ver_entrega contra el servidor falso', async () => 
   assert.ok(json.entrega.enlaces[0].url.startsWith('https://'))
 })
 
+test('el WhatsApp de la persona no sale por el conector', async () => {
+  const r = await herramienta('encargar', { texto: 'Quiero vender mis tamales en línea. Mi WhatsApp es 55 8765 4321', whatsapp: '55 8765 4321' })
+  const id = r.content[0].text.match(/Encargo (enc_[a-f0-9]+)/)[1]
+  let estado
+  for (let i = 0; i < 60; i++) {
+    estado = await herramienta('ver_estado', { id })
+    if (/La entrega está lista/.test(estado.content[0].text)) break
+    await dormir(100)
+  }
+  const entrega = await herramienta('ver_entrega', { id })
+  const json = JSON.parse(estado.content[0].text.slice(estado.content[0].text.indexOf('{')))
+  // Control: el negocio sí llega, sin su número.
+  assert.equal(json.negocio.nombre, 'Tamales Doña Chayo')
+  assert.equal(json.negocio.whatsapp, undefined)
+  for (const salida of [r, estado, entrega]) {
+    const t = JSON.stringify(salida)
+    for (const forma of ['5587654321', '55 8765 4321', '8765 4321', '87654321']) assert.ok(!t.includes(forma), `«${forma}» salió por el conector`)
+  }
+  assert.match(JSON.stringify(entrega), /…4321/)
+})
+
 test('ver_estado muestra la pregunta del jefe', async () => {
   const r = await herramienta('encargar', { texto: 'Quiero vender pan en línea' })
   const id = r.content[0].text.match(/Encargo (enc_[a-f0-9]+)/)[1]

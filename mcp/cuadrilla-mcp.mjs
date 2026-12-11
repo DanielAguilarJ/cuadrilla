@@ -102,19 +102,45 @@ function validar(herramienta, args) {
   return null
 }
 
+// El WhatsApp de la persona no sale de la Mac (núcleo r6): ni negocio.whatsapp ni un número de 10
+// dígitos o más dentro de un texto (la evidencia del botón de WhatsApp lo cita), del que quedan los
+// últimos 4. Solo en los campos de texto: los ids y las fechas también son cifras. Igual que puente/puente.mjs.
+const TELEFONO = /\+?\(?\d(?:[\s().-]{0,2}\d){9,}/g
+const tapar = (s) => (typeof s === 'string' ? s.replace(TELEFONO, (m) => '…' + m.replace(/\D/g, '').slice(-4)) : s)
+function sinNumero(e) {
+  if (!e || typeof e !== 'object') return e
+  const o = { ...e }
+  if ('texto' in o) o.texto = tapar(o.texto)
+  if (o.negocio) {
+    const { whatsapp, ...negocio } = o.negocio
+    o.negocio = negocio
+  }
+  if (Array.isArray(o.tareas)) o.tareas = o.tareas.map((t) => ({ ...t, detalle: tapar(t.detalle) }))
+  if (o.pregunta) o.pregunta = { ...o.pregunta, texto: tapar(o.pregunta.texto), opciones: (o.pregunta.opciones || []).map(tapar) }
+  if (o.entrega) {
+    o.entrega = {
+      ...o.entrega,
+      resumen: tapar(o.entrega.resumen),
+      archivos: (o.entrega.archivos || []).map((a) => ({ ...a, titulo: tapar(a.titulo), ...('texto' in a ? { texto: tapar(a.texto) } : {}) })),
+      comprobante: (o.entrega.comprobante || []).map((c) => ({ ...c, evidencia: tapar(c.evidencia) })),
+    }
+  }
+  return o
+}
+
 const HACER = {
   async encargar({ texto: t, whatsapp }) {
-    const r = await api('/api/encargos', { metodo: 'POST', cuerpo: { texto: t.trim(), ...(whatsapp ? { whatsapp } : {}) } })
+    const r = sinNumero(await api('/api/encargos', { metodo: 'POST', cuerpo: { texto: t.trim(), ...(whatsapp ? { whatsapp } : {}) } }))
     return texto(`Encargo ${r.id} recibido. Sigue su avance con ver_estado {"id": "${r.id}"}.`, r)
   },
 
   async ver_estado({ id }) {
     if (!id) {
-      const lista = await api('/api/encargos')
+      const lista = (await api('/api/encargos')).map(sinNumero)
       const resumen = lista.length ? `${lista.length} encargos:\n` + lista.map((e) => `- ${e.id}: ${ESTADOS[e.estado] || e.estado} — ${e.texto}`).join('\n') : 'No hay encargos todavía.'
       return texto(resumen, lista)
     }
-    const e = await api(`/api/encargos/${encodeURIComponent(id)}`)
+    const e = sinNumero(await api(`/api/encargos/${encodeURIComponent(id)}`))
     const lineas = [`Encargo ${e.id}: ${ESTADOS[e.estado] || e.estado}.`]
     for (const t of e.tareas || []) lineas.push(`- ${t.rol}: ${t.titulo} — ${t.estado}. ${t.detalle || ''}`.trim())
     if (e.pregunta) lineas.push(`El jefe pregunta: «${e.pregunta.texto}». La persona responde en Cuadrilla o en su panel de Deska.`)
@@ -123,7 +149,7 @@ const HACER = {
   },
 
   async ver_entrega({ id }) {
-    const e = await api(`/api/encargos/${encodeURIComponent(id)}`)
+    const e = sinNumero(await api(`/api/encargos/${encodeURIComponent(id)}`))
     if (!e.entrega) return texto(`El encargo ${e.id} todavía no tiene entrega: ${ESTADOS[e.estado] || e.estado}.`, { id: e.id, estado: e.estado, entrega: null })
     const c = e.entrega.comprobante || []
     const ok = c.filter((p) => p.resultado === 'ok').length
