@@ -102,6 +102,16 @@ afirmar(rechazo.rechazado === true && rechazo.tareas.length === 1, 'el rechazo d
 const sinPlan = await terminaEnFallo('Quiero vender tamales sin plan')
 afirmar(sinPlan.rechazado === false && sinPlan.tareas.length === 1, 'el fallo del jefe llega con rechazado: false')
 
+// Servicio con cita y una pregunta del revisor: pregunta.de tiene que llegar al panel.
+const est = await pedir('/v1/encargos', { metodo: 'POST', token, cuerpo: { texto: 'Tengo una estética, revisa el precio del corte', whatsapp: '55 0000 0000' } })
+const idEst = await esperar(token, (d) => { const x = d.pedidos.find((y) => y.n === est.datos.pedido); return x && x.estado === 'hecho' && x.id }, 'entra la estética')
+const pRev = await esperar(token, (d) => d.detalles[idEst] && d.detalles[idEst].pregunta, 'el revisor pregunta')
+afirmar(pRev.de === 'revisor' && pRev.opciones.length === 3, `la pregunta llega con de: "revisor" (${pRev.opciones.join(', ')})`)
+await pedir(`/v1/encargos/${idEst}/respuesta`, { metodo: 'POST', token, cuerpo: { respuesta: '$150' } })
+const eEst = await esperar(token, (d) => d.detalles[idEst] && d.detalles[idEst].estado === 'listo' && d.detalles[idEst].entrega, 'llega la entrega de la estética', 90000)
+afirmar(eEst.comprobante.some((c) => c.prueba === 'Servicios y precios') && eEst.comprobante.some((c) => c.evidencia.includes('Agenda por WhatsApp') && c.evidencia.includes('wa.me/525500000000')),
+  'la estética llega con «Servicios y precios» y «Agenda por WhatsApp» al número que se dio')
+
 const salir = await pedir('/v1/salir', { metodo: 'POST', token })
 const despues = await pedir('/v1/estado', { token })
 afirmar(salir.status === 200 && despues.status === 401, 'al salir, el token deja de servir')

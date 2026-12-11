@@ -325,7 +325,7 @@ const montar = {
       $('texto').focus()
     })
     $('b-whatsapp').addEventListener('click', () => {
-      irA({ nombre: 'inicio', texto: 'Quiero mi página para que me pidan por WhatsApp' })
+      irA({ nombre: 'inicio', texto: 'Quiero mi página para que mis clientes me escriban por WhatsApp' })
       $('texto').focus()
     })
     $('b-reintentar').addEventListener('click', async (ev) => {
@@ -428,6 +428,8 @@ function pintarPregunta(d) {
   caja.hidden = !d.pregunta
   if (!d.pregunta) return
   const enviada = respondidas.has(d.id)
+  // pregunta.de (nucleo, 10-dic 17:40): el revisor pregunta cuando su lectura de los precios no coincide con la del jefe.
+  $('p-quien').textContent = d.pregunta.de === 'revisor' ? 'El revisor te pregunta:' : 'El jefe de cuadrilla te pregunta:'
   // La primera oración que termina en «?» va en grande; el resto, debajo.
   const m = String(d.pregunta.texto || '').match(/^([\s\S]*?\?)\s*([\s\S]*)$/)
   $('p-texto').textContent = m ? m[1] : d.pregunta.texto
@@ -515,7 +517,8 @@ function pintarEntrega(d) {
     ...(e.enlaces || []).map((l) => h('div', { class: 'pieza' },
       h('h3', {}, l.titulo || 'Tu página'),
       h('p', {}, h('code', {}, l.url)),
-      h('p', { class: 'secundario' }, 'Mándala a tus clientes. Desde ahí ven lo que vendes y te piden por WhatsApp.'),
+      // La API no dice si el negocio es de comida o de servicio con cita: el texto sirve para los dos.
+      h('p', { class: 'secundario' }, 'Mándala a tus clientes. Desde ahí ven lo que ofreces y te escriben por WhatsApp.'),
       botonAbrir('Abrir mi página', l.url, 'principal'),
       h('p', { class: 'terciario' }, 'Tu página es pública: cualquiera con el enlace la puede ver.'))),
     ...carteles.map((a) => h('div', { class: 'pieza' },

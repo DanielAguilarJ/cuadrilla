@@ -11,7 +11,9 @@
 // Un texto con «falla» termina en fallo; uno con «tarjeta» o «cobrar», en rechazo
 // (rechazado: true); uno con «sin plan», en fallo del jefe sin rechazo (rechazado:
 // false, como motor.py cuando el jefe no arma plan); uno con «sin subir» entrega
-// el cartel y las publicaciones solo en la Mac.
+// el cartel y las publicaciones solo en la Mac. Uno con «estética» es un negocio de
+// servicio con cita (Estética Lupita, como herramientas/pruebas/demo-estetica.json), y
+// uno con «revisa el precio» trae una pregunta del revisor (pregunta.de: "revisor").
 
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
@@ -53,6 +55,8 @@ function nuevoEncargo({ texto, whatsapp }) {
     rechazo: /tarjeta|cobrar/i.test(texto),
     sinPlan: /sin plan/i.test(texto),
     sinSubir: /sin subir/i.test(texto),
+    servicio: /est[eé]tica/i.test(texto),
+    preguntaRevisor: /revisa el precio/i.test(texto),
   }
   poner(e, 'jefe', 'pendiente', 'Esperando su turno')
   encargos.set(id, e)
@@ -75,18 +79,24 @@ const PASOS = [
       return 'fin'
     }
     for (const id of ['pagina', 'cartel', 'posts', 'revisor']) poner(e, id)
+    if (e.whatsapp && e.preguntaRevisor) {
+      e.estado = 'necesita_tu_ayuda'
+      e.pregunta = { texto: '¿Cuánto cuesta «Corte de dama»? En tu texto dice $150 y yo leí $180.', opciones: ['$150', '$180', 'Otro precio'], de: 'revisor' }
+      return 'espera'
+    }
     if (e.whatsapp) return
     e.estado = 'necesita_tu_ayuda'
     e.pregunta = {
       texto: '¿A qué número de WhatsApp te mandan los pedidos? Lo necesitamos para que el botón de tu página te mande los pedidos a ti.',
       opciones: [],
+      de: 'jefe',
     }
     return 'espera'
   },
   (e) => {
     e.estado = 'trabajando'
     poner(e, 'jefe', 'lista', 'Repartió el trabajo entre 3 ayudantes y el revisor.')
-    poner(e, 'pagina', 'trabajando', 'Está poniendo tus productos con su precio y el botón de WhatsApp.')
+    poner(e, 'pagina', 'trabajando', e.servicio ? 'Está poniendo tus 5 servicios con su precio y el botón de WhatsApp.' : 'Está poniendo tus 6 productos con su precio y el botón de WhatsApp.')
     poner(e, 'cartel', 'pendiente', 'Espera la dirección de tu página para hacer el código QR.')
     poner(e, 'posts', 'pendiente', 'Espera la dirección de tu página.')
   },
@@ -117,8 +127,14 @@ const PASOS = [
     const pieza = (titulo, archivo, tipo) => ({
       titulo, tipo, url: e.sinSubir ? `${base}/${archivo}` : `${SITIO}piezas/${archivo}`, url_local: `${base}/${archivo}`,
     })
+    // Servicio con cita: como el comprobante de herramientas/comprobar en servicio (oficios-r3.md).
+    const servicio = e.servicio ? {
+      nombre: 'Estética Lupita',
+      precios: { prueba: 'Servicios y precios', resultado: 'ok', evidencia: 'Encontramos en tu página tus 5 servicios, con los mismos precios y su duración.' },
+      boton: 'Agenda por WhatsApp',
+    } : null
     e.entrega = {
-      resumen: '«Tamales Doña Chayo» ya tiene su página en internet. Tus clientes ven lo que vendes con su precio y te piden por WhatsApp. También tienes tu cartel para imprimir y 3 publicaciones.',
+      resumen: `«${servicio ? servicio.nombre : 'Tamales Doña Chayo'}» ya tiene su página en internet. Tus clientes ven lo que vendes con su precio y te piden por WhatsApp. También tienes tu cartel para imprimir y 3 publicaciones.`,
       enlaces: [{ titulo: 'Tu página', url: SITIO }],
       archivos: [
         pieza('Cartel con QR para imprimir', 'cartel.pdf', 'pdf'),
@@ -129,8 +145,8 @@ const PASOS = [
       ],
       comprobante: [
         { prueba: 'Tu página abre', resultado: 'ok', evidencia: `La abrimos desde internet y respondió bien (código 200): ${SITIO}` },
-        { prueba: 'Tus 6 productos están con su precio', resultado: 'ok', evidencia: 'Encontramos en tu página los 6 productos de tu menú, con los mismos precios.' },
-        { prueba: 'El botón de WhatsApp lleva a tu número', resultado: 'ok', evidencia: `El botón «Pedir por WhatsApp» abre wa.me/52${e.whatsapp}, el número que nos diste. No mandamos ningún mensaje.` },
+        servicio ? servicio.precios : { prueba: 'Tus 6 productos están con su precio', resultado: 'ok', evidencia: 'Encontramos en tu página los 6 productos de tu menú, con los mismos precios.' },
+        { prueba: 'El botón de WhatsApp lleva a tu número', resultado: 'ok', evidencia: `El botón «${servicio ? servicio.boton : 'Pedir por WhatsApp'}» abre wa.me/52${e.whatsapp}, el número que nos diste. No mandamos ningún mensaje.` },
         { prueba: 'El código QR del cartel lleva a tu página', resultado: 'ok', evidencia: `Leímos el código QR del PDF y lleva a ${SITIO}` },
         { prueba: 'El cartel se imprime en una hoja carta', resultado: 'ok', evidencia: 'El PDF tiene 1 página tamaño carta (21.6 × 27.9 cm).' },
         { prueba: 'Tus 3 publicaciones llevan tu enlace', resultado: 'ok', evidencia: 'Las 3 imágenes están listas y cada texto trae la dirección de tu página.' },
@@ -153,7 +169,7 @@ function programar(e) {
 }
 
 function publico(e) {
-  const { whatsapp, paso, falla, rechazo, sinPlan, sinSubir, ...resto } = e
+  const { whatsapp, paso, falla, rechazo, sinPlan, sinSubir, servicio, preguntaRevisor, ...resto } = e
   return { ...resto, rechazado: rechazo && e.estado === 'fallo' }
 }
 
@@ -196,7 +212,7 @@ const servidor = createServer(async (req, res) => {
       if (typeof d.respuesta !== 'string' || !d.respuesta.trim()) return enviar(res, 400, { error: 'falta respuesta' })
       if (!e.pregunta) return enviar(res, 409, { error: 'no hay pregunta' })
       console.log(`[falso] respuesta ${e.id}: ${d.respuesta}`)
-      e.whatsapp = d.respuesta.replace(/\D/g, '').slice(-10) || d.respuesta.trim()
+      if (e.pregunta.de !== 'revisor') e.whatsapp = d.respuesta.replace(/\D/g, '').slice(-10) || d.respuesta.trim()
       e.pregunta = null
       e.estado = 'trabajando'
       e.paso += 1
