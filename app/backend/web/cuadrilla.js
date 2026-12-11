@@ -188,10 +188,11 @@
   function pantallaPregunta(e) {
     mostrar('s-pregunta'); cita('s-pregunta', e);
     const p = e.pregunta || { texto: '', opciones: [] };
+    // Mientras la persona responde, nada avanza: lo que no está listo está «en espera», como en el
+    // diseño (pregunta.html). Antes, con la pregunta del revisor, salía «Página: trabajando» con el ícono de pausa.
     $('#enPausa').innerHTML = e.tareas.map((t) => {
       const rol = rolDe(t.rol)[0];
       if (t.estado === 'lista') return `<li class="l-ok"><svg class="i"><use href="#i-check"/></svg>${esc(rol)}: lista</li>`;
-      if (t.estado === 'trabajando' || t.estado === 'revisando') return `<li class="l-pausa"><svg class="i"><use href="#i-pausa"/></svg>${esc(rol)}: trabajando</li>`;
       return `<li class="l-pausa"><svg class="i"><use href="#i-pausa"/></svg>${esc(rol)}: en espera</li>`;
     }).join('');
     const clave = e.id + '|' + p.texto;
@@ -199,8 +200,9 @@
     preguntaPintada = clave;
     const m = p.texto.match(/^[^?]*\?/);
     const grande = m ? m[0].trim() : p.texto, resto = m ? p.texto.slice(m[0].length).trim() : '';
-    const opciones = p.opciones || [];
-    const esTel = !opciones.length && /whatsapp|tel[eé]fono|n[uú]mero/i.test(p.texto);
+    // «Otro precio» lo da ya «Escribir otra respuesta» del diseño: aquí no sale como botón (la API lo conserva).
+    const opciones = (p.opciones || []).filter((o) => !/^otro precio$/i.test(String(o).trim()));
+    const esTel = !(p.opciones || []).length && /whatsapp|tel[eé]fono|n[uú]mero/i.test(p.texto);
     let h = `<p class="antetitulo">${p.de === 'revisor' ? 'El revisor te pregunta:' : 'El jefe de cuadrilla te pregunta:'}</p>
       <h1 class="titulo-grande" id="p-texto" style="margin-top:8px">${esc(grande)}</h1>${resto ? `<p>${esc(resto)}</p>` : ''}`;
     if (esTel) {

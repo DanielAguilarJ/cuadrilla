@@ -17,7 +17,8 @@ try {
       isMobile: movil, colorScheme: oscuro ? 'dark' : 'light', locale: 'es-MX', timezoneId: 'America/Mexico_City' });
     const errores = [];
     for (const r of rutas) {
-      const [nombre, hash] = r.split('=');
+      const corte = r.indexOf('='); // solo el primer «=»: la ruta puede traer ?v=opciones
+      const [nombre, hash] = [r.slice(0, corte), r.slice(corte + 1)];
       const pagina = await ctx.newPage();
       pagina.on('pageerror', (e) => errores.push(String(e)));
       await pagina.goto(base + '/' + hash, { waitUntil: 'load' });
