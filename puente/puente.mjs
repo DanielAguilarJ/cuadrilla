@@ -249,6 +249,9 @@ async function vuelta() {
   }
 
   const cola = Array.isArray(res.datos.cola) ? res.datos.cola : []
+  // Un pedido solo puede venir de un panel emparejado (el relevo pide su token): también cuenta, para una Mac que
+  // emparejó antes de que el puente guardara la marca.
+  if (cola.length) marcarEmparejado()
   for (const pedido of cola) {
     const r = await hacer(pedido)
     if (r && !pendientes.some((p) => p.n === r.n)) pendientes.push(r)

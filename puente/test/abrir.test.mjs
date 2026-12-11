@@ -20,7 +20,7 @@ const API = 8781 // nadie escucha aquí
 const RELEVO = 8782
 const PAGINA = 8783
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms))
-const modo = { usado: false, expira: () => Date.now() + 15 * 60000 }
+const modo = { usado: false, expira: () => Date.now() + 15 * 60000, cola: [] }
 const pedidos = { codigo: 0, sincronizar: 0 }
 let relevo, carpeta
 
@@ -35,7 +35,7 @@ before(async () => {
     } else {
       pedidos.sincronizar += 1
       // Como relevo/src/index.js: codigoVigente es false si el código ya se usó, venció o se agotaron los intentos.
-      res.end(JSON.stringify({ cola: [], apagado: false, codigoVigente: !modo.usado }))
+      res.end(JSON.stringify({ cola: modo.cola, apagado: false, codigoVigente: !modo.usado }))
     }
   })
   await new Promise((ok) => relevo.listen(RELEVO, '127.0.0.1', ok))
@@ -116,6 +116,21 @@ test('un código que venció sin usarse no cuenta como panel conectado', async (
     await parar(p)
   }
   assert.ok(!existsSync(join(datos, 'puente-emparejado')), 'no lo marcó como conectado')
+})
+
+test('un pedido del panel también cuenta como panel conectado (una Mac que emparejó antes de r11)', async () => {
+  const datos = mkdtempSync(join(carpeta, 'd-'))
+  modo.usado = false
+  modo.expira = () => Date.now() + 15 * 60000
+  // Solo un panel con token puede dejar un pedido. La API no responde, así que el pedido se queda sin hacer.
+  modo.cola = [{ n: 1, tipo: 'responder', datos: { id: 'enc_prueba', respuesta: 'sí' } }]
+  const p = arrancar(datos)
+  try {
+    assert.ok(await esperar(() => existsSync(join(datos, 'puente-emparejado'))), 'guardó que un panel ya se conectó')
+  } finally {
+    await parar(p)
+    modo.cola = []
+  }
 })
 
 test('con PUENTE_ABRIR vacío no abre nada', async () => {
