@@ -13,6 +13,7 @@ El jefe le pregunta a la persona solo lo que únicamente ella puede dar (su núm
 
 ### Campos agregados después (no cambian ninguno de arriba)
 
+- 11-dic, 00:45: en `entrega.archivos[]`, cada publicación (`"tipo": "png"`) trae también `"texto"`: el texto listo para copiar y pegar en Facebook o Instagram, con la dirección de la página. Las otras piezas no lo traen.
 - 11-dic, 00:10: `GET /api/encargos/{id}` trae también `"tipo"`: `"comida"` o `"servicio"` desde que el jefe guarda el plan (un plan sin tipo cuenta como `"comida"`), y `null` antes. Sirve para que la App y el panel hablen de servicios y citas en una estética.
 - 10-dic, 17:50: `entrega` trae también `"url_despliegue"`: la dirección fija del despliegue de Cloudflare Pages que se revisó (`https://<id>.<sitio>.pages.dev`), como evidencia; no cambia aunque el sitio se vuelva a publicar. Cada encargo publica en su propio sitio, `cuadrilla-<negocio>-<8 letras del id>`, que fija el motor; `cuadrilla-demo-tamales` está reservado.
 - 10-dic, 17:40: `pregunta` trae también `"de": "jefe"` o `"de": "revisor"`. El revisor pregunta cuando su propia lectura del menú no coincide con la del jefe: un producto por pregunta, con los dos precios como `opciones` y `«Otro precio»` (o `«Sí, a $N»`, `«Otro precio»` y `«No lo vendo»` si un producto está en una lectura y no en la otra). Se responde igual, con `POST /api/encargos/{id}/respuesta`. Con más de 3 dudas pide el menú escrito, sin opciones.

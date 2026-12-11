@@ -120,6 +120,21 @@ def leer_precio(valor: Any) -> tuple[Decimal | None, str]:
     return d.quantize(Decimal("0.01")), "ok"
 
 
+# b2 (revision/r5-plan-ux.md): frases de relleno que hacen que una página parezca hecha en serie.
+RELLENO = ("con cariño", "como en casa", "calidad", "el mejor sabor", "experiencia")
+
+
+def relleno(texto: str, fuentes: list[str]) -> str:
+    """La primera frase de RELLENO que hay en *texto* y que la persona no escribió en *fuentes*, o ""."""
+    t = _sin_acentos(str(texto or "").lower())
+    dicho = _sin_acentos(" ".join(str(f or "") for f in fuentes).lower())
+    for frase in RELLENO:
+        f = _sin_acentos(frase)
+        if f in t and f not in dicho:
+            return frase
+    return ""
+
+
 def numero_precio(d: Decimal) -> int | float:
     """El precio como lo guarda el plan: entero si no tiene centavos."""
     return int(d) if d == d.to_integral_value() else float(d)

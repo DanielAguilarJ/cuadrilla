@@ -14,7 +14,7 @@ import re
 from decimal import Decimal
 from typing import Any
 
-from .validar import _sin_acentos, leer_precio
+from .validar import _NUMERO_PRECIO, _decimal_de, _sin_acentos, leer_precio
 
 # Parecido mínimo entre dos nombres para tomarlos como el mismo producto
 # («Champurrado, vaso de medio litro» y «Champurrado (vaso de medio litro)»).
@@ -154,28 +154,56 @@ def frase(cot: dict[str, Any], fuente: str = "tu menú") -> str:
     return texto + "."
 
 
-def pregunta(d: dict[str, Any], fuente: str = "tu menú") -> dict[str, Any]:
-    """Una pregunta simple sobre un producto, con los dos precios como opciones."""
+def precios_escritos(escrito: str) -> set[Decimal]:
+    """Los precios que aparecen escritos en el texto de la persona (cada número, con el parser estricto)."""
+    vistos = set()
+    for t in _NUMERO_PRECIO.findall(escrito or ""):
+        d = _decimal_de(t)
+        if d is not None and d > 0:
+            vistos.add(d.quantize(Decimal("0.01")))
+    return vistos
+
+
+def _origen(valor: Decimal, quien: str, otro: Decimal | None, escritos: set[Decimal], hay_foto: bool) -> str:
+    """De dónde sale un precio, en palabras de la persona (b10 de r5-plan-ux)."""
+    if valor in escritos:
+        return "lo escribiste tú"
+    if hay_foto:
+        # Si el otro precio lo escribió ella, este es el de su foto; si no, los dos se leyeron en la foto.
+        return "dice tu foto" if otro is not None and otro in escritos else f"así lo leyó el {quien} en tu foto"
+    return f"así lo leyó el {quien}"
+
+
+def pregunta(d: dict[str, Any], fuente: str = "tu menú", escrito: str = "", hay_foto: bool = False) -> dict[str, Any]:
+    """Una pregunta simple sobre un producto, con los dos precios como opciones.
+
+    *escrito* es lo que escribió la persona (su texto y sus respuestas) y *hay_foto* si mandó foto:
+    con eso cada opción dice de dónde sale («$28, lo escribiste tú», «$30, dice tu foto»).
+    """
     n = d["nombre"]
     if d["tipo"] == "precio":
-        opciones = sorted({precio(x) for x in (d["leido"], d["plan"]) if x is not None})
-        texto = (f"¿Cuánto cuesta «{n}»? El revisor volvió a leer {fuente} y no le coincide el precio. "
-                 "Toca el precio correcto o escribe otro.")
-        return {"texto": texto, "opciones": [pesos(x) for x in opciones] + ["Otro precio"]}
+        escritos = precios_escritos(escrito)
+        plan, leido = precio(d["plan"]), precio(d["leido"])
+        quienes = sorted({x: q for x, q in ((plan, "jefe"), (leido, "revisor")) if x is not None}.items())
+        opciones = [f"{pesos(x)}, {_origen(x, q, leido if q == 'jefe' else plan, escritos, hay_foto)}"
+                    for x, q in quienes]
+        texto = (f"¿Cuánto cuesta {n}? El revisor volvió a leer {fuente} y encontró otro precio. "
+                 "Toca el correcto o escribe otro.")
+        return {"texto": texto, "opciones": opciones + ["Otro precio"]}
     if d["tipo"] == "sobra":
         plan = pesos(precio(d["plan"]))
-        texto = f"¿Vendes «{n}» a {plan}? El revisor no lo encontró en {fuente}."
+        texto = f"¿Vendes {n} a {plan}? El revisor no lo encontró en {fuente}."
         return {"texto": texto, "opciones": [f"Sí, a {plan}", "Otro precio", "No lo vendo"]}
     leido = pesos(precio(d["leido"])) if d["leido"] is not None else ""
     a = f" a {leido}" if leido else ""
-    texto = f"¿Vendes «{n}»{a}? El revisor lo vio en {fuente}, pero no está en tu página."
+    texto = f"¿Vendes {n}{a}? El revisor lo vio en {fuente}, pero no está en tu página."
     opciones = ([f"Sí, a {leido}"] if leido else []) + ["Otro precio", "No lo vendo"]
     return {"texto": texto, "opciones": opciones}
 
 
 def pregunta_precio_libre(nombre: str) -> dict[str, Any]:
     # Sin la palabra «número»: la App mostraría el campo de teléfono (cuadrilla.js, esTel).
-    return {"texto": f"¿Cuánto cuesta «{nombre}»? Escribe solo el precio, por ejemplo 25.", "opciones": []}
+    return {"texto": f"¿Cuánto cuesta {nombre}? Escribe solo el precio, por ejemplo 25.", "opciones": []}
 
 
 def pregunta_menu(n: int, fuente: str = "tu menú") -> dict[str, Any]:

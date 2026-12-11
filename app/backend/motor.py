@@ -313,7 +313,7 @@ class Motor:
             else:
                 e["dudas"] = dudas[1:]
                 d = dudas[0]
-                self._preguntar_revisor(e, comparar.pregunta(d, fuente), d)
+                self._preguntar_revisor(e, comparar.pregunta(d, fuente, self._escrito(e), bool(e.get("foto"))), d)
             poner_tarea(e, "revisor", "trabajando", comparar.frase(cot, fuente) + " Te hizo una pregunta.")
         await self.almacen.cambiar(eid, fn)
         return not dudas
@@ -419,7 +419,8 @@ class Motor:
             # tipo «vista»: la pantalla de entrega la usa como vista previa del cartel, no como publicación.
             archivos.append(archivo("Vista del cartel", a["png_vista"], "vista"))
         for i, post in enumerate(a.get("posts") or [], 1):
-            archivos.append(archivo(f"Publicación {i}", post["png"], "png"))
+            # b7 (r5-plan-ux): el texto listo para copiar de cada publicación, para la pantalla de entrega.
+            archivos.append({**archivo(f"Publicación {i}", post["png"], "png"), "texto": str(post.get("texto") or "")})
         nombre = (e["negocio"] or {}).get("nombre", "Tu negocio")
         if self._servicio(e):  # una estética: servicios y citas (entregas/deska-r4.md, «Para el núcleo»)
             partes = [f"«{nombre}» ya tiene su página en internet. Tus clientes ven tus servicios con su precio "
@@ -610,6 +611,11 @@ class Motor:
         """Respuestas de la persona a las preguntas del jefe (las del revisor ya son confirmaciones)."""
         return [c for c in e["conversacion"] if c.get("respuesta") is not None and c.get("origen") != "revisor"]
 
+    @classmethod
+    def _escrito(cls, e: dict[str, Any]) -> str:
+        """Lo que la persona escribió: su texto y sus respuestas al jefe (para decir de dónde sale un precio)."""
+        return "\n".join([e["texto"]] + [str(c["respuesta"]) for c in cls._respuestas_fuente(e)])
+
     def _clave_fuente(self, e: dict[str, Any]) -> str:
         foto = self.almacen.carpeta(e["id"]) / e["foto"] if e.get("foto") else None
         partes = [e["texto"], e.get("foto") or "", str(foto.stat().st_size) if foto and foto.exists() else ""]
@@ -756,6 +762,16 @@ class Motor:
                 negocio[k] = a[k].strip()
         if not negocio["nombre"]:
             return {"ok": False, "error": "falta el nombre del negocio"}
+        # b2 (r5-plan-ux): ni el eslogan ni las descripciones llevan relleno que la persona no dijo.
+        # shortcut: solo se mira lo que escribió; si la frase está en su foto, también se rechaza.
+        campos = [("el eslogan", negocio["eslogan"]), ("la descripción", negocio["descripcion"])] + [
+            (f"la descripción de «{p['nombre']}»", p.get("descripcion", "")) for p in productos]
+        for donde, texto in campos:
+            frase = validar.relleno(texto, fuentes)
+            if frase:
+                return {"ok": False, "error": f"quita «{frase}» de {donde}: es relleno y la persona no lo dijo. "
+                                              "Escribe solo lo que ella dijo o lo que se lee en su foto, o déjalo vacío."}
+
         def fn(e):
             e["negocio"] = negocio
             e["piezas"] = piezas
@@ -1001,7 +1017,8 @@ class Motor:
         pendientes = e.get("dudas") or []
         if pendientes:
             e["dudas"] = pendientes[1:]
-            self._preguntar_revisor(e, comparar.pregunta(pendientes[0], self._fuente(e)), pendientes[0])
+            self._preguntar_revisor(e, comparar.pregunta(pendientes[0], self._fuente(e), self._escrito(e),
+                                                         bool(e.get("foto"))), pendientes[0])
             return False
         # Sin dudas: lo confirmado entra al plan y se rehacen todas las piezas.
         cambios = self._aplicar_confirmados(e)

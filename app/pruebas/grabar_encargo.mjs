@@ -94,7 +94,8 @@ try {
           const nombre = (e.pregunta.texto.match(/«([^»]+)»/) || [])[1] || '';
           const real = precioDe(nombre);
           const quiere = real == null ? ['No lo vendo'] : [`$${real}`, `Sí, a $${real}`];
-          const boton = pagina.locator('.opcion').filter({ hasText: new RegExp(`^(${quiere.map((q) => q.replace(/[$.]/g, '\\$&')).join('|')})$`) });
+          // La opción puede traer de dónde sale el precio: «$25, lo escribiste tú».
+          const boton = pagina.locator('.opcion').filter({ hasText: new RegExp(`^(${quiere.map((q) => q.replace(/[$.]/g, '\\$&')).join('|')})(,|$)`) });
           if (await boton.count()) {
             await boton.first().click();
             log(`respondió al revisor tocando «${(await boton.first().textContent()).trim()}» (${nombre})`);

@@ -117,8 +117,9 @@ class PruebasRelectura(unittest.TestCase):
         self.assertEqual(herr.llamadas, [], "no se comprueba nada mientras hay una duda")
         p = vista_publica(e)["pregunta"]
         self.assertEqual(p["de"], "revisor")
-        self.assertIn("«Tamal de dulce»", p["texto"])
-        self.assertEqual(p["opciones"], ["$22", "$99", "Otro precio"])
+        self.assertIn("¿Cuánto cuesta Tamal de dulce?", p["texto"])  # b10 de r5-plan-ux: sin comillas
+        self.assertEqual(p["opciones"], ["$22, así lo leyó el revisor en tu foto", "$99, así lo leyó el jefe en tu foto",
+                                         "Otro precio"])
         revisor = next(t for t in e["tareas"] if t["id"] == "revisor")
         self.assertIn("1 de 2 precios coinciden", revisor["detalle"])
 

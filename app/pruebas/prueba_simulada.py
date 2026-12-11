@@ -179,10 +179,11 @@ async def principal(puerto: int, datos: Path, quedarse: int = 0) -> int:
                     await asyncio.sleep(LENTO * 3 + PAUSA_PREGUNTA)
                     preguntas_revisor.append(d["pregunta"]["texto"])
                     print(f"  pregunta del revisor: {d['pregunta']}")
-                    elegido = f"${PRECIO_DISTINTO}"
-                    revisar(elegido in d["pregunta"]["opciones"] and "Otro precio" in d["pregunta"]["opciones"],
+                    # Cada opción dice de dónde sale el precio («$28, así lo leyó el revisor»): se toca la del precio.
+                    elegido = next((o for o in d["pregunta"]["opciones"] if o.startswith(f"${PRECIO_DISTINTO},")), "")
+                    revisar(bool(elegido) and "Otro precio" in d["pregunta"]["opciones"],
                             f"el revisor pregunta con los dos precios: {d['pregunta']['opciones']}")
-                    r = await s.post(f"{base}/api/encargos/{eid}/respuesta", json={"respuesta": elegido})
+                    r = await s.post(f"{base}/api/encargos/{eid}/respuesta", json={"respuesta": elegido or f"${PRECIO_DISTINTO}"})
                     revisar(r.status == 200, f"POST respuesta al revisor -> 200: {r.status}")
                 elif d["estado"] == "necesita_tu_ayuda" and not respondido:
                     await asyncio.sleep(LENTO * 3)
