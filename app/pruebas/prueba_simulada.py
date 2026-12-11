@@ -133,7 +133,7 @@ async def principal(puerto: int, datos: Path, quedarse: int = 0) -> int:
     almacen = Almacen(datos)
     turnos = TurnosSimulados()
     base = f"http://127.0.0.1:{puerto}"
-    motor = Motor(almacen, Herramientas(RAIZ / "herramientas", tmpdir=datos / "tmp"), turnos, ajustes, base)
+    motor = Motor(almacen, Herramientas(RAIZ / "herramientas", tmpdir=datos / "tmp", raiz=almacen.dir), turnos, ajustes, base)
     turnos.motor = motor
     servidor = Servidor(motor, puerto)
     await servidor.arrancar()

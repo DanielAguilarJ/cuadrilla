@@ -1,15 +1,15 @@
 // posts: imágenes PNG de 1080x1080 para redes, cada una con su texto listo para copiar.
-// Entrada: {"negocio", "url", "carpeta_salida", "cantidad"}  Salida: {"posts": [{"png", "texto"}]}
+// Entrada: {"negocio", "url", "carpeta_salida", "cantidad"}  Salida: {"posts": [{"png", "texto"}], "portada_productos"}
 import { mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
-import { join, resolve, extname } from 'node:path';
+import { join, extname } from 'node:path';
 import QRCode from 'qrcode';
-import { correr, exigir, texto, validarNegocio, esc, precioTexto, ESTILO, abrirChrome, palabras } from '../lib/comun.mjs';
+import { correr, exigir, texto, validarNegocio, esc, precioTexto, ESTILO, abrirChrome, palabras, rutaLocal } from '../lib/comun.mjs';
 
 const TIPOS = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
 function fotoDatos(ruta) {
   if (!ruta || /^https?:/i.test(ruta)) return ''; // shortcut: solo fotos locales; las remotas las baja armar_pagina.
-  const r = resolve(ruta);
+  const r = rutaLocal(ruta, 'La foto');
   const tipo = TIPOS[extname(r).toLowerCase()];
   if (!tipo || !existsSync(r)) return '';
   return `data:${tipo};base64,${readFileSync(r).toString('base64')}`;
@@ -29,9 +29,9 @@ function tamNombre(nombre, grande, chico) {
   return nombre.length > 26 ? chico : nombre.length > 16 ? Math.round((grande + chico) / 2) : grande;
 }
 
-// shortcut: un nombre de 13 a 16 letras ya ocupa dos renglones y con 3 productos la lista tapa el eslogan.
-// En servicio se corta a 2 desde 13 letras; comida sigue con el corte de antes (16) para salir idéntica.
-// Cuando se acepte cambiar la salida de comida, usar 12 para los dos.
+// Un nombre de más de 12 letras ya ocupa dos renglones: la lista empieza con 2 productos (comida y
+// servicio). Además, ajustarPortada mide en Chrome y quita productos mientras la lista tape el eslogan
+// o se salga del cuadro (letras anchas, eslogan largo).
 function diseñoPortada(n, url) {
   return `<style>${BASE}
 .c{flex:1;display:flex;flex-direction:column;padding:90px 90px 80px}
@@ -43,7 +43,7 @@ h1{font-size:${tamNombre(n.nombre, 150, 96)}px;line-height:.98;font-weight:700;m
 .lista b{font-family:${ESTILO.serif};color:${ESTILO.chile};font-size:38px}</style>
 <div class="picado"></div><div class="c"><p class="marca">${palabras(n).marca}</p>
 <h1 class="serif">${esc(n.nombre)}</h1>${n.eslogan ? `<p class="es serif">${esc(n.eslogan)}</p>` : ''}
-<div class="lista">${n.productos.slice(0, n.nombre.length > (n.tipo === 'servicio' ? 12 : 16) ? 2 : 3).map((p) => `<div><span>${esc(p.nombre)}</span><b>${esc(precioTexto(p.precio))}</b></div>`).join('')}</div>
+<div class="lista">${n.productos.slice(0, n.nombre.length > 12 ? 2 : 3).map((p) => `<div><span>${esc(p.nombre)}</span><b>${esc(precioTexto(p.precio))}</b></div>`).join('')}</div>
 <div class="pie" style="margin-top:0"><span class="pastilla">${palabras(n).pastilla}</span><span class="url">${esc(url)}</span></div></div>`;
 }
 
@@ -105,6 +105,22 @@ ${foto ? `<img class="f" src="${foto}" alt="">` : ''}
 <div class="pie"><span class="pastilla">${palabras(n).pastilla}</span><span class="url">${esc(url)}</span></div></div>`;
 }
 
+// Quita renglones de la lista de la portada (deja al menos 1) mientras quede a menos de 16 px del
+// eslogan (o del nombre) o el pie se coma más de la mitad del margen de abajo (80 px).
+// Devuelve cuántos renglones quedaron.
+async function ajustarPortada(pagina) {
+  return pagina.evaluate(() => {
+    const lista = document.querySelector('.lista');
+    const arriba = document.querySelector('.es') || document.querySelector('h1');
+    const pie = document.querySelector('.pie');
+    if (!lista || !arriba || !pie) return 0;
+    const choca = () => lista.getBoundingClientRect().top < arriba.getBoundingClientRect().bottom + 16
+      || pie.getBoundingClientRect().bottom > 1080 - 40;
+    while (lista.children.length > 1 && choca()) lista.lastElementChild.remove();
+    return lista.children.length;
+  });
+}
+
 function etiqueta(nombre) {
   return '#' + nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]/g, '');
 }
@@ -137,7 +153,7 @@ correr(async (entrada) => {
   exigir(destino, 'Falta "carpeta_salida".');
   const cantidad = entrada.cantidad === undefined ? 3 : Number(entrada.cantidad);
   exigir(Number.isInteger(cantidad) && cantidad >= 1 && cantidad <= 10, '"cantidad" debe ser un entero de 1 a 10.');
-  const carpeta = resolve(destino);
+  const carpeta = rutaLocal(destino, 'La carpeta de salida');
   mkdirSync(carpeta, { recursive: true });
 
   const urlCorta = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
@@ -146,7 +162,7 @@ correr(async (entrada) => {
   const extra = Array.isArray(entrada.negocio?.etiquetas) ? entrada.negocio.etiquetas.filter((e) => typeof e === 'string').slice(0, 6) : [];
   const t = textos(negocio, url, extra);
   const piezas = [
-    { html: diseñoPortada(negocio, urlCorta), texto: t.portada },
+    { html: diseñoPortada(negocio, urlCorta), texto: t.portada, portada: true },
     { html: diseñoMenu(negocio, urlCorta), texto: t.menu },
     { html: diseñoComoPedir(negocio, urlCorta, svgQr), texto: t.pedir },
     ...negocio.productos.map((p) => ({ html: diseñoProducto(negocio, urlCorta, p), texto: t.producto(p) })),
@@ -154,11 +170,13 @@ correr(async (entrada) => {
   while (piezas.length < cantidad) piezas.push(...piezas.slice(3)); // más posts que productos: se repiten los destacados.
 
   const posts = [];
+  let portada = 0; // renglones de productos que quedaron en la portada
   const navegador = await abrirChrome();
   try {
     const pagina = await navegador.newPage({ viewport: { width: 1080, height: 1080 }, deviceScaleFactor: 1 });
     for (let i = 0; i < cantidad; i++) {
       await pagina.setContent(`<!doctype html><html lang="es"><head><meta charset="utf-8"></head><body>${piezas[i].html}</body></html>`, { waitUntil: 'load' });
+      if (piezas[i].portada) portada = await ajustarPortada(pagina);
       const png = join(carpeta, `post-${i + 1}.png`);
       await pagina.screenshot({ path: png });
       writeFileSync(join(carpeta, `post-${i + 1}.txt`), piezas[i].texto + '\n');
@@ -167,5 +185,5 @@ correr(async (entrada) => {
   } finally {
     await navegador.close();
   }
-  return { posts };
+  return { posts, portada_productos: portada };
 });

@@ -1,10 +1,10 @@
 // armar_pagina: arma un sitio estático de una página para un negocio, pensado primero para celular.
 // Entrada: {"negocio": {...}, "carpeta_salida": "<ruta>"}  Salida: {"carpeta", "archivos"}
 import { mkdirSync, copyFileSync, writeFileSync, existsSync, statSync, readdirSync } from 'node:fs';
-import { join, resolve, extname, relative } from 'node:path';
+import { join, extname, relative } from 'node:path';
 import {
   correr, exigir, texto, validarNegocio, enlaceWhatsapp, enlaceMapa, mensajePedido,
-  precioTexto, esc, ESTILO, abrirChrome, palabras, traerPublica,
+  precioTexto, esc, ESTILO, abrirChrome, palabras, traerPublica, rutaLocal,
 } from '../lib/comun.mjs';
 
 const TIPOS_FOTO = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
@@ -27,7 +27,7 @@ async function traerFoto(origen, carpeta, i) {
     writeFileSync(join(carpeta, nombre), buf);
     return nombre;
   }
-  const ruta = resolve(origen);
+  const ruta = rutaLocal(origen, 'La foto');
   exigir(existsSync(ruta), `No encuentro la foto ${origen}.`);
   const ext = extname(ruta).toLowerCase();
   exigir(TIPOS_FOTO[ext], `La foto ${origen} no es JPG, PNG ni WebP.`);
@@ -226,7 +226,7 @@ correr(async (entrada) => {
   const negocio = validarNegocio(entrada.negocio);
   const destino = texto(entrada.carpeta_salida);
   exigir(destino, 'Falta "carpeta_salida".');
-  const carpeta = resolve(destino);
+  const carpeta = rutaLocal(destino, 'La carpeta de salida');
   mkdirSync(carpeta, { recursive: true });
 
   const fotos = [];

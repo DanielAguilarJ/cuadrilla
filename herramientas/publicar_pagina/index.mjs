@@ -1,8 +1,8 @@
 // publicar_pagina: publica la carpeta en Cloudflare Pages (cuenta de esta Mac) con nombre cuadrilla-*.
 // Entrada: {"carpeta", "nombre_sitio"}  Salida: {"url", "nombre_sitio", "url_despliegue"}
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { correr, exigir, texto, nombreSitio } from '../lib/comun.mjs';
+import { join } from 'node:path';
+import { correr, exigir, texto, nombreSitio, rutaLocal } from '../lib/comun.mjs';
 import { wrangler, resumen, exigirSesion, proyectos, buscar, dominio } from '../lib/wrangler.mjs';
 
 // Un proyecto nuevo de Pages a veces responde 200 y luego 522 unos segundos: se exigen
@@ -49,8 +49,8 @@ async function esperar200(url, segundos) {
 }
 
 correr(async (entrada) => {
-  const carpeta = resolve(texto(entrada.carpeta) || '.');
   exigir(texto(entrada.carpeta), 'Falta "carpeta".');
+  const carpeta = rutaLocal(texto(entrada.carpeta), 'La carpeta a publicar');
   exigir(existsSync(join(carpeta, 'index.html')), `La carpeta ${carpeta} no tiene index.html.`);
   const nombre = nombreSitio(entrada.nombre_sitio);
 

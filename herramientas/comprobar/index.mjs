@@ -2,13 +2,13 @@
 // Entrada: {"negocio", "url", "pdf", "posts", "piezas"?}  Salida: {"comprobante": [{"prueba", "resultado", "evidencia"}], "todo_ok"}
 // "piezas" (opcional) es la lista del plan: pagina, cartel, posts. Si no viene, se revisan las tres.
 import { readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import {
-  correr, exigir, texto, validarNegocio, tamanoPng, palabras, precioTexto, abrirChrome, exigirUrl, traerPublica,
+  correr, exigir, texto, validarNegocio, tamanoPng, palabras, precioTexto, abrirChrome, exigirUrl, traerPublica, rutaLocal,
 } from '../lib/comun.mjs';
 
 const PIEZAS = ['pagina', 'cartel', 'posts'];
@@ -281,7 +281,7 @@ function pruebaPosts(posts, url, c) {
   const problemas = [];
   if (lista.length < POSTS_MINIMOS) problemas.push(`llegaron ${lista.length} y se entregan al menos ${POSTS_MINIMOS}`);
   lista.forEach((p, i) => {
-    const png = texto(p.png);
+    const png = texto(p.png) ? rutaLocal(texto(p.png), `La imagen del post ${i + 1}`) : '';
     if (!png || !existsSync(png)) { problemas.push(`el post ${i + 1} no tiene imagen`); return; }
     try {
       const { ancho, alto } = tamanoPng(png);
@@ -325,7 +325,7 @@ correr(async (entrada) => {
       comprobante.push({ prueba: 'Botones de WhatsApp', resultado: 'fallo', evidencia: porque });
     }
   }
-  if (pide.has('cartel')) pruebaPdf(texto(entrada.pdf) ? resolve(texto(entrada.pdf)) : '', url, comprobante);
+  if (pide.has('cartel')) pruebaPdf(texto(entrada.pdf) ? rutaLocal(texto(entrada.pdf), 'El PDF') : '', url, comprobante);
   if (pide.has('posts')) pruebaPosts(entrada.posts, url, comprobante);
   return { comprobante, todo_ok: comprobante.every((p) => p.resultado === 'ok') };
 });

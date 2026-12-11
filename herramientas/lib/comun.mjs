@@ -1,8 +1,8 @@
 // Piezas compartidas por las herramientas de Cuadrilla.
 // Contrato: cada herramienta lee JSON por stdin y escribe JSON por stdout.
 // Exit 0 si salió bien; exit 1 con {"error": "..."} si falló.
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { readFileSync, existsSync, realpathSync } from 'node:fs';
+import { basename, delimiter, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
@@ -46,6 +46,28 @@ export function exigir(cond, mensaje) {
 
 export function texto(v) {
   return typeof v === 'string' ? v.trim() : '';
+}
+
+// B1, rutas locales: con CUADRILLA_RAIZ_ARCHIVOS (el núcleo pone ahí la carpeta de los encargos), cada
+// ruta de entrada o de salida debe quedar dentro, también después de seguir enlaces simbólicos. Va en
+// el entorno y no en el JSON, para que ningún agente la cambie. Devuelve la ruta real, que es la que se usa.
+// shortcut: sin la variable no se limita nada (pruebas a mano y la App instalada antes de nucleo r3);
+// exigirla cuando ya no quede instalada una App que no la ponga.
+export function rutaLocal(ruta, que = 'La ruta') {
+  const r = resolve(ruta);
+  const raices = (process.env.CUADRILLA_RAIZ_ARCHIVOS || '').split(delimiter).filter(Boolean);
+  if (!raices.length) return r;
+  let base = r;
+  const resto = [];
+  while (!existsSync(base) && dirname(base) !== base) { resto.unshift(basename(base)); base = dirname(base); }
+  const real = join(realpathSync(base), ...resto);
+  const dentro = raices.some((raiz) => {
+    let x;
+    try { x = realpathSync(resolve(raiz)); } catch { return false; }
+    return real === x || real.startsWith(x + sep);
+  });
+  exigir(dentro, `${que} (${ruta}) está fuera de la carpeta de los encargos.`);
+  return real;
 }
 
 // Tipos de negocio. "comida" es el de siempre y vale por omisión; "servicio" es para negocios con cita

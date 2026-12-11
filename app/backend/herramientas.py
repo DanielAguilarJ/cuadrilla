@@ -33,9 +33,12 @@ def _node() -> str:
 
 
 class Herramientas:
-    def __init__(self, carpeta: Path, tmpdir: Path | None = None) -> None:
+    def __init__(self, carpeta: Path, tmpdir: Path | None = None, raiz: Path | None = None) -> None:
         self.carpeta = Path(carpeta)
         self.tmpdir = tmpdir
+        # B1, rutas: las herramientas solo leen y escriben dentro de *raiz* (la carpeta de los encargos).
+        # Va en el entorno y no en el JSON, para que ningún agente la cambie (herramientas/lib/comun.mjs).
+        self.raiz = raiz
         self._navegador = asyncio.Lock()
 
     def disponible(self, nombre: str) -> bool:
@@ -59,6 +62,11 @@ class Herramientas:
         if self.tmpdir is not None:
             self.tmpdir.mkdir(parents=True, exist_ok=True)
             env["TMPDIR"] = str(self.tmpdir)
+        if self.raiz is not None:
+            Path(self.raiz).mkdir(parents=True, exist_ok=True)
+            env["CUADRILLA_RAIZ_ARCHIVOS"] = str(self.raiz)
+        else:
+            env.pop("CUADRILLA_RAIZ_ARCHIVOS", None)
         inicio = time.monotonic()
         proc = await asyncio.create_subprocess_exec(
             _node(),

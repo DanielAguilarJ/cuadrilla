@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PNG } from 'pngjs';
@@ -20,10 +20,13 @@ let servidor;
 let urlLocal;
 
 // Las pruebas sirven las páginas desde 127.0.0.1, así que encienden CUADRILLA_PERMITIR_RED_LOCAL salvo que se pida { local: false }.
-function herramienta(nombre, entrada, { local = true } = {}) {
+// { raiz } pone CUADRILLA_RAIZ_ARCHIVOS, como hace el núcleo con la carpeta de los encargos (B1, rutas).
+function herramienta(nombre, entrada, { local = true, raiz = '' } = {}) {
   const env = { ...process.env };
   if (local) env.CUADRILLA_PERMITIR_RED_LOCAL = '1';
   else delete env.CUADRILLA_PERMITIR_RED_LOCAL;
+  if (raiz) env.CUADRILLA_RAIZ_ARCHIVOS = raiz;
+  else delete env.CUADRILLA_RAIZ_ARCHIVOS;
   return new Promise((resolver, rechazar) => {
     const p = spawn(process.execPath, [join(RAIZ, nombre, 'index.mjs')], { stdio: ['pipe', 'pipe', 'inherit'], env });
     let salida = '';
@@ -125,6 +128,45 @@ test('posts: 3 PNG de 1080x1080 con texto que lleva la URL', async () => {
   assert.equal(leerQr(json.posts[2].png), url, 'el post «Así de fácil pides» lleva el QR');
   const mal = await herramienta('posts', { negocio: DEMO, url, carpeta_salida: join(tmp, 'posts'), cantidad: 0 });
   assert.equal(mal.codigo, 1);
+});
+
+test('posts: con un nombre de 13 a 16 letras la lista de la portada no tapa el eslogan', async () => {
+  // Antes, «Tacos El Güero» (14 letras) con 3 productos dejaba la lista pegada al eslogan (núcleo r3, 19:2x).
+  const url = 'https://cuadrilla-demo.pages.dev/';
+  const base = { eslogan: 'Los tacos de siempre, hechos al momento en tu esquina', descripcion: 'Tacos.', whatsapp: NUMERO,
+    productos: [{ nombre: 'Taco al pastor', precio: 18 }, { nombre: 'Taco de suadero', precio: 18 },
+      { nombre: 'Gringa de pastor', precio: 45 }, { nombre: 'Agua de horchata', precio: 25 }] };
+  const largo = await herramienta('posts', { negocio: { ...base, nombre: 'Tacos El Güero' }, url, carpeta_salida: join(tmp, 'portada-14'), cantidad: 3 });
+  assert.equal(largo.codigo, 0, JSON.stringify(largo.json));
+  assert.equal(largo.json.portada_productos, 2);
+  const corto = await herramienta('posts', { negocio: { ...base, nombre: 'Tacos Güero', eslogan: 'Al momento' }, url, carpeta_salida: join(tmp, 'portada-11'), cantidad: 3 });
+  assert.equal(corto.json.portada_productos, 3);
+});
+
+test('B1: con CUADRILLA_RAIZ_ARCHIVOS ninguna ruta de entrada o salida sale de la carpeta de los encargos', async () => {
+  const raiz = join(tmp, 'encargos-b1');
+  mkdirSync(join(raiz, 'e1'), { recursive: true });
+  writeFileSync(join(tmp, 'secreto.png'), readFileSync(join(tmp, 'foto.png')));
+  symlinkSync(join(tmp, 'secreto.png'), join(raiz, 'e1', 'enlace.png'));
+  const conRaiz = (nombre, entrada) => herramienta(nombre, entrada, { raiz });
+  const url = 'https://cuadrilla-demo.pages.dev/';
+  const fuera = [
+    ['armar_pagina', { negocio: DEMO, carpeta_salida: join(tmp, 'afuera') }],
+    ['armar_pagina', { negocio: { ...DEMO, productos: [{ ...DEMO.productos[0], foto: join(tmp, 'secreto.png') }] }, carpeta_salida: join(raiz, 'e1', 'pagina') }],
+    ['armar_pagina', { negocio: { ...DEMO, productos: [{ ...DEMO.productos[0], foto: join(raiz, 'e1', 'enlace.png') }] }, carpeta_salida: join(raiz, 'e1', 'pagina') }],
+    ['armar_pagina', { negocio: DEMO, carpeta_salida: join(raiz, 'e1', '..', '..', 'afuera') }],
+    ['cartel_qr', { negocio: DEMO, url, ruta_pdf: join(tmp, 'afuera', 'cartel.pdf') }],
+    ['posts', { negocio: DEMO, url, carpeta_salida: join(tmp, 'afuera'), cantidad: 3 }],
+    ['publicar_pagina', { carpeta: join(tmp, 'sitio'), nombre_sitio: 'cuadrilla-prueba-b1' }],
+    ['comprobar', { negocio: DEMO, url: urlLocal, pdf: join(tmp, 'cartel', 'cartel.pdf'), posts: [], piezas: ['cartel'] }],
+  ];
+  for (const [nombre, entrada] of fuera) {
+    const { codigo, json } = await conRaiz(nombre, entrada);
+    assert.equal(codigo, 1, `${nombre} debió fallar: ${JSON.stringify(json).slice(0, 200)}`);
+    assert.match(json.error, /fuera de la carpeta de los encargos/, nombre);
+  }
+  const dentro = await conRaiz('cartel_qr', { negocio: DEMO, url, ruta_pdf: join(raiz, 'e1', 'cartel', 'cartel.pdf') });
+  assert.equal(dentro.codigo, 0, JSON.stringify(dentro.json));
 });
 
 test('comprobar: todo ok con lo que arman las otras herramientas', async () => {

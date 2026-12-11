@@ -1,9 +1,9 @@
 // cartel_qr: cartel tamaño carta para imprimir, con nombre, eslogan y un QR grande a la URL.
 // Entrada: {"negocio", "url", "ruta_pdf"}  Salida: {"pdf", "png_vista"}
 import { mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname } from 'node:path';
 import QRCode from 'qrcode';
-import { correr, exigir, texto, validarNegocio, esc, ESTILO, abrirChrome, palabras } from '../lib/comun.mjs';
+import { correr, exigir, texto, validarNegocio, esc, ESTILO, abrirChrome, palabras, rutaLocal } from '../lib/comun.mjs';
 
 // 52 55 1234 5678 para leerlo fácil en papel.
 function numeroLegible(n) {
@@ -52,7 +52,7 @@ correr(async (entrada) => {
   exigir(/^https?:\/\/\S+$/.test(url), 'Falta "url" o no empieza con http(s)://.');
   const rutaPdf = texto(entrada.ruta_pdf);
   exigir(rutaPdf && rutaPdf.toLowerCase().endsWith('.pdf'), 'Falta "ruta_pdf" o no termina en .pdf.');
-  const pdf = resolve(rutaPdf);
+  const pdf = rutaLocal(rutaPdf, 'La ruta del PDF');
   const pngVista = pdf.replace(/\.pdf$/i, '.png');
   mkdirSync(dirname(pdf), { recursive: true });
 

@@ -126,5 +126,24 @@ class PruebasRutaDeHerramientas(unittest.TestCase):
                 del sys.modules[k]
 
 
+class PruebasRaizDeArchivos(unittest.TestCase):
+    """B1, rutas: el núcleo pone CUADRILLA_RAIZ_ARCHIVOS y las herramientas no salen de los encargos."""
+
+    def test_una_ruta_fuera_de_los_encargos_se_rechaza(self):
+        from backend.herramientas import ErrorHerramienta
+        neg = {"nombre": "Tamales Doña Chayo", "eslogan": "", "descripcion": "", "whatsapp": "525500000000",
+               "productos": [{"nombre": "Tamal", "precio": 25}]}
+
+        async def correr():
+            with tempfile.TemporaryDirectory() as d:
+                almacen = Almacen(Path(d) / "datos")
+                herr = Herramientas(APP.parent / "herramientas", tmpdir=Path(d) / "tmp", raiz=almacen.dir)
+                with self.assertRaises(ErrorHerramienta) as fuera:
+                    await herr.correr("cartel_qr", {"negocio": neg, "url": "https://cuadrilla-x.pages.dev/",
+                                                    "ruta_pdf": str(Path(d) / "afuera" / "cartel.pdf")})
+                return str(fuera.exception)
+        self.assertIn("fuera de la carpeta de los encargos", asyncio.run(correr()))
+
+
 if __name__ == "__main__":
     unittest.main()
