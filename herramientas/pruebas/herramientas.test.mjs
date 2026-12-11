@@ -195,7 +195,9 @@ function conMarcas(texto, original, url) {
     [barrio(n.direccion), '{barrio}'], [n.nombre, '{nombre}'], [url, '{url}'], [url.replace(/^https:\/\//, '').replace(/\/$/, ''), '{url}'],
     [numeroLegible(n.whatsapp), '{numero}']];
   for (const p of n.productos) pares.push([p.nombre, '{producto}'], [p.descripcion, '{detalle}'], [p.duracion, '{duracion}'], [precioTexto(p.precio), '{precio}']);
-  let t = texto.replace(/\u00a0/g, ' ').replace(/#\S+/g, '{etiqueta}');
+  // Solo el hashtag del nombre cuenta como dato de la persona (r6-paginas 7); cualquier otro sale como frase ajena.
+  const tag = '#' + n.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]/g, '');
+  let t = texto.replace(/\u00a0/g, ' ').split(tag).join('{etiqueta}');
   for (const [dato, marca] of pares.filter(([d]) => d).sort((a, b) => b[0].length - a[0].length)) t = t.split(dato).join(marca);
   return [...new Set(t.split('\n').map((x) => x.trim().replace(/(\{etiqueta\} ?)+/g, '{etiquetas}').trim()).filter(Boolean))];
 }
@@ -276,6 +278,16 @@ function margenAbajoDelCartel(ruta) {
   }
   return 2022 - ultimo;
 }
+
+test('r6-7: los textos de los posts llevan solo el hashtag del nombre y la lista no repite horario ni dirección', async () => {
+  const url = 'https://cuadrilla-demo.pages.dev/';
+  assert.deepEqual(DEMO.etiquetas?.length > 0, true, 'el demo trae etiquetas, que ya no se usan');
+  const p = await herramienta('posts', { negocio: DEMO, url, carpeta_salida: join(tmp, 'posts-r6-7'), cantidad: 4 });
+  assert.equal(p.codigo, 0, JSON.stringify(p.json));
+  for (const x of p.json.posts) assert.deepEqual(x.texto.match(/#\S+/g), ['#TamalesDonaChayo'], x.texto);
+  assert.doesNotMatch(p.json.posts[1].texto, /Horario|Dónde estamos/, 'eso va en el post 3');
+  assert.match(p.json.posts[2].texto, /^Horario: .*\nDónde estamos: /);
+});
 
 test('r6-6: el cartel lleva 3 precios a 26 pt y el WhatsApp a 28 pt sin salirse del marco, y el QR de 3.8 in se lee en el PDF', async () => {
   const url = 'https://cuadrilla-demo-tamales.pages.dev/';

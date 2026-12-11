@@ -6,7 +6,5 @@ Menú de Tamales Doña Chayo:
 • Champurrado: $30
 
 Haz tu pedido por WhatsApp desde nuestra página: https://cuadrilla-oficios-tamales.pages.dev/
-Horario: Lunes a sábado, de 7:00 a 11:00 a. m.
-Dónde estamos: Calle de los Tamales 123, Col. Centro, Ciudad de México
 
-#TamalesDonaChayo #Tamales #CDMX
+#TamalesDonaChayo

@@ -15,7 +15,7 @@ Cada herramienta es `node herramientas/<nombre>/index.mjs`. Lee un JSON por stdi
 | `comprobar` | `{"negocio", "url", "pdf", "posts", "piezas"?}` | `{"comprobante": [{"prueba", "resultado", "evidencia"}], "todo_ok"}` |
 | `borrar_pagina` | `{"nombre_sitio"}` | `{"borrado", "nombre_sitio", "nota"?}` |
 
-Campos agregados al contrato (opcionales, nada se quitó ni se renombró): `publicar_pagina` devuelve también `nombre_sitio` (el nombre final, con prefijo) y `url_despliegue`; `borrar_pagina` devuelve `nombre_sitio` y una `nota` cuando no había nada que borrar; `negocio.etiquetas` (lista de palabras) agrega hashtags a los posts; `negocio.tipo` y `productos[].duracion` (abajo); `comprobar` recibe `piezas`.
+Campos agregados al contrato (opcionales, nada se quitó ni se renombró): `publicar_pagina` devuelve también `nombre_sitio` (el nombre final, con prefijo) y `url_despliegue`; `borrar_pagina` devuelve `nombre_sitio` y una `nota` cuando no había nada que borrar; `negocio.etiquetas` (lista de palabras) se sigue aceptando pero ya no se usa: los textos de los posts llevan solo el hashtag del nombre, y la lista no repite el horario ni la dirección, que van en el post 3 (r6-paginas 7); `negocio.tipo` y `productos[].duracion` (abajo); `comprobar` recibe `piezas`.
 
 Las herramientas que abren direcciones por su cuenta (`comprobar` con la página y su `og:image`, `armar_pagina` con una `foto` remota) solo aceptan `https://` a internet pública, también en cada redirección: rechazan loopback, redes privadas, link-local (donde están los metadatos de la nube) e IPv6 local. Las pruebas sirven las páginas desde `127.0.0.1` y por eso ponen `CUADRILLA_PERMITIR_RED_LOCAL=1`; esa bandera va en el entorno, no en el JSON, para que ningún agente pueda encenderla.
 

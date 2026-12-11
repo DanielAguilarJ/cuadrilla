@@ -134,14 +134,17 @@ const punto = (s) => (/[.!?…]$/.test(s) ? s : s + '.');
 // «Nombre (45 min): $180»), que es como comprobar los busca.
 function textos(n, url, extra) {
   const servicio = n.tipo === 'servicio';
-  const tags = [etiqueta(n.nombre), ...extra.map(etiqueta)].filter((t, i, a) => t.length > 1 && a.indexOf(t) === i).join(' ');
+  // r6-paginas 7: solo el hashtag del nombre. En un estado de WhatsApp o en Facebook los demás no sirven y se ven a
+  // plantilla de redes; negocio.etiquetas se sigue aceptando (el contrato no cambia) y ya no se usa.
+  void extra;
+  const tags = etiqueta(n.nombre).length > 1 ? etiqueta(n.nombre) : '';
   const linea = (x) => `${x.nombre}${servicio && x.duracion ? ` (${x.duracion})` : ''}: ${precioTexto(x.precio)}`;
   const como = servicio ? 'Agenda tu cita por WhatsApp' : 'Haz tu pedido por WhatsApp';
   const presentacion = punto(`${n.nombre}${n.eslogan ? `: ${n.eslogan}` : ''}`);
   const datos = [n.horario && `Horario: ${n.horario}`, n.direccion && `Dónde estamos: ${n.direccion}`].filter(Boolean).join('\n');
   return {
     presentacion: `${presentacion}\n${n.descripcion ? punto(n.descripcion) + '\n' : ''}${barrio(n.direccion) ? `Estamos en ${barrio(n.direccion)}.\n` : ''}${como} al ${numeroLegible(n.whatsapp)} o desde nuestra página: ${url}\n\n${tags}`,
-    lista: `${servicio ? 'Servicios y precios' : 'Menú'} de ${n.nombre}:\n${productosDelPost(n, 1).map((x) => `• ${linea(x)}`).join('\n')}\n\n${como} desde nuestra página: ${url}${datos ? '\n' + datos : ''}\n\n${tags}`,
+    lista: `${servicio ? 'Servicios y precios' : 'Menú'} de ${n.nombre}:\n${productosDelPost(n, 1).map((x) => `• ${linea(x)}`).join('\n')}\n\n${como} desde nuestra página: ${url}\n\n${tags}`,
     donde: `${datos ? datos + '\n' : ''}${como} desde nuestra página: ${url}\n\n${tags}`,
     producto: (x) => `${linea(x)}.${x.descripcion ? ' ' + punto(x.descripcion) : ''}\n${servicio ? 'Agenda tu cita por WhatsApp' : 'Pídelo por WhatsApp'} desde nuestra página: ${url}\n\n${tags}`,
   };
