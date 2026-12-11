@@ -82,9 +82,8 @@ function pintarDetalle(e, r) {
     <p class="grande ${esc(e.estado)}">${esc(e.estado)}</p><p>«${esc(e.texto)}»</p>`;
   h += `<p><small>${(r.historial || []).map((x) => `${esc(x.estado)} ${hora(x.cuando)}`).join(' → ')}</small></p>`;
   if (r.motivo_fallo) h += `<p class="fallo">${esc(r.motivo_fallo)}</p>`;
-  if (e.pregunta) h += `<div class="pregunta"><b>${esc(e.pregunta.texto)}</b><p>${(e.pregunta.opciones || []).map((o) =>
-    `<button onclick='responder(${JSON.stringify(o)})'>${esc(o)}</button>`).join(' ')}</p>
-    <input id="resp" placeholder="Tu respuesta"><p><button onclick="responder()">Responder</button></p></div>`;
+  // M1: la pregunta y sus opciones se arman con createElement abajo, nunca con texto en el HTML.
+  if (e.pregunta) h += `<div class="pregunta" id="pregunta"></div>`;
   h += `<h2>Equipo</h2><div class="tareas">${t}</div>`;
   if (e.entrega) {
     const en = e.entrega;
@@ -103,7 +102,28 @@ function pintarDetalle(e, r) {
     ${(r.turnos || []).map((x) => `<tr><td>${hora(x.inicio)}</td><td>${esc(x.rol)} · ${esc(x.tarea)}</td><td>${esc(x.modelo)}</td><td>${x.segundos}</td>
     <td>${x.llamadas ?? ''}</td><td>${x.creditos ?? ''}</td><td>${esc(x.error || x.respuesta)}</td></tr>`).join('')}</table>`;
   const enfocado = document.activeElement && document.activeElement.id === 'resp';
-  if (!enfocado) $('#detalle').innerHTML = h;
+  if (enfocado) return;
+  $('#detalle').innerHTML = h;
+  if (e.pregunta) pintarPregunta($('#pregunta'), e.pregunta);
+}
+function pintarPregunta(caja, p) {
+  const boton = (texto, alTocar) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = texto;
+    b.addEventListener('click', alTocar);
+    return b;
+  };
+  const titulo = document.createElement('b');
+  titulo.textContent = p.texto;
+  const opciones = document.createElement('p');
+  (p.opciones || []).forEach((o) => opciones.append(boton(String(o), () => responder(String(o))), ' '));
+  const entrada = document.createElement('input');
+  entrada.id = 'resp';
+  entrada.placeholder = 'Tu respuesta';
+  const enviar = document.createElement('p');
+  enviar.append(boton('Responder', () => responder()));
+  caja.append(titulo, opciones, entrada, enviar);
 }
 async function refrescar() {
   try {
