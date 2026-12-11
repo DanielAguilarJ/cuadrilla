@@ -120,6 +120,13 @@ try {
       if (!(/^Don Beto le devuelve tu cartel/.test(r.fichaTarde.linea) && r.fichaTarde.letrero === 'Tamales Doña Chayo')) fallas.push('fichaTarde: ' + r.fichaTarde.linea);
       if (!/^Chuy anotó tu negocio/.test(r.fichaATiempo.linea)) fallas.push('fichaATiempo: ' + r.fichaATiempo.linea);
       await n.ctx.close();
+      // montada con el encargo ya entregado: el guion da solo el final (sin reparto) y la ficha tampoco se actúa
+      const f = await pagina();
+      await f.pg.goto(base + 'demo.html?caso=preguntas&hasta=99'); await f.pg.waitForTimeout(3000);
+      r.fichaAlFinal = await f.pg.evaluate(() => ({ linea: document.querySelector('.cp-linea').textContent, letrero: CuadrillaPersonaje.medidas().letrero }));
+      r.fichaAlFinal.errores = f.errores;
+      if (/anotó tu negocio/.test(r.fichaAlFinal.linea) || r.fichaAlFinal.letrero !== 'Tamales Doña Chayo') fallas.push('fichaAlFinal: ' + r.fichaAlFinal.linea);
+      await f.ctx.close();
     }
     for (const [nombre, vp] of [['r7-1280', { width: 1280, height: 760 }], ['r7-390', { width: 390, height: 844 }]]) { // r7: c1, c2 y c4
       const { ctx, pg, errores } = await pagina({ viewport: vp });
