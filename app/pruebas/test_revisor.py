@@ -3,6 +3,8 @@ de oficios. Sin red, sin node y sin agentes. Uso: python -m unittest discover -s
 """
 
 import asyncio
+import atexit
+import shutil
 import json
 import sys
 import tempfile
@@ -54,7 +56,8 @@ class TurnosFalsos:
 
 def en_revision(lectura, plan=PLAN, foto=True):
     """Corre la revisión de un encargo ya trabajado y devuelve (motor, eid, turnos, herr, carpeta)."""
-    d = tempfile.mkdtemp()  # en TMPDIR; la borra el sistema
+    d = tempfile.mkdtemp()  # en TMPDIR, que está en el proyecto: se borra al terminar
+    atexit.register(shutil.rmtree, d, True)
     almacen = Almacen(Path(d))
     herr, turnos = HerrFalsas(), TurnosFalsos(lectura)
     motor = Motor(almacen, herr, turnos, dict(AJUSTES_BASE), "http://127.0.0.1:1")

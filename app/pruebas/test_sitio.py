@@ -5,6 +5,8 @@ Uso: python -m unittest discover -s app/pruebas
 """
 
 import asyncio
+import atexit
+import shutil
 import sys
 import tempfile
 import unittest
@@ -37,7 +39,8 @@ class HerrFalsas:
 
 def publicar(n_encargos=2, ajustes=None, preparar=None):
     """Arma y publica la página de *n_encargos* encargos; devuelve (herr, motor, ids, respuestas)."""
-    d = tempfile.mkdtemp()  # en TMPDIR
+    d = tempfile.mkdtemp()  # en TMPDIR, que está en el proyecto: se borra al terminar
+    atexit.register(shutil.rmtree, d, True)
     almacen, herr = Almacen(Path(d)), HerrFalsas()
     motor = Motor(almacen, herr, SimpleNamespace(), dict(AJUSTES_BASE, **(ajustes or {})), "http://127.0.0.1:1")
 
