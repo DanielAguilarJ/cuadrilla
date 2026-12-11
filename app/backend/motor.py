@@ -781,6 +781,9 @@ class Motor:
             partes.append("Lo que ya se le preguntó y lo que respondió:")
             for c in hechas:
                 partes.append(f"- Pregunta: {c['pregunta']}\n  Respuesta: {c['respuesta']}")
+        partes.append("Si un precio dice «desde», «a partir de» o algo parecido, no es un precio fijo: pregúntale una "
+                      "sola vez con cuadrilla_preguntar qué precio va en su página, y usa el que diga. Si vuelve a decir "
+                      "«desde», pon ese número como precio y escribe «Desde $N» en la descripción del producto.")
         partes.append("Pon tipo comida o servicio en cuadrilla_guardar_plan; si dudas, comida.")
         partes.append("Haz tu trabajo con tus herramientas y al final responde en una sola frase.")
         if recordatorio:
@@ -989,6 +992,14 @@ class Motor:
                 return {"ok": False, "error": f"estos precios no los escribió la persona y no hay foto: {lista}. "
                                               "No los inventes: pregúntale con cuadrilla_preguntar sus productos con "
                                               "su precio."}
+        # Núcleo r12 (r6-trampas, falla 3): un «desde» de la persona no va a la página como precio fijo,
+        # salvo que ella diera un precio fijo al preguntarle o que la descripción del producto diga «desde».
+        desde = validar.precios_desde("\n".join([e["texto"], validar.texto_negocio_dado(e.get("negocio_dado"))]))
+        respuestas = [(c["pregunta"], str(c["respuesta"])) for c in self._respuestas_fuente(e)]
+        for p in productos:
+            d = validar.leer_precio(p["precio"])[0]
+            if d in desde and not validar.dice_desde(p.get("descripcion")) and not comparar._dicho(p["nombre"], d, respuestas):
+                return {"ok": False, "error": validar.desde_sin_aclarar(p["nombre"], d)}
         # b2 (r5-plan-ux): ni el eslogan ni las descripciones llevan relleno que la persona no dijo.
         # shortcut: solo se mira lo que escribió; si la frase está en su foto, también se rechaza.
         campos = [("el eslogan", negocio["eslogan"]), ("la descripción", negocio["descripcion"])] + [

@@ -97,7 +97,8 @@ def leer_precio(valor: Any) -> tuple[Decimal | None, str]:
     decimales; con coma y punto, el último es el decimal. Más de un número («2 x 25», «25 o 30»)
     o cualquier otra forma es «ambiguo»: no se adivina, se le pregunta a la persona. Los casos
     están en app/pruebas/vectores-precio.json.
-    shortcut: «desde $450» se lee 450; si hace falta, tratar «desde» y «a partir de» como ambiguo.
+    «desde $450» se lee 450 aquí (el mismo vector que herramientas/); que no es un precio fijo lo dicen
+    precios_desde y dice_desde, y el motor pregunta (núcleo r12, r6-trampas falla 3).
     """
     if isinstance(valor, bool) or valor is None:
         return None, "falta"
@@ -131,6 +132,27 @@ def normalizar_nombre(nombre: str) -> str:
     """El nombre de un producto para compararlo: sin acentos, en minúsculas y solo letras y cifras."""
     t = _sin_acentos(str(nombre or "").lower())
     return " ".join(re.sub(r"[^a-z0-9]+", " ", t).split())
+
+
+# Núcleo r12 (r6-trampas, falla 3): «desde $450», «a partir de 450», «$450 en adelante», «300 o más».
+_DESDE = re.compile(r"\b(?:desde|a ?partir de)\s*\$?\s*(\d[\d.,]*\d|\d)"
+                    r"|(\d[\d.,]*\d|\d)\s*(?:pesos\s*|mxn\s*)?(?:en adelante|o mas)\b")
+
+
+def precios_desde(texto: str) -> set[Decimal]:
+    """Los precios que en *texto* van con «desde» o algo parecido: no son un precio fijo."""
+    vistos = set()
+    for m in _DESDE.finditer(_sin_acentos(str(texto or "").lower())):
+        d = _decimal_de(m.group(1) or m.group(2))
+        if d is not None and d > 0:
+            vistos.add(d.quantize(Decimal("0.01")))
+    return vistos
+
+
+def dice_desde(texto: Any) -> bool:
+    """Si un texto (un precio, una descripción) dice «desde» o algo parecido."""
+    t = _sin_acentos(str(texto or "").lower()) if isinstance(texto, str) else ""
+    return bool(precios_desde(t)) or bool(re.search(r"\b(desde|a ?partir de|en adelante)\b", t))
 
 
 def precios_escritos(escrito: str) -> set[Decimal]:
@@ -179,6 +201,15 @@ def numero_precio(d: Decimal) -> int | float:
     return int(d) if d == d.to_integral_value() else float(d)
 
 
+def desde_sin_aclarar(nombre: str, d: Decimal) -> str:
+    """El error para el jefe cuando un precio «desde» va a la página como precio fijo (r6-trampas, falla 3)."""
+    n = f"${d:,.2f}".replace(".00", "")
+    return (f"«{nombre}» dice «desde {n}», y tu página solo muestra un precio fijo. No lo adivines: pregúntale una "
+            f"sola vez a la persona con cuadrilla_preguntar, por ejemplo «Dice «{nombre} desde {n}». ¿Qué precio "
+            f"ponemos en tu página?», y usa el que diga. Si vuelve a decir «desde», pon ese número como precio y "
+            f"escribe «Desde {n}» en la descripción del producto.")
+
+
 def productos(texto_json: str) -> tuple[list[dict[str, Any]] | None, str]:
     """Lista de productos validada, o (None, motivo)."""
     try:
@@ -210,6 +241,9 @@ def productos(texto_json: str) -> tuple[list[dict[str, Any]] | None, str]:
                 f"falta el precio de «{nombre}». No lo inventes: pregúntaselo a la persona "
                 "con cuadrilla_preguntar"
             )
+        if precios_desde(p.get("precio") if isinstance(p.get("precio"), str) else "") and \
+                not dice_desde(p.get("descripcion")):
+            return None, desde_sin_aclarar(nombre, d)
         precio = numero_precio(d)
         limpio = {
             "nombre": nombre[:80],

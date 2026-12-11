@@ -235,5 +235,97 @@ class PruebasPiezaQueVuelveIgual(unittest.TestCase):
         self.assertEqual(e["motivo_fallo"], "El revisor revisó tres veces y algo seguía sin funcionar.")
 
 
+# -- falla 3 -------------------------------------------------------------------------------------------
+ROSY = "Tengo una estética, Estética Rosy. Corte de dama $150 y tinte desde $450. Mi WhatsApp es 55 1234 5678."
+
+
+def plan_rosy(precio_tinte=450, desc_tinte="", respuesta=None, precio_texto=None):
+    import json
+    m = nuevo_motor()
+
+    async def go():
+        e = await m.almacen.crear(ROSY, None, None)
+
+        def fn(e):
+            e["estado"] = "planeando"
+            if respuesta:
+                e["conversacion"].append({"pregunta": "En tu mensaje dice «tinte desde $450». ¿Qué precio ponemos "
+                                                      "en tu página?", "respuesta": respuesta, "origen": "jefe"})
+        await m.almacen.cambiar(e["id"], fn)
+        r = await m.herramienta_agente("cuadrilla_guardar_plan", {
+            "encargo_id": e["id"], "tipo": "servicio", "nombre": "Estética Rosy", "eslogan": "", "descripcion": "",
+            "productos": json.dumps([{"nombre": "Corte de dama", "precio": 150},
+                                     {"nombre": "Tinte", "precio": precio_texto or precio_tinte, "descripcion": desc_tinte}]),
+            "whatsapp": "5512345678", "piezas": ["pagina"], "resumen": "Página."})
+        return r, m.almacen.obtener(e["id"])
+    return asyncio.run(go())
+
+
+class PruebasDesde(unittest.TestCase):
+    def test_lee_desde_y_parecidos(self):
+        from backend import validar
+        D = lambda *xs: {validar.Decimal(str(x)).quantize(validar.Decimal("0.01")) for x in xs}  # noqa: E731
+        self.assertEqual(validar.precios_desde("Tinte desde $450"), D(450))
+        self.assertEqual(validar.precios_desde("uñas a partir de 200 pesos"), D(200))
+        self.assertEqual(validar.precios_desde("Tinte $450 en adelante, peinado 300 o más"), D(450, 300))
+        self.assertEqual(validar.precios_desde("Abrimos desde las 10. Corte $150"), set())
+        self.assertEqual(validar.precios_desde("DESDE $1,250"), D(1250))
+
+    def test_un_desde_que_nadie_aclaro_no_se_guarda_como_precio_fijo(self):
+        r, e = plan_rosy()
+        self.assertIs(r["ok"], False, r)
+        self.assertIn("«Tinte» dice «desde $450»", r["error"])
+        self.assertIn("cuadrilla_preguntar", r["error"])
+        self.assertIsNone(e["negocio"])
+        r, _ = plan_rosy(precio_texto="desde $450")  # el «desde» escrito en el precio tampoco pasa
+        self.assertIs(r["ok"], False, r)
+
+    def test_si_la_persona_contesta_un_precio_se_usa(self):
+        r, e = plan_rosy(precio_tinte=500, respuesta="El tinte corto a $500")
+        self.assertIs(r["ok"], True, r)
+        self.assertEqual(e["negocio"]["productos"][1]["precio"], 500)
+        r, _ = plan_rosy(precio_tinte=450, respuesta="Ponle 450")
+        self.assertIs(r["ok"], True, r)
+
+    def test_si_vuelve_a_decir_desde_va_en_la_descripcion(self):
+        r, _ = plan_rosy(respuesta="Desde 450, depende del largo")
+        self.assertIs(r["ok"], False, r)
+        r, e = plan_rosy(respuesta="Desde 450, depende del largo", desc_tinte="Desde $450, depende del largo")
+        self.assertIs(r["ok"], True, r)
+        self.assertEqual(e["negocio"]["productos"][1]["descripcion"], "Desde $450, depende del largo")
+
+    def test_el_prompt_del_jefe_dice_que_pregunte(self):
+        m = nuevo_motor()
+        e = correr(m.almacen.crear(ROSY, None, None))
+        p = m._prompt_jefe(e, recordatorio=False)
+        self.assertIn("Si un precio dice «desde», «a partir de» o algo parecido, no es un precio fijo", p)
+
+    LEIDOS = [{"nombre": "Corte de dama", "precio": 150}, {"nombre": "Tinte", "precio": "desde $450"}]
+
+    def test_el_comprobante_no_dice_450_si_leyo_desde_450(self):
+        leidos, _ = comparar.lectura(__import__("json").dumps(self.LEIDOS))
+        self.assertEqual(leidos[1], {"nombre": "Tinte", "precio": 450, "desde": True})
+        plan = [{"nombre": "Corte de dama", "precio": 150}, {"nombre": "Tinte", "precio": 450}]
+        cot = comparar.cotejar(leidos, plan, None, "tu mensaje")
+        fila = cot["filas"][1]
+        self.assertEqual(fila["resultado"], "fallo")
+        self.assertEqual(fila["evidencia"], "El revisor leyó «desde $450» en tu mensaje, y tu página iba a decir $450 "
+                                            "como precio fijo.")
+        self.assertEqual([d["clave"] for d in cot["dudas"]], ["tinte"])
+        p = comparar.pregunta(cot["dudas"][0], "tu mensaje")
+        self.assertEqual(p["texto"], "¿Cuánto cuesta Tinte? En tu mensaje dice «desde $450», y tu página solo puede "
+                                     "mostrar un precio. Toca el que va o escribe otro.")
+        self.assertEqual(p["opciones"], ["$450", "Otro precio"])
+
+    def test_con_el_desde_en_la_descripcion_el_comprobante_lo_dice(self):
+        leidos, _ = comparar.lectura(__import__("json").dumps(self.LEIDOS))
+        plan = [{"nombre": "Corte de dama", "precio": 150},
+                {"nombre": "Tinte", "precio": 450, "descripcion": "Desde $450, depende del largo"}]
+        cot = comparar.cotejar(leidos, plan, None, "tu mensaje")
+        self.assertEqual(cot["dudas"], [])
+        self.assertEqual(cot["filas"][1]["evidencia"], "El revisor leyó «desde $450» en tu mensaje, y tu página lo "
+                                                       "dice: «Desde $450, depende del largo».")
+
+
 if __name__ == "__main__":
     unittest.main()

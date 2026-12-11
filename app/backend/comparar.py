@@ -13,7 +13,7 @@ import json
 from decimal import Decimal
 from typing import Any
 
-from .validar import leer_precio, normalizar_nombre, precios_escritos
+from .validar import dice_desde, leer_precio, normalizar_nombre, precios_desde, precios_escritos
 
 # Parecido mínimo entre dos nombres para tomarlos como el mismo producto
 # («Champurrado, vaso de medio litro» y «Champurrado (vaso de medio litro)»).
@@ -63,7 +63,10 @@ def lectura(texto_json: str) -> tuple[list[dict[str, Any]] | None, str]:
         if not isinstance(p, dict) or not str(p.get("nombre") or "").strip():
             return None, f"el producto {i} no tiene nombre"
         d = precio(p.get("precio"))
-        limpios.append({"nombre": str(p["nombre"]).strip()[:80], "precio": numero(d) if d else None})
+        item = {"nombre": str(p["nombre"]).strip()[:80], "precio": numero(d) if d else None}
+        if d and isinstance(p.get("precio"), str) and precios_desde(p["precio"]):
+            item["desde"] = True  # «desde $450»: el revisor no leyó un precio fijo (r6-trampas, falla 3)
+        limpios.append(item)
     return limpios, ""
 
 
@@ -137,8 +140,10 @@ def _dicho(nombre: str, valor: Decimal, dichos: list[tuple[str, str]] | None) ->
     («El esquite grande a $45 y el elote preparado a $35.»).
     """
     clave = normalizar(nombre)
+    # Un «desde 450» en la respuesta no es un precio fijo que ella dio (falla 3).
     return bool(clave) and any(
-        f" {clave} " in f" {normalizar(p + ' ' + r)} " and valor in precios_escritos(r) for p, r in dichos or [])
+        f" {clave} " in f" {normalizar(p + ' ' + r)} " and valor in precios_escritos(r) and valor not in precios_desde(r)
+        for p, r in dichos or [])
 
 
 def cotejar(leidos: list[dict], plan: list[dict], confirmados: dict[str, Any] | None = None,
@@ -183,6 +188,20 @@ def cotejar(leidos: list[dict], plan: list[dict], confirmados: dict[str, Any] | 
             continue
         q = leidos[pares[i]]
         lp = precio(q.get("precio"))
+        if lp is not None and lp == pp and q.get("desde") and not _dicho(p["nombre"], lp, dichos):
+            # Núcleo r12 (r6-trampas, falla 3): «desde $450» no es «$450».
+            if dice_desde(p.get("descripcion")):
+                bien += 1
+                filas.append({"prueba": prueba, "resultado": "ok",
+                              "evidencia": f"El revisor leyó «desde {pesos(lp)}» en {fuente}, y tu página lo dice: "
+                                           f"«{p['descripcion']}»."})
+            else:
+                dudas.append({"clave": clave, "nombre": p["nombre"], "tipo": "precio", "leido": _n(lp), "plan": _n(pp),
+                              "desde": True})
+                filas.append({"prueba": prueba, "resultado": "fallo",
+                              "evidencia": f"El revisor leyó «desde {pesos(lp)}» en {fuente}, y tu página iba a decir "
+                                           f"{pesos(pp)} como precio fijo."})
+            continue
         if lp is not None and lp == pp:
             bien += 1
             de = "Tú nos dijiste" if _dicho(p["nombre"], lp, dichos) else "El revisor leyó"
@@ -240,6 +259,12 @@ def pregunta(d: dict[str, Any], fuente: str = "tu menú", escrito: str = "", hay
         # Núcleo r6, parte 4: una sola pregunta para dos nombres del mismo precio.
         texto = f"¿{d['otro_nombre']} y {n}, de {pesos(precio(d['plan']))}, son el mismo?"
         return {"texto": texto, "opciones": ["Sí, es el mismo", "No, son dos distintos"]}
+    if d["tipo"] == "precio" and d.get("desde"):
+        # Núcleo r12 (r6-trampas, falla 3): la página solo muestra un precio fijo.
+        p = pesos(precio(d["plan"]))
+        texto = (f"¿Cuánto cuesta {n}? En {fuente} dice «desde {p}», y tu página solo puede mostrar un precio. "
+                 "Toca el que va o escribe otro.")
+        return {"texto": texto, "opciones": [p, "Otro precio"]}
     if d["tipo"] == "precio":
         escritos = precios_escritos(escrito)
         plan, leido = precio(d["plan"]), precio(d["leido"])
