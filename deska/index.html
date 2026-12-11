@@ -40,8 +40,10 @@
       <p class="secundario">Escríbelo con tus palabras. Una cuadrilla lo hace, lo revisa y te lo entrega terminado.</p>
       <form id="f-encargo">
         <label for="texto" class="etiqueta">Tu encargo</label>
-        <textarea id="texto" name="texto" rows="3" maxlength="2000"
+        <textarea id="texto" name="texto" rows="3" maxlength="2000" aria-describedby="ayuda-dictar"
           placeholder="Por ejemplo: quiero vender mis tamales en línea"></textarea>
+        <!-- a1 (revision/r5-plan-ux.md): en Deska el dictado web no funciona; el de macOS sirve en cualquier campo. -->
+        <p id="ayuda-dictar" class="terciario">Para dictar, oprime dos veces la tecla Fn de tu Mac.</p>
         <button class="principal ancho" type="submit">Hacer mi encargo</button>
       </form>
       <p id="n-encargo" class="terciario">Solo te vamos a preguntar lo que únicamente tú sabes, como tu número de WhatsApp.</p>
@@ -89,7 +91,7 @@
       </form>
       <p id="p-enviada" class="secundario" hidden>Respuesta enviada. La cuadrilla sigue en cuanto tu Mac la reciba.</p>
       <p id="e-respuesta" class="aviso-error" role="alert" hidden></p>
-      <p class="terciario">Solo te preguntamos lo que únicamente tú sabes. Todo lo demás lo decide el jefe.</p>
+      <p class="terciario">Solo te preguntamos lo que únicamente tú sabes. Todo lo demás lo decide tu cuadrilla.</p>
     </section>
 
     <section id="d-fallo" class="tarjeta" hidden>
