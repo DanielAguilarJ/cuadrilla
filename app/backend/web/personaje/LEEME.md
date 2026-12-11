@@ -28,7 +28,8 @@ La que se le dio al chat de la App, sin cambios. Se agregaron `desmontar`, `ajus
 | Llamada | Qué hace |
 |---|---|
 | `montar(contenedor, {tipo})` | Pone la escena y la línea dentro de `contenedor`. `tipo` es `'comida'` o `'servicio'` si ya se sabe. Montar otra vez quita la anterior: siempre queda una sola. Si se monta a mitad de un encargo, la escena se recompone quieta y no repite lo que ya pasó. |
-| `evento(e)` | Lo que la App ya tiene en cada sondeo: `{encargo, rastro}` (los dos de `docs/contrato-api.md`; `rastro` puede ser `null`). También acepta solo el encargo o solo el rastro. Devuelve cuántas acciones nuevas salieron. Lo repetido no actúa dos veces y lo desconocido no mueve a nadie. |
+| `evento(e)` | Lo que la App ya tiene en cada sondeo: `{encargo, rastro}` (los dos de `docs/contrato-api.md`; `rastro` puede ser `null`). También acepta solo el encargo o solo el rastro. Devuelve cuántas acciones nuevas salieron. Lo repetido no actúa dos veces y lo desconocido no mueve a nadie. Desde r2 acepta también los avisos sueltos que manda hoy `cuadrilla.js` (`{tipo:'encargo', estado}`, `{tipo:'tarea', id, rol, estado}`, `{tipo:'paso', tarea, rol, hecho, resultado}`, `{tipo:'devuelta', tarea, rol}`): los junta por sondeo y los ordena (tareas, pasos, devueltas y al final el estado). Con avisos no hay comprobante ni motivo, así que el revisor revisa sin sellar hasta «listo» y una devuelta no lleva «NO PASA». La forma `{encargo, rastro}` da la escena completa: se recomienda pasar esa en cada sondeo. |
+| `estado(...)` | Pasa por el mismo guion: si el evento ya dijo ese estado, no se repite. `'esperando'` solo actúa antes del primer evento. |
 | `ficha({nombre, tipo, productos:[{nombre, precio}], whatsapp})` | El momento «se arma para ti»: el jefe anota en su libreta, aparece el letrero con el nombre del negocio y se viste para ese negocio. La ficha en HTML la dibuja la App. La ficha **no** se guarda en el navegador y el número de WhatsApp nunca se muestra. |
 | `estado('esperando' \| 'pregunta' \| 'listo' \| 'error')` | Pose directa, por si la App la quiere fijar. No repite si ya está así. |
 | `abrirVestidor()` | Abre la hoja «Tu cuadrilla». |
@@ -43,6 +44,10 @@ conPersonaje((P) => P.evento({ encargo: e, rastro }));
 ```
 
 Cuando el encargo termina en `fallo`, la App hoy no pide el rastro. Si lo pide, la línea dice el motivo («no logró armar un plan con tu encargo») en vez de «no pudimos terminar tu encargo».
+
+## Quién es quién (r2)
+
+Cada muñeca tiene un nombre y un oficio fijos, escritos en una plaquita de madera en su base, y las frases los nombran en tercera persona: Lupe (tu página), Toño (tu cartel), Rosa (tus posts) y Don Beto (el revisor). El jefe o la jefa lleva el nombre que eligió la persona. Don Beto sella cada pieza con el sello verde «REVISADO» del recibo (círculo doble, girado) o con «NO PASA» en rojo, desde atrás de la mesa y de frente. «Trabajar» mueve solo a quien tiene una pieza pendiente o devuelta, y «listo» solo completa las piezas del plan o las que se hicieron. En el celular (escena de menos de 900 px) la cámara se acerca a quien trabaja y deja el plano general para repartir y para el final. Un fallo dice el motivo real (del rastro o del `detalle` de la tarea que falló); con `sin_cuota: true` el jefe hace una pausa, no se encoge de hombros. Las frases de la tabla de abajo son de r1; las de ahora están en `pruebas/guion.test.mjs`.
 
 ## Qué hace cada evento
 
@@ -81,7 +86,7 @@ El que actúa lleva un aro en el acento de la App (`--anil`) y los demás bajan 
 
 ## «Tu cuadrilla»
 
-Tres cosas: el nombre del jefe, el color (Añil, Grana, Nopal, Cempasúchil o Rosa mexicano) y lo que trae en la cabeza (Según mi negocio, Sombrero, Gorra o Paliacate). La vista previa es la misma escena, de cerca y solo con el jefe, y cambia mientras eliges. Se guarda con «Guardar» en `localStorage` (`cuadrilla:personaje`), solo eso. «Según mi negocio» viste al jefe con paliacate si es comida, con gorra si son citas y con sombrero mientras no se sabe.
+Jefa o jefe, su nombre, el color (Añil, Cempasúchil, Turquesa o Barro: no se ofrecen los que ya llevan las demás), el peinado (Corto, Trenzas o Chongo) y lo que trae en la cabeza (Según mi negocio, Sombrero, Gorra o Paliacate). La plaquita de su base dice su nombre y «la jefa» o «el jefe». La vista previa es la misma escena, de cerca y solo con el jefe, y cambia mientras eliges. Se guarda con «Guardar» en `localStorage` (`cuadrilla:personaje`), solo eso. «Según mi negocio» viste al jefe con paliacate si es comida, con gorra si son citas y con sombrero mientras no se sabe.
 
 ## Movimiento y accesibilidad
 
