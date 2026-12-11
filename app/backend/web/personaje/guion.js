@@ -24,7 +24,6 @@ const HERRAMIENTA_DE_HECHO = {
   'Hizo tus publicaciones': 'cuadrilla_posts', 'Volvió a leer tu mensaje y tu foto': 'cuadrilla_guardar_lectura', 'Comprobó cada pieza': 'cuadrilla_comprobar',
   'Regresó una pieza para rehacerla': 'cuadrilla_devolver',
 };
-const SIN_CUOTA = 'Cuadrilla se quedó sin turnos de Kiro por ahora. Tu encargo está bien: vuelve a intentarlo en un rato.';
 
 const ms = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? t : NaN; };
 function leerJson(s) {
@@ -353,7 +352,8 @@ Guion.prototype.desdeEstado = function (estado, clave, encargo, rastro) {
       }
       if (encargo && encargo.sin_cuota === true) {
         // No es un fracaso de la persona: es una pausa de nuestro lado.
-        return this.accion('pausa', clave, ['jefe'], `${jefe} hace una pausa. ${detalle && sinDirecciones(detalle) ? detalle : SIN_CUOTA}`, {});
+        // Sin jerga (r7, c5): el texto largo con qué hacer lo pone la pantalla de la App.
+        return this.accion('pausa', clave, ['jefe'], `${jefe} y la cuadrilla hacen una pausa: llegaron a su límite de trabajo por ahora.`, {});
       }
       if (rastro && rastro.motivo_fallo) this.motivo = String(rastro.motivo_fallo);
       const motivo = [this.motivo, detalle].find((m) => m && sinDirecciones(m) && m.length <= 200) || '';

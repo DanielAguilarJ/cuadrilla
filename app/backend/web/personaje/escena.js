@@ -147,6 +147,28 @@ function texHoja(semilla) {
 }
 
 
+// La nota del reparto (r7, c1): unas 2.5 veces la de antes (0.24), de pie junto a su plaquita, delante de su pieza.
+export const NOTA = { lado: 0.6, antes: 0.24 };
+export function puestoNota(c) { return [c.x + 0.66, NOTA.lado * 0.58, c.z + 0.72]; } // a la derecha de la plaquita, sin taparla
+// La caja del acercamiento, un 15 % más grande (r7, c3) para no cortar caras en la orilla.
+export const MARGEN_FOCO = 1.15;
+export const PLACA_ANCHO = 1.4;
+export function agrandarCaja(caj, f) {
+  const out = caj.slice();
+  [[0, 1], [4, 5]].forEach(([a, b]) => { const c = (caj[a] + caj[b]) / 2, m = ((caj[b] - caj[a]) / 2) * f; out[a] = c - m; out[b] = c + m; });
+  out[3] = caj[2] + (caj[3] - caj[2]) * f; // también un poco más alta, desde la mesa
+  return out;
+}
+
+function texNota(color) {
+  const [c, x] = lienzo(128, 148);
+  x.fillStyle = color; x.fillRect(0, 0, 128, 148);
+  x.fillStyle = 'rgba(255,253,248,0.9)';
+  for (let i = 0; i < 4; i++) x.fillRect(18, 30 + i * 26, i === 3 ? 56 : 92, 9);
+  x.fillStyle = 'rgba(0,0,0,0.18)'; x.fillRect(0, 0, 128, 10);
+  return textura(c);
+}
+
 // Sello de tinta: dos círculos y la palabra, con huecos de tinta como un sello de hule de verdad.
 function texSello(palabra, color, semilla) {
   const [c, x] = lienzo(256, 256), r = azar(semilla + 40);
@@ -270,7 +292,7 @@ function figura(op) {
   const rotular = (nombre, oficio) => {
     const viejo = matPlaca.map; matPlaca.map = texPlaca(nombre, oficio); matPlaca.needsUpdate = true; if (viejo) viejo.dispose();
   };
-  return { raiz, cuerpo, cabeza, bI, bD, mats, matCuerpo, matManga, op, props: {}, ponerCara, peinar, rotular };
+  return { raiz, cuerpo, cabeza, bI, bD, mats, matCuerpo, matManga, op, props: {}, ponerCara, peinar, rotular, placa };
 }
 
 function texPlaca(nombre, oficio) {
@@ -302,7 +324,7 @@ const DISPOSICION = {
     // El jefe y el revisor atrás, en los huecos entre figura y pieza, para que nadie los tape.
     casa: { jefe: [-1.0, -0.95], revisor: [0.9, -0.95], pagina: [-2.2, 0.4], cartel: [-0.4, 0.4], posts: [1.4, 0.4] },
     pieza: { pagina: [-1.42, 0.72], cartel: [0.38, 0.72], posts: [2.18, 0.72] },
-    pasillo: -0.3, atras: 0.42,
+    pasillo: -0.3, atras: 0.3, lado: 0.5, // en el celular sella a un lado de la pieza, no detrás del atril (r7, c2)
     mesa: { w: 6.0, d: 3.3, z: 0.2 },
     papel: { y: 1.8, z: -1.3, de: -2.8, a: 2.8, n: 6 },
     caja: [-2.8, 2.8, -0.45, 1.85, -1.25, 1.8], elev: 0.6, mira: [0, 0.5, 0.3],
@@ -477,7 +499,7 @@ export function crear(caja, opciones) {
     const forma = new Shape(); forma.moveTo(0, 0); forma.lineTo(0.18, -0.055); forma.lineTo(0, -0.11);
     const tela = new Mesh(new ShapeGeometry(forma), pintura(acento, { side: DoubleSide })); tela.position.set(0.012, 0.33, 0);
     bandera.add(asta, tela); bandera.position.set(0.24, 0.94, 0); bandera.scale.set(1, 0.001, 1); tabla.add(bandera);
-    ponerMarcas('pagina', tabla, 0.06, 0.52, 0.04);
+    ponerMarcas('pagina', tabla, 0.04, 0.5, 0.1); // al frente, delante de los bloques (r7, c2)
     piezas.pagina = { g, tabla, bloques, bandera, vSubida: 0, vDev: 0 };
   }
   {
@@ -511,9 +533,13 @@ export function crear(caja, opciones) {
   }
   PIEZAS.forEach((p) => escena.add(piezas[p].g));
 
-  // notas que reparte el jefe
-  const matNota = pintura('#F2B33D', { side: DoubleSide, shininess: 6 });
-  const notas = PIEZAS.map(() => { const n = sombra(new Mesh(new PlaneGeometry(0.24, 0.24), matNota)); n.rotation.x = -Math.PI / 2; n.scale.setScalar(0.001); escena.add(n); return { m: n, vuelo: -1, v: 0 }; });
+  // notas que reparte el jefe: del color de la ropa de quien la recibe, grandes y de pie junto a su plaquita
+  const notas = PIEZAS.map((p) => {
+    const mat = pintura('#FFFFFF', { map: texNota(F[p].op.color), side: DoubleSide, shininess: 6 });
+    const n = sombra(new Mesh(new PlaneGeometry(NOTA.lado, NOTA.lado * 1.15), mat));
+    n.scale.setScalar(0.001); escena.add(n);
+    return { m: n, vuelo: -1, v: 0, color: F[p].op.color };
+  });
 
   // letrero con el nombre del negocio, en el frente de la mesa
   const letrero = new Mesh(new PlaneGeometry(2.6, 0.4), pintura('#FFFFFF', { shininess: 10 }));
@@ -557,8 +583,8 @@ export function crear(caja, opciones) {
 
   function casa(k) { const [x, z] = D.casa[k]; return { x, z }; }
   // El revisor sella desde atrás de cada pieza, de frente a quien mira; camina por el pasillo de atrás.
-  function puesto(p) { const [x, z] = D.pieza[p]; return { x, z: z - D.atras }; }
-  function carril(p) { const [x] = D.pieza[p]; return { x, z: D.pasillo }; }
+  function puesto(p) { const [x, z] = D.pieza[p]; return { x: x + (D.lado || 0), z: z - D.atras }; }
+  function carril(p) { const [x] = D.pieza[p]; return { x: x + (D.lado || 0), z: D.pasillo }; }
   function aplicarDisposicion() {
     const w = caja.clientWidth || 640, h = caja.clientHeight || 300;
     const nuevo = w / h < 2.1 ? 'angosto' : 'ancho';
@@ -571,6 +597,8 @@ export function crear(caja, opciones) {
     papel.position.set(0, pp.y, pp.z);
     hilo.scale.y = pp.a - pp.de; hilo.position.x = (pp.a + pp.de) / 2;
     banderas.forEach((b, i) => { b.m.visible = i < pp.n; b.m.position.x = pp.de + ((i + 0.5) * (pp.a - pp.de)) / pp.n; });
+    // en escritorio las plaquitas un 40 % más grandes, para que se lean (r7, c4)
+    QUIENES.forEach((k) => { F[k].placa.scale.setScalar(modo === 'ancho' ? PLACA_ANCHO : 1); });
     QUIENES.forEach((k) => { const c = casa(k); if (!pose[k].puesto) { pose[k].x = c.x; pose[k].z = c.z; pose[k].puesto = true; } });
     encuadrar();
   }
@@ -603,7 +631,7 @@ export function crear(caja, opciones) {
       if (k === 'revisor' && M.revisorEn) { const s = puesto(M.revisorEn); meter(s.x, s.z); }
     });
     const ancho = Math.max(2.8, x1 - x0 + 1.2), cx = (x0 + x1) / 2;
-    return { caj: [cx - ancho / 2, cx + ancho / 2, -0.05, 1.8, z0 - 0.5, z1 + 0.55], mira: [cx, 0.72, (z0 + z1) / 2] };
+    return { caj: agrandarCaja([cx - ancho / 2, cx + ancho / 2, -0.05, 1.8, z0 - 0.5, z1 + 0.55], MARGEN_FOCO), mira: [cx, 0.72, (z0 + z1) / 2] };
   }
   function encuadrar(soloCamara) {
     const marco = retrato || caja;
@@ -694,10 +722,14 @@ export function crear(caja, opciones) {
       }
       case 'repartir': {
         const ps = (d.piezas && d.piezas.length ? d.piezas : PIEZAS).filter((p) => PIEZAS.includes(p));
+        let enCuadro = null;
+        if (modo === 'angosto') A.dur = 3.6; // que dé tiempo a la cámara de ir con cada nota
         A.paso = (u) => {
           ps.forEach((p, i) => {
             const a0 = 0.12 + i * 0.25, a1 = a0 + 0.3;
             const n = notas[PIEZAS.indexOf(p)];
+            // en el celular la cámara pasa de muñeca en muñeca con cada nota (r7, c1)
+            if (modo === 'angosto' && u >= a0 && u < a1 + 0.1 && enCuadro !== p) { enCuadro = p; foco = ['jefe', p]; encuadrar(true); }
             if (u >= a0 && u < a1) { n.vuelo = (u - a0) / (a1 - a0); obj.jefe.bDx = -1.3 * Math.sin(n.vuelo * Math.PI); obj.jefe.giro = 0.35; }
             else if (u >= a1) { n.vuelo = -1; if (!M.notas.includes(p)) M.notas.push(p); obj[p].bDz = 1.6 * ventana(u, a1 - 0.06, a1 + 0.14, 0.05); }
           });
@@ -1024,16 +1056,16 @@ export function crear(caja, opciones) {
     pg.bandera.scale.y = Math.max(0.001, pg.vSubida);
     // notas
     notas.forEach((n, i) => {
-      const p = PIEZAS[i], [x, z] = D.pieza[p];
-      const destino = new Vector3(x - 0.5, 0.012, z + 0.28);
+      const p = PIEZAS[i];
+      const destino = new Vector3(...puestoNota(casa(p)));
       const t = M.notas.includes(p) || n.vuelo >= 0 ? 1 : 0;
       n.v = seguir(n.v, t, dt, 0.06, k0);
       if (Math.abs(n.v - t) > 0.002) mueve = true; else n.v = t;
       if (n.vuelo >= 0) {
         const c = casa('jefe'), o = new Vector3(c.x + 0.35, 0.9, c.z + 0.15);
         n.m.position.lerpVectors(o, destino, n.vuelo); n.m.position.y += Math.sin(n.vuelo * Math.PI) * 1.1;
-        n.m.rotation.z = n.vuelo * 6;
-      } else { n.m.position.copy(destino); n.m.rotation.z = 0.2 * (i - 1); }
+        n.m.rotation.set(0, 0, n.vuelo * 6);
+      } else { n.m.position.copy(destino); n.m.rotation.set(-0.12, 0, 0.06 * (i - 1)); } // de pie, de frente
       n.m.scale.setScalar(Math.max(0.001, n.v));
     });
     // letrero
@@ -1175,7 +1207,10 @@ export function crear(caja, opciones) {
     medidas() {
       const t = tiempos.slice().sort((a, b) => a - b);
       const med = t.length ? t[Math.floor(t.length / 2)] : 0, p95 = t.length ? t[Math.floor(t.length * 0.95)] : 0;
-      return { modo, prenda: M.prenda, letrero: M.letrero, cuadrosMedidos: t.length, fpsMediana: med ? Math.round(1000 / med) : null, p95ms: p95 ? Math.round(p95 * 10) / 10 : null, reducir: quieto };
+      return { modo, prenda: M.prenda, letrero: M.letrero,
+        notas: notas.map((n, i) => ({ pieza: PIEZAS[i], ancho: +(NOTA.lado * n.m.scale.x).toFixed(2), color: n.color, z: +n.m.position.z.toFixed(2), zFigura: casa(PIEZAS[i]).z })),
+        selloPaginaDelante: marcas.pagina.ok.position.z > Math.max(...piezas.pagina.bloques.map((b) => b.casa.z)) + 0.025,
+        placa: +F.pagina.placa.scale.x.toFixed(2), cuadrosMedidos: t.length, fpsMediana: med ? Math.round(1000 / med) : null, p95ms: p95 ? Math.round(p95 * 10) / 10 : null, reducir: quieto };
     },
     _modelo: () => JSON.parse(JSON.stringify(M)),
     destruir() {

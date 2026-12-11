@@ -121,6 +121,22 @@ try {
       if (!/^Chuy anotó tu negocio/.test(r.fichaATiempo.linea)) fallas.push('fichaATiempo: ' + r.fichaATiempo.linea);
       await n.ctx.close();
     }
+    for (const [nombre, vp] of [['r7-1280', { width: 1280, height: 760 }], ['r7-390', { width: 390, height: 844 }]]) { // r7: c1, c2 y c4
+      const { ctx, pg, errores } = await pagina({ viewport: vp });
+      await pg.goto(base + 'demo.html?caso=preguntas&hasta=4'); await pg.waitForTimeout(3300); // repartido y antes de que Lupe empiece
+      const m = await pg.evaluate(() => CuadrillaPersonaje.medidas());
+      r[nombre] = { notas: m.notas, selloPaginaDelante: m.selloPaginaDelante, placa: m.placa, modo: m.modo, errores };
+      const colores = { pagina: '#3C7A4A', cartel: '#B0302A', posts: '#D23A78' };
+      (m.notas || []).forEach((n) => {
+        if (n.ancho < 0.55) fallas.push(`${nombre}: la nota de ${n.pieza} mide ${n.ancho}`);
+        if (n.color !== colores[n.pieza]) fallas.push(`${nombre}: la nota de ${n.pieza} es ${n.color}`);
+      });
+      if (!m.selloPaginaDelante) fallas.push(`${nombre}: el sello de la página queda detrás`);
+      const placa = nombre === 'r7-1280' ? 1.4 : 1;
+      if (m.placa !== placa) fallas.push(`${nombre}: plaquita ${m.placa}, se esperaba ${placa}`);
+      await pg.screenshot({ path: path.join(salida, `${nombre}-reparto.png`) });
+      await ctx.close();
+    }
     { // un fallo sin cuota: pausa, no fracaso
       const { ctx, pg, errores } = await pagina({ viewport: { width: 390, height: 844 } });
       await pg.goto(base + 'demo.html?sin=1'); await pg.waitForTimeout(1500);

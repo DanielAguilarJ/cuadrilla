@@ -197,7 +197,9 @@ test('punto 7: el fallo dice el motivo real, y sin cuota es una pausa', () => {
   g2.recibir({ encargo: { id: 'q', estado: 'trabajando', tareas: [] } });
   const [b] = g2.recibir({ encargo: { id: 'q', estado: 'fallo', sin_cuota: true, tareas: [{ id: 'jefe', rol: 'jefe', estado: 'fallo', detalle: 'Cuadrilla se quedó sin turnos de Kiro por ahora. Tu encargo está bien: vuelve a intentarlo en un rato.' }] } });
   assert.equal(b.tipo, 'pausa');
-  assert.match(b.texto, /Tu encargo está bien/);
+  // r7, c5: sin jerga; el texto largo lo pone la pantalla de la App
+  assert.equal(b.texto, 'Chuy y la cuadrilla hacen una pausa: llegaron a su límite de trabajo por ahora.');
+  assert.ok(!/Kiro|turno/i.test(b.texto));
   assert.ok(!/encoge/.test(b.texto));
 });
 
@@ -225,4 +227,27 @@ test('los avisos sueltos de la App (cuadrilla.js) también actúan, en orden y s
   assert.equal(acc[7].datos.origen, null);
   assert.deepEqual(acc[8].datos.piezas, ['pagina', 'posts']);
   assert.equal(g.desconocidos, 1);
+});
+
+// ---- r3 (revision/r7-personaje.md) ----------------------------------------------------------------
+// escena.js se puede importar en Node: sus medidas sin DOM se prueban aquí; lo que se ve, en navegador.mjs.
+const E = await import('../escena.js');
+
+test('r7 c1: la nota del reparto es unas 2.5 veces la de antes y queda adelante de su muñeca', () => {
+  assert.ok(E.NOTA.lado / E.NOTA.antes >= 2.4, `${E.NOTA.lado} / ${E.NOTA.antes}`);
+  const [x, , z] = E.puestoNota({ x: 1, z: -0.3 });
+  assert.ok(z > -0.3 + 0.38 + 0.2, 'delante de la plaquita'); // la plaquita está a 0.38 del centro
+  assert.ok(Math.abs(x - 1) <= 0.7 && Math.abs(x - 1) >= 0.6, 'junto a su plaquita, sin taparla (media plaquita mide 0.5 en escritorio)');
+});
+
+test('r7 c3: la caja del acercamiento crece un 15 % y no se mueve de centro', () => {
+  assert.equal(E.MARGEN_FOCO, 1.15);
+  const c = E.agrandarCaja([0, 2, 0, 1, -1, 1], E.MARGEN_FOCO);
+  assert.ok(Math.abs((c[1] - c[0]) - 2.3) < 1e-9);
+  assert.ok(Math.abs((c[0] + c[1]) / 2 - 1) < 1e-9);
+  assert.ok(Math.abs((c[5] - c[4]) - 2.3) < 1e-9);
+});
+
+test('r7 c4: en escritorio las plaquitas un 40 % más grandes', () => {
+  assert.equal(E.PLACA_ANCHO, 1.4);
 });
