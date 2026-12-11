@@ -37,6 +37,14 @@ const VOZ_FALSA = () => {
   }
   window.SpeechRecognition = Falso;
 };
+// Reconocedor falso al que la persona le negó el micrófono (B3 de r7-uso).
+const VOZ_SIN_PERMISO = () => {
+  class Falso {
+    start() { setTimeout(() => { this.onerror && this.onerror({ error: 'not-allowed' }); this.onend && this.onend(); }, 60); }
+    stop() {} abort() {}
+  }
+  window.SpeechRecognition = Falso;
+};
 
 const ESCENAS = [
   ['pedir', '#/'],
@@ -49,6 +57,8 @@ const ESCENAS = [
   ['pedir-dictando', '#/', async (p) => { const b = p.locator('[data-dictar]').first(); if (await b.count()) { await b.click(); await p.waitForTimeout(500); } }, VOZ_FALSA],
   ['pedir-tus-encargos', '#/', null, null, { 'cuadrilla:mis-encargos': JSON.stringify([
     { id: 'listo', texto: TEXTO, creado: '2026-12-10T23:00:00Z' }, { id: 'trabajando', texto: 'Tengo una estética y quiero que mis clientas me encuentren', creado: '2026-12-10T22:10:00Z' }]) }],
+  ['pedir-sin-permiso', '#/', async (p) => { const b = p.locator('[data-dictar]').first(); if (await b.count()) { await b.click(); await p.waitForTimeout(500); } }, VOZ_SIN_PERMISO],
+  ['pedir-desde-rechazo', '#/pedir?de=rechazo&texto=' + encodeURIComponent('Quiero mi página para vender mis tamales y cobrar con tarjeta')],
   ['pedir-foto-heic', '#/', async (p) => { await p.locator('#foto').setInputFiles({ name: 'IMG_2041.heic', mimeType: 'image/heic', buffer: Buffer.from('ftypheic') }); await p.waitForTimeout(600); }],
   // La segunda vez: este navegador recuerda el negocio (lo que guardó el jefe en el primer encargo).
   ['pedir-recordado', '#/', null, null, { 'cuadrilla:negocio': JSON.stringify(NEGOCIO), 'cuadrilla:mis-encargos': JSON.stringify([{ id: 'listo', texto: TEXTO, creado: '2026-12-10T23:00:00Z' }]) }],
@@ -65,7 +75,9 @@ const ESCENAS = [
   ['devuelto', '#/e/devuelto'],
   ['pregunta-precio', '#/e/pregunta-precio'],
   ['pregunta-precio-otra', '#/e/pregunta-precio', async (p) => { await p.locator('#otra').click(); await p.waitForTimeout(300); }],
+  ['pregunta-foto-grande', '#/e/pregunta-precio', async (p) => { await p.locator('#s-pregunta .foto-ver').click(); await p.waitForTimeout(300); }],
   ['comprobante', '#/e/listo'],
+  ['comprobante-con-falla', '#/e/listo-con-falla'],
   ['comprobante-tecnicas', '#/e/listo', async (p) => { const s = p.locator('details.tecnicas summary'); if (await s.count()) await s.click(); }],
   ['entrega', '#/e/listo/entrega'],
   ['rechazado', '#/e/rechazado'],

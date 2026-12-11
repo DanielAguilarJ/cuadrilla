@@ -408,10 +408,13 @@
     return icono ? `<svg class="i"><use href="#i-${icono}"/></svg>${t}` : `<span class="puntos" aria-hidden="true"><i></i><i></i><i></i></span>${t}`;
   }
   // Qué hizo cada tarea, con su hora. Un intento que falló y luego salió no se cuenta; si es el último, «lo intenta otra vez».
-  function pasos(llamadas) {
+  // Si el encargo traía foto: la guardada en este navegador, o lo que dice el revisor, que con foto lee «tu menú» o «tu
+  // lista de precios» y sin foto «tu mensaje» (motor.py, _fuente). La API no trae ese dato; sin señal, no se nombra la foto.
+  const traiaFoto = (e, textos = []) => { const g = leer(e.id); return !!(g && g.foto) || textos.some((s) => /tu (menú|lista de precios|foto)/.test(s || '')); };
+  function pasos(llamadas, conFoto) {
     const l = llamadas.filter((x, i) => x.resultado === 'ok' || !llamadas.slice(i + 1).some((z) => z.herramienta === x.herramienta && z.resultado === 'ok'));
     return l.slice(-3).map((x) => {
-      const hecho = HECHO[x.herramienta] || 'Trabajó en su parte';
+      const hecho = x.herramienta === 'cuadrilla_guardar_lectura' && !conFoto ? 'Volvió a leer tu mensaje' : HECHO[x.herramienta] || 'Trabajó en su parte';
       return `<li><time>${esc(hora(x.inicio))}</time>${x.resultado === 'ok' ? esc(hecho) : `${esc(hecho)}: no salió a la primera y lo intenta otra vez`}</li>`;
     }).join('');
   }
@@ -454,15 +457,16 @@
   }
   // Las pruebas de precio, una por producto, van dentro de «Tus productos están con su precio».
   function filaPrecio(f) {
-    const ok = f.resultado === 'ok', nombre = f.prueba.replace(/^(Precio|Producto): /, ''), precio = (String(f.evidencia).match(/\$\s?\d[\d.,]*/) || [''])[0];
+    // Sin el punto que cierra la frase del núcleo: «Tú confirmaste $22.» da «$22» (como deska/app.js, precioDe).
+    const ok = f.resultado === 'ok', nombre = f.prueba.replace(/^(Precio|Producto): /, ''), precio = (String(f.evidencia).match(/\$\s?\d+(?:[.,]\d+)*/) || [''])[0];
     return `<li data-resultado="${ok ? 'ok' : 'fallo'}"><svg class="i i-chico" aria-hidden="true"><use href="#i-${ok ? 'check' : 'x'}"/></svg>
       <span class="precio-nombre">${esc(nombre)}${ok ? '' : `<span class="precio-mal">${esc(f.evidencia)}</span>`}</span>${ok && precio ? `<span class="precio-valor">${esc(precio)}</span>` : ''}
       <span class="oculto">${ok ? 'bien' : 'no funciona'}</span></li>`;
   }
   // Reparte un comprobante: [filas de arriba (HTML), filas técnicas (HTML), cuántas técnicas]
-  function repartirPruebas(comp) {
+  function repartirPruebas(comp, conFoto) {
     const precios = comp.filter(esPrecio), resto = comp.filter((f) => !esPrecio(f));
-    const subPrecios = precios.length ? `<div class="precios"><p class="chico suave">El revisor volvió a leer cada precio en tu mensaje y tu foto:</p><ul>${precios.map(filaPrecio).join('')}</ul></div>` : '';
+    const subPrecios = precios.length ? `<div class="precios"><p class="chico suave">El revisor volvió a leer cada precio en tu mensaje${conFoto ? ' y tu foto' : ''}:</p><ul>${precios.map(filaPrecio).join('')}</ul></div>` : '';
     let arriba = '', tecnicas = '', n = 0, puso = false;
     for (const f of resto) {
       const productos = f.prueba === 'Productos y precios' || f.prueba === 'Servicios y precios';
@@ -530,7 +534,7 @@
       li.querySelector('.estado').innerHTML = pastilla(t.estado);
       const suyas = llamadas.filter((x) => x.tarea === t.id);
       const p = li.querySelector('.tarea-pasos');
-      p.hidden = !suyas.length; p.innerHTML = suyas.length ? pasos(suyas) : '';
+      p.hidden = !suyas.length; p.innerHTML = suyas.length ? pasos(suyas, traiaFoto(e, e.tareas.map((x) => x.detalle))) : '';
       // El revisor se lo regresó: se nota en la tarjeta del ayudante, con la prueba que no pasó.
       const dev = t.estado !== 'lista' && devueltas.filter((d) => d.tarea === t.id).pop();
       const pd = li.querySelector('.tarea-devuelta');
@@ -660,7 +664,7 @@
     const queHacer = $('#c-que-hacer');
     queHacer.hidden = malas === 0;
     queHacer.textContent = (abre && abre.resultado === 'ok' ? 'Tu página sí sirve. ' : '') + 'Si quieres que lo arreglemos, haz otro encargo y dinos qué cambiar.';
-    const [arriba, tecnicas, n] = repartirPruebas(comp);
+    const [arriba, tecnicas, n] = repartirPruebas(comp, traiaFoto(e, [...comp.filter(esPrecio).map((f) => f.evidencia), ...e.tareas.map((t) => t.detalle)]));
     $('#c-pruebas').innerHTML = arriba;
     const det = $('#c-tecnicas');
     det.hidden = !n;

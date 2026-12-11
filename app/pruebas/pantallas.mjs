@@ -147,6 +147,37 @@ const PRUEBAS = {
     const d = p.locator('#fotoGrande');
     return visible && (await d.evaluate((x) => x.open)) && (await d.locator('img').getAttribute('src')) === foto;
   },
+  'el precio que confirmó la persona sale sin el punto de la frase': async ({ abrir }) => {
+    const p = await abrir('#/e/listo', { init: () => {
+      const f0 = window.fetch;
+      window.fetch = async (u, o) => {
+        const r = await f0(u, o);
+        if (!/\/api\/encargos\/listo$/.test(String(u))) return r;
+        const e = await r.json();
+        e.entrega.comprobante.find((f) => /^Precio: /.test(f.prueba)).evidencia = 'Tú confirmaste $22.50.';
+        return new Response(JSON.stringify(e), { status: r.status, headers: { 'content-type': 'application/json' } });
+      };
+    } });
+    const v = await p.locator('#c-pruebas .precio-valor').allInnerTexts();
+    return v.length === 6 && v.includes('$22.50') && !v.some((x) => x.trim().endsWith('.'));
+  },
+  'la foto se nombra solo si el encargo traía foto': async ({ abrir }) => {
+    // Sin foto, el motor dice «tu mensaje» donde con foto dice «tu menú» (motor.py, _fuente).
+    const sinFoto = () => {
+      const f0 = window.fetch;
+      window.fetch = async (u, o) => {
+        const r = await f0(u, o);
+        if (!/\/api\/encargos\//.test(String(u))) return r;
+        const t = (await r.text()).replaceAll(' y tu foto', '').replaceAll('tu foto', 'tu mensaje').replaceAll('tu menú', 'tu mensaje');
+        return new Response(t, { status: r.status, headers: { 'content-type': 'application/json' } });
+      };
+    };
+    const lectura = (p) => texto(p, '.tarea[data-id="revisor"] .tarea-pasos li:first-child');
+    const linea = (p) => texto(p, '#c-pruebas .precios > p');
+    const [a, b, c, d] = [await abrir('#/e/revisando', { init: sinFoto }), await abrir('#/e/listo', { init: sinFoto }), await abrir('#/e/revisando'), await abrir('#/e/listo')];
+    return (await lectura(a)).endsWith('Volvió a leer tu mensaje') && (await linea(b)) === 'El revisor volvió a leer cada precio en tu mensaje:'
+      && (await lectura(c)).endsWith('Volvió a leer tu mensaje y tu foto') && (await linea(d)) === 'El revisor volvió a leer cada precio en tu mensaje y tu foto:';
+  },
   'B6: la ficha dice cómo corregir algo': async ({ abrir }) => {
     const p = await abrir('#/e/trabajando');
     return (await texto(p, '.ficha-corregir')) === '¿Algo está mal? Espera a que termine y toca «Hacer otro encargo» para decirnos qué cambiar.';
@@ -503,6 +534,10 @@ const INVERSIONES = [
   ['B4: en el rechazo la salida buena es la principal y «Cambiar mi encargo» dice qué quitar', 'cuadrilla.js', "$('#pistaRechazo').hidden = params.get('de') !== 'rechazo';", ''],
   ['B4: sin venir de un rechazo no sale la pista', 'cuadrilla.js', "$('#pistaRechazo').hidden = params.get('de') !== 'rechazo';", "$('#pistaRechazo').hidden = false;"],
   ['B12: la foto chica de «Tu encargo» abre la foto completa', 'cuadrilla.js', "if (d.showModal) d.showModal(); else d.setAttribute('open', '');", ''],
+  ['el precio que confirmó la persona sale sin el punto de la frase', 'cuadrilla.js', String.raw`match(/\$\s?\d+(?:[.,]\d+)*/)`, String.raw`match(/\$\s?\d[\d.,]*/)`],
+  ['la foto se nombra solo si el encargo traía foto', 'cuadrilla.js', "return !!(g && g.foto) || textos.some(", 'return true || textos.some('],
+  ['la foto se nombra solo si el encargo traía foto', 'cuadrilla.js', "x.herramienta === 'cuadrilla_guardar_lectura' && !conFoto ?", 'false ?'],
+  ['la foto se nombra solo si el encargo traía foto', 'cuadrilla.js', "en tu mensaje${conFoto ? ' y tu foto' : ''}:", 'en tu mensaje:'],
   ['B6: la ficha dice cómo corregir algo', 'index.html', '¿Algo está mal? Espera a que termine y toca «Hacer otro encargo» para decirnos qué cambiar.', ''],
   ['B8: cuenta pasos, no partes', 'cuadrilla.js', 'pasos listos`', 'partes listas`'],
   ['B9 y B10: el comprobante explica el total y dice lo que hizo el revisor', 'cuadrilla.js', "(nPrecios ? `: ${nPrecios}", "(false ? `: ${nPrecios}"],
