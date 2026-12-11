@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 PIEZAS_VALIDAS = ("pagina", "cartel", "posts")
-FOTO_MAX_BYTES = 8 * 1024 * 1024
+FOTO_MAX_BYTES = 20 * 1024 * 1024  # una foto de celular sin achicar; fotos.preparar la deja en ~2 MB
 TEXTO_MAX = 4000
 TIPOS = ("comida", "servicio")
 DURACION_MAX = 30  # el mismo tope que herramientas/lib/comun.mjs:117
@@ -19,6 +19,8 @@ _MAGIAS = (
     (b"\xff\xd8\xff", "jpg"),
     (b"\x89PNG\r\n\x1a\n", "png"),
 )
+# HEIC/HEIF (las fotos de iPhone): «ftyp» en el byte 4 y una de estas marcas en el 8.
+_MARCAS_HEIC = frozenset({b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1"})
 
 
 def solo_digitos(texto: str) -> str:
@@ -301,19 +303,21 @@ def foto(b64: str) -> tuple[bytes | None, str, str]:
     if b64.startswith("data:"):
         _, _, b64 = b64.partition(",")
     if len(b64) > FOTO_MAX_BYTES * 4 // 3 + 16:
-        return None, "", "la foto pesa más de 8 MB"
+        return None, "", "la foto pesa más de 20 MB"
     try:
         datos = base64.b64decode(b64, validate=False)
     except (binascii.Error, ValueError):
         return None, "", "la foto no es base64 válido"
     if len(datos) > FOTO_MAX_BYTES:
-        return None, "", "la foto pesa más de 8 MB"
+        return None, "", "la foto pesa más de 20 MB"
     for magia, ext in _MAGIAS:
         if datos.startswith(magia):
             return datos, ext, ""
     if datos[:4] == b"RIFF" and datos[8:12] == b"WEBP":
         return datos, "webp", ""
-    return None, "", "la foto debe ser JPG, PNG o WebP"
+    if datos[4:8] == b"ftyp" and datos[8:12] in _MARCAS_HEIC:
+        return datos, "heic", ""  # foto de iPhone: fotos.preparar la pasa a JPEG
+    return None, "", "la foto debe ser JPG, PNG, WebP o HEIC"
 
 
 def nombre_sitio(nombre: str, encargo_id: str) -> str:

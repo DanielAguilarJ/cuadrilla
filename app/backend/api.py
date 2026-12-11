@@ -10,17 +10,19 @@ Escucha solo en 127.0.0.1. Defensas para un servicio sin contraseña en loopback
 
 from __future__ import annotations
 
+import asyncio
 import mimetypes
 from pathlib import Path
 from typing import Any
 
 from aiohttp import web
 
-from . import validar, version
+from . import fotos, validar, version
 from .estado import vista_lista, vista_publica
 
 AQUI = Path(__file__).resolve().parent
-MAX_CUERPO = 12 * 1024 * 1024
+# Una foto de 20 MB (validar.FOTO_MAX_BYTES) en base64 pesa unos 26,7 MB, más el texto.
+MAX_CUERPO = 28 * 1024 * 1024
 CARPETAS_PUBLICAS = ("pagina", "cartel", "posts")
 
 
@@ -49,12 +51,18 @@ def crear_app(motor: Any, puerto: int) -> web.Application:
     async def leer_json(request: web.Request) -> dict[str, Any] | None:
         try:
             datos = await request.json()
+        except web.HTTPRequestEntityTooLarge:
+            raise
         except Exception:
             return None
         return datos if isinstance(datos, dict) else None
 
     async def crear(request: web.Request) -> web.Response:
-        datos = await leer_json(request)
+        try:
+            datos = await leer_json(request)
+        except web.HTTPRequestEntityTooLarge:
+            # Antes salía «el cuerpo debe ser un objeto JSON» con una foto grande (núcleo r6, parte 3).
+            return web.json_response({"error": "la foto pesa más de 20 MB"}, status=413)
         if datos is None:
             return web.json_response({"error": "el cuerpo debe ser un objeto JSON"}, status=400)
         texto = datos.get("texto")
@@ -70,7 +78,11 @@ def crear_app(motor: Any, puerto: int) -> web.Application:
             b, ext, motivo = validar.foto(datos["foto"])
             if b is None:
                 return web.json_response({"error": motivo}, status=400)
-            foto = (b, ext)
+            try:
+                foto = await asyncio.to_thread(fotos.preparar, b, ext)  # HEIC o pesada: a JPEG
+            except fotos.FotoIlegible:
+                return web.json_response({"error": "No pude abrir esa foto. ¿Me la mandas otra vez como JPG o PNG?"},
+                                         status=400)
         e = await almacen.crear(texto.strip(), (whatsapp or "").strip() or None, foto)
         motor.encolar(e["id"])
         return web.json_response({"id": e["id"], "estado": e["estado"]}, status=201)

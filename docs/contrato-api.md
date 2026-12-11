@@ -13,6 +13,7 @@ El jefe le pregunta a la persona solo lo que únicamente ella puede dar (su núm
 
 ### Campos agregados después (no cambian ninguno de arriba)
 
+- 11-dic, 01:30: `foto` en `POST /api/encargos` acepta también HEIC (las fotos de iPhone) y hasta 20 MB (antes 8). Una HEIC o una foto de más de 3 MB se guarda convertida a JPEG, con 2000 px de lado como máximo. Una foto que no se puede abrir da 400 `{"error": "No pude abrir esa foto. ¿Me la mandas otra vez como JPG o PNG?"}`, y un cuerpo de más de 28 MB da 413 `{"error": "la foto pesa más de 20 MB"}`.
 - 11-dic, 00:45: en `entrega.archivos[]`, cada publicación (`"tipo": "png"`) trae también `"texto"`: el texto listo para copiar y pegar en Facebook o Instagram, con la dirección de la página. Las otras piezas no lo traen.
 - 11-dic, 00:10: `GET /api/encargos/{id}` trae también `"tipo"`: `"comida"` o `"servicio"` desde que el jefe guarda el plan (un plan sin tipo cuenta como `"comida"`), y `null` antes. Sirve para que la App y el panel hablen de servicios y citas en una estética.
 - 10-dic, 17:50: `entrega` trae también `"url_despliegue"`: la dirección fija del despliegue de Cloudflare Pages que se revisó (`https://<id>.<sitio>.pages.dev`), como evidencia; no cambia aunque el sitio se vuelva a publicar. Cada encargo publica en su propio sitio, `cuadrilla-<negocio>-<8 letras del id>`, que fija el motor; `cuadrilla-demo-tamales` está reservado.
