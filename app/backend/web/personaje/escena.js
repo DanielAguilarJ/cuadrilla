@@ -152,6 +152,9 @@ export const NOTA = { lado: 0.6, antes: 0.24 };
 export function puestoNota(c) { return [c.x + 0.66, NOTA.lado * 0.58, c.z + 0.72]; } // a la derecha de la plaquita, sin taparla
 // La caja del acercamiento, un 15 % más grande (r7, c3) para no cortar caras en la orilla.
 export const MARGEN_FOCO = 1.15;
+// En el celular, mientras Don Beto camina por el pasillo de atrás, la cámara mira más desde arriba para que
+// las muñecas de adelante no lo tapen (r4). Solo esa cámara cambia: ni su ruta ni el lugar de nadie.
+export const ELEV_RUTA = 0.9;
 export const PLACA_ANCHO = 1.4;
 export function agrandarCaja(caj, f) {
   const out = caj.slice();
@@ -322,9 +325,9 @@ const DISPOSICION = {
   },
   angosto: {
     // El jefe y el revisor atrás, en los huecos entre figura y pieza, para que nadie los tape.
-    casa: { jefe: [-1.0, -0.95], revisor: [0.9, -0.95], pagina: [-2.2, 0.4], cartel: [-0.4, 0.4], posts: [1.4, 0.4] },
+    casa: { jefe: [-1.35, -1.25], revisor: [0.9, -0.95], pagina: [-2.2, 0.4], cartel: [-0.4, 0.4], posts: [1.4, 0.4] },
     pieza: { pagina: [-1.42, 0.72], cartel: [0.38, 0.72], posts: [2.18, 0.72] },
-    pasillo: -0.3, atras: 0.3, lado: 0.5, // en el celular sella a un lado de la pieza, no detrás del atril (r7, c2)
+    pasillo: -0.85, atras: 0.3, lado: 0.42, // en el celular sella a un lado de la pieza, no detrás del atril (r7, c2)
     mesa: { w: 6.0, d: 3.3, z: 0.2 },
     papel: { y: 1.8, z: -1.3, de: -2.8, a: 2.8, n: 6 },
     caja: [-2.8, 2.8, -0.45, 1.85, -1.25, 1.8], elev: 0.6, mira: [0, 0.5, 0.3],
@@ -620,7 +623,7 @@ export function crear(caja, opciones) {
   // Cámara: en el ancho, siempre el plano general. En el celular (angosto) se acerca a quien trabaja;
   // el plano general queda para repartir y para el final.
   const cam = { x: 0, y: 0, z: 0, d: 10, elev: 0.4, lista: false };
-  let camObj = null, foco = null;
+  let camObj = null, foco = null, alzar = false; // alzar: Don Beto va por el pasillo de atrás (r4)
   const GENERAL = ['repartir', 'listo', 'fallo', 'rechazo', 'pausa', 'nuevo', 'esperar'];
   function cajaDe(quienes) {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -642,7 +645,7 @@ export function crear(caja, opciones) {
       const c = casa('jefe');
       caj = [c.x - 0.62, c.x + 0.62, 0.0, 1.85, c.z - 0.45, c.z + 0.45]; mira = [c.x, 0.95, c.z]; elev = 0.14;
     } else if (modo === 'angosto' && foco && foco.length) {
-      const b = cajaDe(foco); caj = b.caj; mira = b.mira; elev = 0.4;
+      const b = cajaDe(foco); caj = b.caj; mira = b.mira; elev = alzar ? ELEV_RUTA : 0.4;
     }
     camObj = encajar(caj, mira, elev);
     if (!cam.lista || retrato || quieto) { Object.assign(cam, camObj); cam.lista = true; }
@@ -660,7 +663,7 @@ export function crear(caja, opciones) {
     let q = (a.actores || []).filter((k) => QUIENES.includes(k));
     // el revisor recorre las piezas: se encuadran él y todas las que va a sellar
     if (a.tipo === 'sellar' || a.tipo === 'marcar') q = ['revisor', ...((a.datos && a.datos.piezas) || PIEZAS)];
-    foco = GENERAL.includes(a.tipo) || !q.length ? null : q;
+    foco = GENERAL.includes(a.tipo) || !q.length ? null : q; alzar = a.tipo === 'sellar' || a.tipo === 'marcar';
     encuadrar(true);
   }
 
@@ -801,6 +804,8 @@ export function crear(caja, opciones) {
         const VEL = 6, PARADA = modo === 'angosto' ? 0.85 : 0.6;
         let enCuadro = null;
         const ir = (p, extra) => { s += Math.hypot(p.x - prev.x, p.z - prev.z) / VEL; nodos.push(Object.assign({ t: s, p }, extra)); prev = p; };
+        // en el celular espera un momento en su lugar mientras la cámara sube (r4), para que nadie lo tape al salir
+        if (modo === 'angosto' && !quieto) { s = 0.5; nodos.push({ t: s, p: prev }); }
         ir({ x: prev.x, z: D.pasillo });
         orden.forEach((pz) => {
           ir(carril(pz));
@@ -823,7 +828,7 @@ export function crear(caja, opciones) {
           const parado = a0.pieza && !a0.sale;
           // en el celular la cámara va con él, a la pieza que va a sellar
           const va = b0.pieza || a0.pieza;
-          if (modo === 'angosto' && va && va !== enCuadro) { enCuadro = va; foco = [va]; encuadrar(true); }
+          if (modo === 'angosto' && va && va !== enCuadro) { enCuadro = va; foco = [va]; alzar = true; encuadrar(true); }
           if (!parado) { const dx = b0.p.x - a0.p.x, dz = b0.p.z - a0.p.z; if (Math.abs(dx) > Math.abs(dz) + 0.01) r.giro = Math.atan2(dx, dz); else r.giro = 0; } // al entrar y salir, de frente
           else {
             r.giro = 0;
@@ -1213,6 +1218,31 @@ export function crear(caja, opciones) {
         placa: +F.pagina.placa.scale.x.toFixed(2), cuadrosMedidos: t.length, fpsMediana: med ? Math.round(1000 / med) : null, p95ms: p95 ? Math.round(p95 * 10) / 10 : null, reducir: quieto };
     },
     _modelo: () => JSON.parse(JSON.stringify(M)),
+    // Para las pruebas: a quién encuadra la cámara, dónde cae cada muñeca en pantalla y cuánto tapan a Don Beto.
+    _sonda() {
+      const v = new Vector3(), rect = (k) => {
+        const f = F[k], p = f.raiz.position, r = 0.28 * (f.op.escala || 1);
+        f.cabeza.getWorldPosition(v); const top = v.y + 0.24 * (f.op.escala || 1);
+        let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+        [[-r, 0], [r, 0], [-r, top], [r, top]].forEach(([dx, y]) => {
+          v.set(p.x + dx, y, p.z).project(camara);
+          x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+        });
+        v.set(p.x, 0.5, p.z).applyMatrix4(camara.matrixWorldInverse);
+        return { x0, x1, y0, y1, d: -v.z };
+      };
+      const r = rect('revisor'), area = (r.x1 - r.x0) * (r.y1 - r.y0);
+      let parte = 0, quien = null;
+      QUIENES.forEach((k) => {
+        if (k === 'revisor') return;
+        const o = rect(k); if (o.d > r.d - 0.3) return; // solo tapa quien está más cerca de la cámara (más que un cuerpo)
+        const w = Math.min(r.x1, o.x1) - Math.max(r.x0, o.x0), h = Math.min(r.y1, o.y1) - Math.max(r.y0, o.y0);
+        if (w > 0 && h > 0 && (w * h) / area > parte) { parte = (w * h) / area; quien = k; }
+      });
+      const centro = {};
+      QUIENES.forEach((k) => { const o = rect(k); centro[k] = +((o.x0 + o.x1) / 2).toFixed(2); });
+      return { modo, foco: foco ? foco.join('+') : 'general', d: +cam.d.toFixed(2), centro, tapado: { parte: +parte.toFixed(2), quien, x: +F.revisor.raiz.position.x.toFixed(2), z: +F.revisor.raiz.position.z.toFixed(2), elev: +cam.elev.toFixed(2) } };
+    },
     destruir() {
       vivo = false;
       if (rafId) cancelAnimationFrame(rafId);

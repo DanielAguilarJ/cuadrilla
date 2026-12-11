@@ -294,6 +294,7 @@ window.CuadrillaPersonaje = {
   // Agregados (no cambian lo de arriba):
   desmontar,
   ajuste: () => Object.assign({}, ajuste),
+  _sonda: () => (vista && vista.escena ? vista.escena._sonda() : null), // solo para pruebas/navegador.mjs
   medidas: () => Object.assign({ desconocidos: guion.desconocidos, acciones: hechas.length, enCola: cola.length },
     medidas, vista && vista.escena ? vista.escena.medidas() : {}),
 };
