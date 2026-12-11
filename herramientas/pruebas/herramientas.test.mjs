@@ -455,19 +455,38 @@ test('a6: comida (con y sin tipo) cambia de diseño pero no de datos, y el revis
 });
 
 test('r6-9: en escritorio, el horario, la dirección y el botón van debajo del eslogan, en una columna con el nombre', async () => {
-  const a = await herramienta('armar_pagina', { negocio: ESTETICA, carpeta_salida: join(tmp, 'sitio-r6-9') });
+  // Páginas r6: lo mismo en los tres acomodos. En «centrado» van al centro del nombre; en «columnas», el encabezado es
+  // una columna a la izquierda de la lista. Ninguno se desborda a 390 ni a 1280 px.
+  const { identidad } = await import('../lib/comun.mjs');
+  const porAcomodo = {};
+  for (let i = 0; Object.keys(porAcomodo).length < 3 && i < 60; i++) {
+    const n = { ...ESTETICA, nombre: i ? `Estética Lupita ${i}` : ESTETICA.nombre };
+    porAcomodo[identidad(validarNegocio(structuredClone(n))).acomodo] ??= n;
+  }
+  assert.deepEqual(Object.keys(porAcomodo).sort(), ['bloque', 'centrado', 'columnas']);
   const navegador = await abrirChrome();
   try {
-    const p = await navegador.newPage({ viewport: { width: 1280, height: 800 } });
-    await p.goto(`file://${join(a.json.carpeta, 'index.html')}`);
-    const m = await p.evaluate(() => {
-      const caja = (s) => document.querySelector(s).getBoundingClientRect();
-      return { nombre: caja('h1.nombre'), eslogan: caja('.portada .eslogan'), hechos: caja('.portada .hechos'), boton: caja('.portada .boton') };
-    });
-    assert.ok(m.hechos.top >= m.eslogan.bottom, 'los datos van debajo del eslogan, no a su lado');
-    assert.ok(Math.abs(m.hechos.left - m.nombre.left) < 2 && Math.abs(m.boton.left - m.nombre.left) < 2, 'alineados a la izquierda con el nombre');
-    assert.ok(m.boton.top >= m.hechos.bottom, 'el botón debajo de los datos');
-    assert.ok(m.hechos.right - m.nombre.left <= 762, 'en una columna de 760 px como mucho');
+    for (const [acomodo, negocio] of Object.entries(porAcomodo)) {
+      const a = await herramienta('armar_pagina', { negocio, carpeta_salida: join(tmp, `sitio-r6-9-${acomodo}`) });
+      for (const ancho of [390, 1280]) {
+        const p = await navegador.newPage({ viewport: { width: ancho, height: 800 } });
+        await p.goto(`file://${join(a.json.carpeta, 'index.html')}`);
+        const m = await p.evaluate(() => {
+          const caja = (s) => document.querySelector(s).getBoundingClientRect().toJSON();
+          return { ancho: document.documentElement.scrollWidth, nombre: caja('h1.nombre'), eslogan: caja('.portada .eslogan'), hechos: caja('.portada .hechos'), boton: caja('.portada .boton'), portada: caja('header.portada'), lista: caja('section.lista') };
+        });
+        await p.close();
+        assert.ok(m.ancho <= ancho, `${acomodo} a ${ancho}: la página mide ${m.ancho} px de ancho`);
+        if (ancho < 900) continue;
+        const centro = (c) => c.left + c.width / 2;
+        assert.ok(m.hechos.top >= m.eslogan.bottom, `${acomodo}: los datos van debajo del eslogan, no a su lado`);
+        assert.ok(m.boton.top >= m.hechos.bottom, `${acomodo}: el botón debajo de los datos`);
+        assert.ok(m.hechos.right - m.hechos.left <= 762, `${acomodo}: en una columna de 760 px como mucho`);
+        if (acomodo === 'centrado') assert.ok(Math.abs(centro(m.boton) - centro(m.nombre)) < 2, 'centrado: el botón al centro del nombre');
+        else assert.ok(Math.abs(m.hechos.left - m.nombre.left) < 2 && Math.abs(m.boton.left - m.nombre.left) < 2, `${acomodo}: alineados a la izquierda con el nombre`);
+        if (acomodo === 'columnas') assert.ok(m.portada.right <= m.lista.left + 1 && m.portada.top <= m.lista.top, 'columnas: el encabezado es una columna a la izquierda de la lista');
+      }
+    }
   } finally {
     await navegador.close();
   }
@@ -502,11 +521,12 @@ test('r8 P-F4: el aviso de demostración de Tamales va en su propio campo y no s
 });
 
 test('r8 P-F1, P-F3 y P-F7: los posts sin papel picado, el post 1 sobre el color pleno de su paleta y sin hueco', async () => {
-  const { PALETAS } = await import('../lib/comun.mjs');
+  const { paleta } = await import('../lib/comun.mjs');
+  const campoDe = (x) => paleta(validarNegocio(structuredClone(x))).campo;
   const url = 'https://cuadrilla-demo.pages.dev/';
   // Como el negocio del video: sin descripción, con eslogan y barrio. Y el demo, con descripción.
   const video = { ...DEMO, descripcion: '', eslogan: 'Calientitos desde las 7', direccion: 'Santa María la Ribera, Ciudad de México' };
-  for (const [caso, negocio, campo] of [['demo', DEMO, PALETAS.comida.campo], ['video', video, PALETAS.comida.campo], ['estética', ESTETICA, PALETAS.belleza.campo]]) {
+  for (const [caso, negocio, campo] of [['demo', DEMO, campoDe(DEMO)], ['video', video, campoDe(video)], ['estética', ESTETICA, campoDe(ESTETICA)]]) {
     const p = await herramienta('posts', { negocio, url, carpeta_salida: join(tmp, `posts-r8-${caso.replace(/\W/g, '')}`), cantidad: 3 });
     assert.equal(p.codigo, 0, JSON.stringify(p.json));
     for (const [i, x] of p.json.posts.entries()) {
@@ -524,12 +544,12 @@ test('r8 P-F1, P-F3 y P-F7: los posts sin papel picado, el post 1 sobre el color
 });
 
 test('r8 P-F1 y P-F3: la página y su vista al compartir van sobre el color pleno de la paleta, sin filete ni papel picado', async () => {
-  const { PALETAS } = await import('../lib/comun.mjs');
+  const { paleta } = await import('../lib/comun.mjs');
   for (const f of ['armar_pagina', 'cartel_qr', 'posts']) assert.doesNotMatch(readFileSync(join(RAIZ, f, 'index.mjs'), 'utf8'), /class="filete"|\.filete\{/, `${f}: sin filete doble`);
   const css = (h) => `rgb(${rgb(h).join(', ')})`;
   const navegador = await abrirChrome();
   try {
-    for (const [caso, negocio, pal] of [['Tamales', DEMO, PALETAS.comida], ['estética', ESTETICA, PALETAS.belleza]]) {
+    for (const [caso, negocio, pal] of [['Tamales', DEMO, paleta(validarNegocio(structuredClone(DEMO)))], ['estética', ESTETICA, paleta(validarNegocio(structuredClone(ESTETICA)))]]) {
       const a = await herramienta('armar_pagina', { negocio, carpeta_salida: join(tmp, `sitio-r8-1-${caso.replace(/\W/g, '')}`) });
       assert.equal(a.codigo, 0, JSON.stringify(a.json));
       const html = readFileSync(join(a.json.carpeta, 'index.html'), 'utf8');
@@ -556,7 +576,7 @@ test('r8 P-F1 y P-F3: la página y su vista al compartir van sobre el color plen
 });
 
 test('r8 P-F3 y P-F5: el cartel conserva su papel picado y el punteado de cada precio se imprime', async () => {
-  const { PALETAS } = await import('../lib/comun.mjs');
+  const { paleta } = await import('../lib/comun.mjs');
   // Nombres cortos y sin eslogan, para que el punteado sea lo único que cruza la hoja entre el nombre y el precio.
   const corto = { ...DEMO, eslogan: '', productos: [{ nombre: 'Atole', precio: 10 }, { nombre: 'Elote', precio: 12 }, { nombre: 'Sope', precio: 15 }] };
   const c = await herramienta('cartel_qr', { negocio: corto, url: 'https://cuadrilla-demo.pages.dev/', ruta_pdf: join(tmp, 'cartel-r8', 'cartel.pdf') });
@@ -564,7 +584,7 @@ test('r8 P-F3 y P-F5: el cartel conserva su papel picado y el punteado de cada p
   const { png, color } = pixeles(c.json.png_vista);
   // El papel picado: arriba, dentro del marco (de y = 92 a 165 en la vista a escala 2), banderitas verdes de maíz.
   let verdes = 0;
-  for (let y = 92; y < 165; y++) for (let x = 120; x < png.width - 120; x += 2) if (cerca(color(x, y), PALETAS.comida.accion)) verdes++;
+  for (let y = 92; y < 165; y++) for (let x = 120; x < png.width - 120; x += 2) if (cerca(color(x, y), paleta(validarNegocio(structuredClone(corto))).accion)) verdes++;
   assert.ok(verdes > 300, `el cartel de comida sigue con papel picado (${verdes} px verdes)`);
   // El punteado: renglones con más de 120 puntos oscuros entre 2.6 y 6.3 pulgadas. En el color de las rayas (1.5:1
   // sobre blanco) ningún punto pasa de claro, así que no había ni uno.
@@ -597,42 +617,85 @@ test('servicio: la página de la estética agenda citas, con duración y precio'
   assert.doesNotMatch(html, /<form/i);
 });
 
+// Páginas r6 (pedido de Daniel): cada negocio recibe su propia identidad. 13 negocios parecidos a propósito, de comida
+// y de servicio (dos taquerías con el mismo menú, dos tamalerías, dos estéticas, dos plomerías…): ninguna firma se
+// repite, ni siquiera sin el sello, la identidad llega igual a la página, y el mismo negocio da siempre lo mismo.
+test('r6 firmas: dos negocios distintos nunca salen iguales y el mismo negocio sale siempre igual', async () => {
+  const { identidad } = await import('../lib/comun.mjs');
+  const { NEGOCIOS_PARECIDOS } = await import('./firmas.mjs');
+  assert.ok(NEGOCIOS_PARECIDOS.length >= 8 && NEGOCIOS_PARECIDOS.some((x) => x.tipo === 'servicio') && NEGOCIOS_PARECIDOS.some((x) => !x.tipo));
+  const id = (x) => identidad(validarNegocio(structuredClone(x)));
+  const firmas = new Map();
+  const principales = new Map();
+  const paginas = new Map();
+  for (const negocio of NEGOCIOS_PARECIDOS) {
+    const i = id(negocio);
+    const sinSello = [i.paleta, i.acomodo, i.letras, i.adorno].join('/');
+    assert.ok(!firmas.has(i.firma), `${negocio.nombre} sale igual que ${firmas.get(i.firma)} (${i.firma})`);
+    assert.ok(!principales.has(sinSello), `${negocio.nombre} sale igual que ${principales.get(sinSello)} salvo el sello (${sinSello})`);
+    firmas.set(i.firma, negocio.nombre);
+    principales.set(sinSello, negocio.nombre);
+    // La identidad llega a la página: sus colores, sus letras, su acomodo y su sello.
+    const carpeta = join(tmp, 'r6-firmas', negocio.nombre.normalize('NFD').replace(/[^A-Za-z]/g, ''));
+    const a = await herramienta('armar_pagina', { negocio, carpeta_salida: carpeta });
+    assert.equal(a.codigo, 0, JSON.stringify(a.json));
+    const html = readFileSync(join(carpeta, 'index.html'), 'utf8');
+    for (const t of [`--campo:${i.p.campo}`, `--titulo:${i.p.titulo}`, `<body class="acomodo-${i.acomodo}">`, `data-inicial="${i.inicial}"`]) assert.ok(html.includes(t), `${negocio.nombre}: la página no trae ${t}`);
+    const huella = [html.match(/--campo:#\w+/)[0], html.match(/--titulo:[^;]+/)[0], html.match(/acomodo-\w+/)[0], html.match(/\.sello\{[^}]*border-radius:[^;]+/)[0]].join('|');
+    assert.ok(!paginas.has(huella + i.adorno), `${negocio.nombre}: su página sale igual que la de ${paginas.get(huella + i.adorno)}`);
+    paginas.set(huella + i.adorno, negocio.nombre);
+  }
+  // El mismo negocio, escrito de otra forma (mayúsculas, espacios, acentos, productos en otro orden), es el mismo.
+  const [tacos] = NEGOCIOS_PARECIDOS;
+  const otraForma = { ...tacos, nombre: '  TACOS   el guero ', productos: [...tacos.productos].reverse() };
+  assert.deepEqual(id(otraForma), id(tacos));
+  assert.deepEqual(id(tacos), id(structuredClone(tacos)));
+  // Y armar la página dos veces da el mismo HTML.
+  const dos = await herramienta('armar_pagina', { negocio: tacos, carpeta_salida: join(tmp, 'r6-firmas', 'otra-vez') });
+  assert.equal(readFileSync(join(dos.json.carpeta, 'index.html'), 'utf8'), readFileSync(join(tmp, 'r6-firmas', 'TacosElGuero', 'index.html'), 'utf8'));
+});
+
 test('b1: cada tipo y rubro tiene su paleta cerrada, y el papel picado es solo de comida', async () => {
-  const { paleta, PALETAS, papelPicado } = await import('../lib/comun.mjs');
-  assert.equal(paleta(validarNegocio(DEMO)), PALETAS.comida);
-  assert.equal(paleta(validarNegocio(ESTETICA)), PALETAS.belleza);
-  assert.equal(paleta(validarNegocio({ ...ESTETICA, nombre: 'Barbería El Chino', productos: [{ nombre: 'Afeitado', precio: 90 }] })), PALETAS.belleza);
+  const { paleta, PALETAS, papelPicado, familia } = await import('../lib/comun.mjs');
+  // Páginas r6: cada negocio toma una de las 3 paletas de su familia; la familia sale del tipo y del rubro.
+  const FAM = { comida: ['comida', 'nopal', 'maizazul'], carbon: ['carbon', 'tabique', 'humo'], rosa: ['rosa', 'jamaica', 'limon'], canela: ['canela', 'cafe', 'piloncillo'], belleza: ['belleza', 'ciruela', 'salvia'], servicio: ['servicio', 'grafito', 'pino'] };
+  const enFamilia = (n, fam) => { assert.equal(familia(n), fam, n.nombre); assert.ok(FAM[fam].some((k) => paleta(n).campo === PALETAS[k].campo && paleta(n).precio === PALETAS[k].precio), `${n.nombre}: su paleta es de ${fam}`); };
+  enFamilia(validarNegocio(DEMO), 'comida');
+  enFamilia(validarNegocio(ESTETICA), 'belleza');
+  enFamilia(validarNegocio({ ...ESTETICA, nombre: 'Barbería El Chino', productos: [{ nombre: 'Afeitado', precio: 90 }] }), 'belleza');
   const plomero = validarNegocio({ tipo: 'servicio', nombre: 'Plomería Hernández', whatsapp: NUMERO, productos: [{ nombre: 'Destape de drenaje', precio: 450 }] });
-  assert.equal(paleta(plomero), PALETAS.servicio);
-  assert.equal(paleta(validarNegocio({ ...DEMO, nombre: 'Tortas El Corte' })), PALETAS.comida, 'comida siempre es comida, aunque diga «corte»');
-  assert.deepEqual(Object.fromEntries(Object.entries(PALETAS).map(([k, p]) => [k, p.picado])), { comida: true, carbon: true, rosa: true, canela: true, belleza: false, servicio: false });
-  // r6-paginas 1: dentro de comida, la variante sale de las palabras de los productos. Tamales y Gorditas siguen en maíz.
+  enFamilia(plomero, 'servicio');
+  enFamilia(validarNegocio({ ...DEMO, nombre: 'Tortas El Corte' }), 'comida');
+  const picados = Object.fromEntries(Object.entries(PALETAS).map(([k, p]) => [k, p.picado]));
+  for (const [fam, ks] of Object.entries(FAM)) for (const k of ks) assert.equal(picados[k], fam !== 'belleza' && fam !== 'servicio', `${k}: papel picado solo en comida`);
+  assert.equal(Object.keys(PALETAS).length, 18, 'las 18 paletas curadas');
+  // r6-paginas 1: dentro de comida, la familia sale de las palabras de los productos. Tamales y Gorditas siguen en maíz.
   const comida = (nombre, productos) => validarNegocio({ nombre, whatsapp: NUMERO, productos: productos.map((x, i) => ({ nombre: x, precio: 10 + i })) });
-  assert.equal(paleta(comida('Tacos El Güero', ['Taco de pastor', 'Taco de suadero', 'Gringa de pastor', 'Refresco'])), PALETAS.carbon);
-  assert.equal(paleta(comida('Nieves Doña Mary', ['Nieve de limón', 'Paleta de fresa', 'Agua de jamaica, litro'])), PALETAS.rosa);
-  assert.equal(paleta(comida('Panadería La Espiga', ['Concha', 'Cuernito', 'Café de olla'])), PALETAS.canela);
-  assert.equal(paleta(comida('Gorditas La Güera', ['Gordita de chicharrón', 'Gordita de queso', 'Agua de jamaica'])), PALETAS.comida, 'gana maíz, 2 a 1');
-  assert.equal(paleta(comida('Tamales Doña Chayo', ['Tamal verde', 'Guajolota (torta de tamal)', 'Café de olla'])), PALETAS.comida, 'la guajolota es maíz aunque diga torta');
-  assert.equal(paleta(comida('La Esquina', ['Refresco', 'Agua de jamaica', 'Torta de milanesa'])), PALETAS.comida, 'empate: se queda maíz');
-  assert.equal(paleta(comida('Doña Pan', ['Refresco'])), PALETAS.comida, 'el nombre del negocio no vota');
+  enFamilia(comida('Tacos El Güero', ['Taco de pastor', 'Taco de suadero', 'Gringa de pastor', 'Refresco']), 'carbon');
+  enFamilia(comida('Nieves Doña Mary', ['Nieve de limón', 'Paleta de fresa', 'Agua de jamaica, litro']), 'rosa');
+  enFamilia(comida('Panadería La Espiga', ['Concha', 'Cuernito', 'Café de olla']), 'canela');
+  enFamilia(comida('Gorditas La Güera', ['Gordita de chicharrón', 'Gordita de queso', 'Agua de jamaica']), 'comida');
+  enFamilia(comida('Tamales Doña Chayo', ['Tamal verde', 'Guajolota (torta de tamal)', 'Café de olla']), 'comida');
+  enFamilia(comida('La Esquina', ['Refresco', 'Agua de jamaica', 'Torta de milanesa']), 'comida');
+  enFamilia(comida('Doña Pan', ['Refresco']), 'comida');
   // Contraste WCAG de cada pareja de texto de cada paleta: 5:1 o más (la página, el cartel en blanco y el post 3 al revés).
   const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
   const razon = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
   for (const [k, p] of Object.entries(PALETAS)) {
     const pares = [];
     for (const t of ['tinta', 'suave', 'precio', 'accion']) for (const f of ['fondo', 'hoja']) pares.push([`${t}/${f}`, p[t], p[f]]);
-    pares.push(['sobreCampo/campo', p.sobreCampo, p.campo], ['accion/sobreCampo (botón del encabezado)', p.accion, p.sobreCampo], ['sobreAccion/accion', p.sobreAccion, p.accion], ['sobreAccion/accionHonda', p.sobreAccion, p.accionHonda], ['hoja/tinta', p.hoja, p.tinta], ['precio/blanco', p.precio, '#FFFFFF']);
+    pares.push(['sobreCampo/campo', p.sobreCampo, p.campo], ['accion/sobreCampo (botón del encabezado)', p.accion, p.sobreCampo], ['sobreAccion/accion', p.sobreAccion, p.accion], ['sobreAccion/accionHonda', p.sobreAccion, p.accionHonda], ['hoja/tinta', p.hoja, p.tinta], ['precio/blanco', p.precio, '#FFFFFF'], ['suave/blanco (cartel)', p.suave, '#FFFFFF']);
     for (const [par, a, b] of pares) assert.ok(razon(a, b) >= 5, `${k} ${par}: ${razon(a, b).toFixed(2)}:1`);
   }
-  // El papel picado de cada variante lleva sus colores, no los de maíz.
-  for (const k of ['carbon', 'rosa', 'canela']) {
+  // El papel picado de cada paleta de comida lleva sus colores, no los de maíz.
+  for (const k of Object.keys(PALETAS).filter((x) => PALETAS[x].picado && x !== 'comida')) {
     const picado = decodeURIComponent(papelPicado(PALETAS[k]));
     assert.ok(picado.includes(PALETAS[k].precio) && picado.includes(PALETAS[k].accion), k);
-    assert.ok(!picado.includes(PALETAS.comida.accion), `${k} no usa el verde de maíz`);
+    if (PALETAS[k].accion !== PALETAS.comida.accion) assert.ok(!picado.includes(PALETAS.comida.accion), `${k} no usa el verde de maíz`);
   }
   const a = await herramienta('armar_pagina', { negocio: plomero, carpeta_salida: join(tmp, 'sitio-plomero') });
   const html = readFileSync(join(a.json.carpeta, 'index.html'), 'utf8');
-  assert.match(html, new RegExp(`--precio:${PALETAS.servicio.precio}`));
+  assert.match(html, new RegExp(`--precio:${paleta(plomero).precio}`));
   assert.ok(!html.includes('class="picado"'));
 });
 

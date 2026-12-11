@@ -7,13 +7,16 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import QRCode from 'qrcode';
 import {
-  correr, exigir, texto, validarNegocio, esc, abrirChrome, palabras, rutaLocal, escribirArchivo, paleta, papelPicado, numeroLegible, precioTexto, escHora,
+  correr, exigir, texto, validarNegocio, esc, abrirChrome, palabras, rutaLocal, escribirArchivo, identidad, selloCss, formaSello, sello, papelPicado, numeroLegible, precioTexto, escHora,
 } from '../lib/comun.mjs';
 
 const PRECIOS_EN_CARTEL = 3;
 
+// Páginas r6: los colores, las letras y el sello del negocio, los mismos de su página y sus posts. El sello va junto
+// al WhatsApp, en el pie, para no quitarle alto al QR ni a los precios.
 function htmlCartel(n, url, svgQr) {
-  const p = paleta(n);
+  const id = identidad(n);
+  const p = id.p;
   const w = palabras(n);
   const corta = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
   const largo = Math.max(...n.nombre.split(/\s+/).map((x) => x.length), Math.ceil(n.nombre.length / 2));
@@ -41,7 +44,8 @@ h1{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:${tam}pt;line-h
 .precios b{color:${p.precio};font-variant-numeric:tabular-nums}
 .mas{font-size:14pt;color:${p.suave};margin-top:.04in}
 .pie{margin-top:auto;padding-top:.14in;border-top:1pt solid ${p.linea};width:100%;font-size:16pt;color:${p.suave}}
-.pie .wa{white-space:nowrap}
+.pie .wa{white-space:nowrap;display:inline-flex;align-items:center;gap:.14in}
+${selloCss('sello', p, { tam: 0.52, forma: formaSello(id), fondo: p.campo, tinta: p.sobreCampo, unidad: 'in' })}
 .pie b{color:${p.tinta};font-size:28pt;font-variant-numeric:tabular-nums}
 .pie .horario{margin-top:.04in;text-wrap:balance}
 </style></head><body><div class="marco">
@@ -53,7 +57,7 @@ ${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
 <p class="url">${esc(corta)}</p>
 <ul class="precios">${lista.map((x) => `<li><span>${esc(x.nombre)}</span><i></i><b>${esc(precioTexto(x.precio))}</b></li>`).join('')}</ul>
 ${resto > 0 ? `<p class="mas">y ${resto} más en la página</p>` : ''}
-<div class="pie"><p class="wa">WhatsApp <b>${esc(numeroLegible(n.whatsapp))}</b></p>${n.horario ? `<p class="horario">${escHora(n.horario)}</p>` : ''}</div>
+<div class="pie"><p class="wa">${sello('sello', n)}<span>WhatsApp <b>${esc(numeroLegible(n.whatsapp))}</b></span></p>${n.horario ? `<p class="horario">${escHora(n.horario)}</p>` : ''}</div>
 </div></body></html>`;
 }
 

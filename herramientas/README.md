@@ -47,22 +47,32 @@ Las herramientas que abren direcciones por su cuenta (`comprobar` con la página
 
 Los ejemplos completos están en `pruebas/demo-tamales.json` (comida, sin `tipo`) y `pruebas/demo-estetica.json` (servicio, con duraciones). Los dos números son ficticios. `pruebas/referencia/tamales/` guarda la página y los textos de los posts de Tamales. Una prueba (a6) exige que el diseño nuevo conserve sus datos: los mismos productos con sus precios, los mismos `wa.me`, las clases que lee el revisor, nada de terceros y `comprobar` en verde. El diseño puede cambiar; los datos no.
 
-### Paletas (sin campo nuevo)
+### Identidad de cada negocio (sin campo nuevo)
 
-`paleta(negocio)` en `lib/comun.mjs` elige una de seis paletas cerradas por tipo y rubro. El agente no la elige y el contrato no cambia. En comida, cada producto vota por la variante cuyas palabras lleva (maíz primero, así «Guajolota (torta de tamal)» es maíz); gana la de más votos, y con empate o sin votos queda maíz. Solo votan los nombres de los productos, no el del negocio.
+`identidad(negocio)` en `lib/comun.mjs` le da a cada negocio su propia identidad, que comparten su página, su cartel y sus posts. El agente no la elige, la persona no configura nada y el contrato no cambia. Solo cambia cómo se ve, nunca lo que dice.
 
-| Paleta | Cuándo | Colores | Letra del nombre |
-|---|---|---|---|
-| `comida` (maíz) | comida con tamal, atole, champurrado, elote, gordita, sope, quesadilla…, o sin otra que gane | maíz y chile, botones verdes, con papel picado | Iowan Old Style, Palatino, Georgia |
-| `carbon` | comida con taco, pastor, suadero, carnitas, birria, torta, gringa… | carbón y chile, papel picado rojo y negro | Rockwell, Roboto Slab, Georgia |
-| `rosa` | comida con agua, jamaica, nieve, paleta, postre, pastel, fresa… | rosa mexicano y verde agua, papel picado de esos dos | Futura, Century Gothic, Avenir Next |
-| `canela` | comida con pan, concha, cuernito, bolillo, café, chocolate… | canela y café, papel picado de esos dos | Baskerville, Georgia |
-| `belleza` | servicio cuyo nombre o servicios dicen estética, salón, barbería, corte, tinte, uñas, manicure, peinado… | rosa viejo y tinta, sin papel picado | Didot, Bodoni, Georgia |
-| `servicio` | cualquier otro servicio con cita | azul y arena, sin papel picado | Avenir Next, Futura, la del sistema |
+Primero la familia, por el tipo y el rubro. En comida, cada producto vota por la familia cuyas palabras lleva (maíz primero, así «Guajolota (torta de tamal)» es maíz); con empate o sin votos queda maíz. El nombre del negocio no vota. En servicio, belleza si el nombre o los servicios dicen estética, salón, barbería, corte, tinte, uñas…; si no, oficios.
 
-Cada paleta trae además un `campo`, el color pleno del encabezado de la página y del post 1 (rojo chile en maíz, carbón en `carbon`, rosa mexicano, canela, tinta en `belleza` y azul en `servicio`), con su `sobreCampo` para el texto encima: así ni la página ni el post 1 son un fondo crema (r8-impeccable P-F1). El papel picado va solo en el cartel de comida, que es papel de verdad pegado en el puesto; la página y los posts ya no lo llevan (P-F3). Ninguna pieza lleva el filete doble bajo el nombre.
+| Familia | Cuándo | Paletas |
+|---|---|---|
+| maíz | tamal, atole, champurrado, elote, gordita, sope, quesadilla…, o sin otra que gane | `comida` (maíz y chile), `nopal`, `maizazul` |
+| carbón | taco, pastor, suadero, carnitas, birria, torta, gringa… | `carbon`, `tabique`, `humo` |
+| rosa | agua, jamaica, nieve, paleta, postre, pastel, fresa… | `rosa`, `jamaica`, `limon` |
+| canela | pan, concha, cuernito, bolillo, café, chocolate… | `canela`, `cafe`, `piloncillo` |
+| belleza | estética, salón, barbería, corte, tinte, uñas… | `belleza`, `ciruela`, `salvia` |
+| oficios | cualquier otro servicio con cita | `servicio`, `grafito`, `pino` |
 
-Contraste WCAG de cada pareja de texto (página, campo, cartel en blanco y post 3 al revés): 5:1 o más en las seis paletas; la prueba b1 lo mide. Todo con letras del sistema; nada se baja de otro sitio. El papel picado es un SVG propio dentro del cartel.
+Dentro de la familia, cada pieza sale de un hash del tipo, el nombre y los nombres de los productos (sin mayúsculas, acentos ni espacios de más, y los productos en orden), así que el mismo negocio da siempre lo mismo:
+
+- **Paleta:** una de las 3 de su familia (18 en total). Cada una trae un `campo`, el color pleno del encabezado de la página, de la vista al compartir y del post 1, con su `sobreCampo` para el texto encima.
+- **Acomodo de la página:** `bloque` (el de siempre), `centrado` (todo al centro y la lista en una columna de 720 px) o `columnas` (cada producto en su tarjeta; en escritorio, el encabezado es una columna fija a la izquierda). Los tres sirven a 390 y a 1280 px.
+- **Letras:** uno de 6 pares por familia, de los 14 que trae la Mac (Iowan Old Style, SuperClarendon, Hoefler Text, Gill Sans, Rockwell, Futura, Baskerville, Charter, Optima, Cochin, Didot, Bodoni 72, Avenir Next y Seravek), con respaldo en Georgia o la letra del sistema. El texto corrido va siempre en la del sistema. Nada se baja de la red.
+- **Adorno:** el borde de abajo del encabezado de la página y de la cabecera del post 2: toldo (solo comida), arco, ola o recto. El papel picado va solo en el cartel de comida.
+- **Sello:** la inicial del negocio en sus colores, en forma de cuadro, redondo u hoja. Va arriba del nombre en la página, la vista al compartir y el post 1, junto al nombre en los demás posts, junto al WhatsApp en el cartel y como ícono de la pestaña. Es un `::before` con `aria-hidden`: no es texto de la página.
+
+La firma es `paleta/acomodo/letras/adorno/sello` y hay de 486 a 648 por familia. No hay registro de las ya dadas, así que dos negocios de la misma familia pueden coincidir con probabilidad de 1/486 a 1/648; la prueba «r6 firmas» exige que 13 negocios parecidos salgan todos distintos.
+
+Contraste WCAG de cada pareja de texto (página, campo, cartel en blanco y post 3 al revés): 5:1 o más en las 18 paletas; la prueba b1 lo mide. El papel picado es un SVG propio dentro del cartel.
 
 ### Lo que lee el revisor (no cambiar sin cambiar `comprobar`)
 

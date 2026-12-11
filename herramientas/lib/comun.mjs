@@ -138,45 +138,78 @@ export const PALABRAS = {
   },
 };
 
-// b1 (r5-plan-ux): una paleta cerrada por tipo y rubro, elegida aquí y no por el agente, así que no hay campo nuevo
-// en el contrato. Comida: maíz y chile, con papel picado. Belleza (estética, barbería, uñas): rosa viejo y tinta.
-// Otro servicio con cita: azul y arena. Contraste WCAG medido en cada pareja de texto: de 5.3:1 a 15:1.
-// campo y sobreCampo (r8-impeccable P-F1): el color pleno del encabezado de la página y del post 1, y el texto encima,
-// para que no sean crema. picado (P-F3) quiere decir que el CARTEL lleva papel picado: la página y los posts ya no.
+// Identidad de cada negocio (Páginas r6, pedido de Daniel): la página, el cartel y los posts de un negocio comparten
+// una, y dos negocios distintos reciben identidades distintas. Se elige aquí, determinista, con los datos del negocio
+// (tipo, nombre y nombres de los productos), y no la decide el agente ni hay campo nuevo en el contrato. Solo cambia
+// cómo se ve: paleta, acomodo de la página, par de letras, adorno y el sello con la inicial. Nada de lo que dice.
+//
+// Primero la familia, por el rubro (r6-paginas 1): en comida, por las palabras de los productos (maíz, carbón, rosa,
+// canela); en servicio, belleza u oficios. Dentro de la familia, cada pieza de la identidad sale de un hash del negocio.
+// Cada familia tiene 3 paletas x 3 acomodos x 6 pares de letras x 3 o 4 adornos x 3 sellos = de 486 a 648 identidades.
+// shortcut: no hay registro de las identidades ya dadas, así que dos negocios de la misma familia coinciden con
+// probabilidad de 1/486 a 1/648; para garantizarlo haría falta que el núcleo guarde las ya usadas.
 const LETRA = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
+const c = (fondo, hoja, tinta, suave, precio, accion, accionHonda, linea, campo, sobreCampo = '#FFFFFF') =>
+  ({ fondo, hoja, tinta, suave, precio, accion, accionHonda, sobreAccion: '#FFFFFF', linea, campo, sobreCampo });
+// Contraste WCAG medido en la prueba b1: 5:1 o más en cada pareja de texto de cada paleta. campo y sobreCampo son el
+// color pleno del encabezado y del post 1 y el texto encima (r8-impeccable P-F1). picado: el CARTEL lleva papel picado.
 export const PALETAS = {
-  comida: {
-    fondo: '#FBF4E6', hoja: '#F3E3BF', tinta: '#2B1B12', suave: '#5E4636', precio: '#A8321E', accion: '#2F5D3A', accionHonda: '#244A2E', sobreAccion: '#FFFFFF', linea: '#E2CFA6', campo: '#A8321E', sobreCampo: '#FFFFFF',
-    titulo: `"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif`, pesoTitulo: 700, producto: `"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif`, pesoProducto: 700,
-    letra: LETRA, picado: true,
-  },
-  // Variantes de comida (r6-paginas 1), elegidas por las palabras de los productos en paleta(). Todas con papel
-  // picado, que toma sus colores (precio y accion). Contraste medido en la prueba b1: 5:1 o más en cada pareja.
-  carbon: {
-    fondo: '#F6F2EE', hoja: '#E9E2DA', tinta: '#1F1A17', suave: '#564C45', precio: '#B0281A', accion: '#1F1A17', accionHonda: '#3A322D', sobreAccion: '#FFFFFF', linea: '#D9CFC4', campo: '#1F1A17', sobreCampo: '#FFFFFF',
-    titulo: `Rockwell, "Roboto Slab", "Rockwell Nova", Georgia, serif`, pesoTitulo: 700, producto: `Rockwell, "Roboto Slab", Georgia, serif`, pesoProducto: 700,
-    letra: LETRA, picado: true,
-  },
-  rosa: {
-    fondo: '#FFF5F8', hoja: '#FBE1EA', tinta: '#3A1426', suave: '#6A4256', precio: '#A8144F', accion: '#17695D', accionHonda: '#10524A', sobreAccion: '#FFFFFF', linea: '#F0C6D5', campo: '#A8144F', sobreCampo: '#FFFFFF',
-    titulo: `Futura, "Century Gothic", "Avenir Next", ${LETRA}`, pesoTitulo: 700, producto: `"Avenir Next", Avenir, ${LETRA}`, pesoProducto: 600,
-    letra: LETRA, picado: true,
-  },
-  canela: {
-    fondo: '#FAF3EA', hoja: '#EEDFCB', tinta: '#2E1D14', suave: '#5E4838', precio: '#8E4A1C', accion: '#5B3A22', accionHonda: '#46301C', sobreAccion: '#FFFFFF', linea: '#DECBB2', campo: '#8E4A1C', sobreCampo: '#FFFFFF',
-    titulo: `Baskerville, "Libre Baskerville", "Baskerville Old Face", Georgia, serif`, pesoTitulo: 700, producto: `Baskerville, "Libre Baskerville", Georgia, serif`, pesoProducto: 700,
-    letra: LETRA, picado: true,
-  },
-  belleza: {
-    fondo: '#FBF6F4', hoja: '#F3E5E2', tinta: '#2A2230', suave: '#5F5260', precio: '#94395A', accion: '#2A2230', accionHonda: '#46394F', sobreAccion: '#FFFFFF', linea: '#E6D2CE', campo: '#2A2230', sobreCampo: '#F3E5E2',
-    titulo: `Didot, "Bodoni 72", "Bodoni MT", "Noto Serif Display", Georgia, serif`, pesoTitulo: 400, producto: LETRA, pesoProducto: 600,
-    letra: LETRA, picado: false,
-  },
-  servicio: {
-    fondo: '#F7F3EA', hoja: '#ECE3D0', tinta: '#18222F', suave: '#4F5866', precio: '#1F4E8C', accion: '#1F4E8C', accionHonda: '#163A6A', sobreAccion: '#FFFFFF', linea: '#DCD1BA', campo: '#1F4E8C', sobreCampo: '#FFFFFF',
-    titulo: `"Avenir Next", Avenir, Futura, "Segoe UI", Roboto, ${LETRA}`, pesoTitulo: 700, producto: `"Avenir Next", Avenir, ${LETRA}`, pesoProducto: 600,
-    letra: LETRA, picado: false,
-  },
+  // Maíz: tamal, atole, elote, gordita…
+  comida: { ...c('#FBF4E6', '#F3E3BF', '#2B1B12', '#5E4636', '#A8321E', '#2F5D3A', '#244A2E', '#E2CFA6', '#A8321E'), picado: true },
+  nopal: { ...c('#F4F6EE', '#E3EAD3', '#1B2617', '#4A5543', '#8E2F1B', '#2E5A34', '#23462A', '#CFD9BC', '#2E5A34'), picado: true },
+  maizazul: { ...c('#F6F5F1', '#E5E3EE', '#1C1A33', '#4E4B63', '#9A3412', '#2D3A7C', '#222C60', '#D3D0E2', '#2D3A7C'), picado: true },
+  // Carbón: tacos, tortas, birria…
+  carbon: { ...c('#F6F2EE', '#E9E2DA', '#1F1A17', '#564C45', '#B0281A', '#1F1A17', '#3A322D', '#D9CFC4', '#1F1A17'), picado: true },
+  tabique: { ...c('#FAF4F0', '#F0E0D6', '#2A1712', '#5C4238', '#8C2A16', '#2A1712', '#47302A', '#E2CBBE', '#8C2A16'), picado: true },
+  humo: { ...c('#F4F4F2', '#E6E6E1', '#1E2427', '#4A5257', '#A8261A', '#2E3B3F', '#222C30', '#D4D5CF', '#2E3B3F'), picado: true },
+  // Rosa: aguas, nieves, postres…
+  rosa: { ...c('#FFF5F8', '#FBE1EA', '#3A1426', '#6A4256', '#A8144F', '#17695D', '#10524A', '#F0C6D5', '#A8144F'), picado: true },
+  jamaica: { ...c('#FBF3F6', '#F2DDE6', '#2E0F1E', '#5E3A4B', '#7A1640', '#17695D', '#10524A', '#E6C5D3', '#6B1438'), picado: true },
+  limon: { ...c('#F1F7F5', '#DCEDE8', '#0F2A26', '#3D5B56', '#A8144F', '#146356', '#0E4D43', '#C3E0D9', '#146356'), picado: true },
+  // Canela: pan, café, chocolate…
+  canela: { ...c('#FAF3EA', '#EEDFCB', '#2E1D14', '#5E4838', '#8E4A1C', '#5B3A22', '#46301C', '#DECBB2', '#8E4A1C'), picado: true },
+  cafe: { ...c('#F7F2EC', '#EADFD2', '#241710', '#54443A', '#8A4A1E', '#3B2619', '#553A28', '#DACBBA', '#3B2619'), picado: true },
+  piloncillo: { ...c('#FAF5EA', '#EFE3C8', '#2A1E0C', '#5A4A30', '#7C4A0C', '#6A3F0A', '#523008', '#DECDA6', '#6A3F0A'), picado: true },
+  // Belleza: estética, barbería, uñas…
+  belleza: { ...c('#FBF6F4', '#F3E5E2', '#2A2230', '#5F5260', '#94395A', '#2A2230', '#46394F', '#E6D2CE', '#2A2230', '#F3E5E2'), picado: false },
+  ciruela: { ...c('#FAF5F8', '#EFE2EA', '#2B1A27', '#5C4A57', '#7E2E62', '#5A2350', '#451A3E', '#E2CFDA', '#5A2350'), picado: false },
+  salvia: { ...c('#F4F6F3', '#E2E9E3', '#1E2A24', '#4A5850', '#8C3B4E', '#2F4A3E', '#233A30', '#CBD8CE', '#2F4A3E', '#F2EEE6'), picado: false },
+  // Oficios y otros servicios con cita.
+  servicio: { ...c('#F7F3EA', '#ECE3D0', '#18222F', '#4F5866', '#1F4E8C', '#1F4E8C', '#163A6A', '#DCD1BA', '#1F4E8C'), picado: false },
+  grafito: { ...c('#F5F5F3', '#E7E7E3', '#1C1F22', '#4B5157', '#9A4A0A', '#2D3439', '#1F2529', '#D5D6D1', '#2D3439'), picado: false },
+  pino: { ...c('#F2F6F4', '#DFE9E4', '#12261E', '#3F5750', '#1C5C48', '#1C5C48', '#134537', '#C6D8D0', '#1C5C48'), picado: false },
+};
+
+// Pares de letras (títulos y nombres de productos), todos de las que trae la Mac, con respaldo en Georgia o la letra
+// del sistema en otros equipos; nada se baja de la red. El texto corrido siempre va en la letra del sistema.
+const L = (titulo, pesoTitulo, producto = titulo, pesoProducto = pesoTitulo) => ({ titulo, pesoTitulo, producto, pesoProducto });
+export const LETRAS = {
+  iowan: L(`"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif`, 700),
+  clarendon: L(`SuperClarendon, Rockwell, "Roboto Slab", Georgia, serif`, 700, LETRA, 600),
+  hoefler: L(`"Hoefler Text", Baskerville, Georgia, serif`, 700),
+  gill: L(`"Gill Sans", "Gill Sans MT", Seravek, ${LETRA}`, 600),
+  rockwell: L(`Rockwell, "Roboto Slab", "Rockwell Nova", Georgia, serif`, 700),
+  futura: L(`Futura, "Century Gothic", "Avenir Next", ${LETRA}`, 700, `"Avenir Next", Avenir, ${LETRA}`, 600),
+  baskerville: L(`Baskerville, "Libre Baskerville", "Baskerville Old Face", Georgia, serif`, 700),
+  charter: L(`Charter, "Bitstream Charter", Georgia, serif`, 700, LETRA, 600),
+  optima: L(`Optima, Candara, "Segoe UI", ${LETRA}`, 600),
+  cochin: L(`Cochin, Baskerville, Georgia, serif`, 700, LETRA, 600),
+  didot: L(`Didot, "Bodoni 72", "Bodoni MT", "Noto Serif Display", Georgia, serif`, 400, LETRA, 600),
+  bodoni: L(`"Bodoni 72", "Bodoni MT", Didot, Georgia, serif`, 700, `"Avenir Next", Avenir, ${LETRA}`, 500),
+  avenir: L(`"Avenir Next", Avenir, Futura, "Segoe UI", Roboto, ${LETRA}`, 700, `"Avenir Next", Avenir, ${LETRA}`, 600),
+  seravek: L(`Seravek, "Gill Sans", ${LETRA}`, 700, `Seravek, ${LETRA}`, 600),
+};
+
+// El acomodo de la página (los tres sirven a 390 y a 1280 px) y el adorno del borde de abajo del encabezado.
+export const ACOMODOS = ['bloque', 'centrado', 'columnas'];
+export const SELLOS = ['cuadro', 'redondo', 'hoja'];
+const FAMILIAS = {
+  comida: { paletas: ['comida', 'nopal', 'maizazul'], letras: ['iowan', 'clarendon', 'hoefler', 'gill', 'charter', 'cochin'], adornos: ['toldo', 'recto', 'arco', 'ola'] },
+  carbon: { paletas: ['carbon', 'tabique', 'humo'], letras: ['rockwell', 'clarendon', 'futura', 'gill', 'avenir', 'seravek'], adornos: ['toldo', 'recto', 'arco', 'ola'] },
+  rosa: { paletas: ['rosa', 'jamaica', 'limon'], letras: ['futura', 'optima', 'cochin', 'seravek', 'avenir', 'bodoni'], adornos: ['toldo', 'recto', 'arco', 'ola'] },
+  canela: { paletas: ['canela', 'cafe', 'piloncillo'], letras: ['baskerville', 'hoefler', 'iowan', 'charter', 'cochin', 'gill'], adornos: ['toldo', 'recto', 'arco', 'ola'] },
+  belleza: { paletas: ['belleza', 'ciruela', 'salvia'], letras: ['didot', 'bodoni', 'optima', 'cochin', 'avenir', 'baskerville'], adornos: ['recto', 'arco', 'ola'] },
+  servicio: { paletas: ['servicio', 'grafito', 'pino'], letras: ['avenir', 'futura', 'charter', 'seravek', 'gill', 'rockwell'], adornos: ['recto', 'arco', 'ola'] },
 };
 
 const BELLEZA = /\b(estetica|salon|belleza|barber|peluquer|corte|tinte|unas|manicur|pedicur|peinado|maquillaje|ceja|pestana|depilac|spa|keratina|alaciado|mechas|barba)/;
@@ -191,22 +224,78 @@ const VARIANTES_COMIDA = [
   ['canela', /\b(pan\b|panes\b|panader|concha|cuernito|cuerno|bolillo|telera|churro|galleta|cafe|chocolate|canela|empanada|oreja|polvoron)/],
 ];
 
-export function paleta(n) {
+const normal = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+// La familia del negocio: comida, carbon, rosa o canela en comida; belleza o servicio en servicio.
+export function familia(n) {
   if (n.tipo !== 'servicio') {
     const votos = Object.fromEntries(VARIANTES_COMIDA.map(([k]) => [k, 0]));
     for (const p of n.productos) {
-      const nombre = p.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-      const v = VARIANTES_COMIDA.find(([, re]) => re.test(nombre));
+      const v = VARIANTES_COMIDA.find(([, re]) => re.test(normal(p.nombre)));
       if (v) votos[v[0]]++;
     }
     const mas = Math.max(...Object.values(votos));
     const ganan = Object.keys(votos).filter((k) => votos[k] === mas);
-    return PALETAS[mas > 0 && ganan.length === 1 ? ganan[0] : 'comida'];
+    return mas > 0 && ganan.length === 1 ? ganan[0] : 'comida';
   }
-  const todo = [n.nombre, n.descripcion, ...n.productos.map((p) => p.nombre)].join(' ')
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  return BELLEZA.test(todo) ? PALETAS.belleza : PALETAS.servicio;
+  return BELLEZA.test(normal([n.nombre, n.descripcion, ...n.productos.map((p) => p.nombre)].join(' '))) ? 'belleza' : 'servicio';
 }
+
+// FNV-1a de 32 bits con la mezcla final de MurmurHash3, para que cada sal dé un número distinto y parejo.
+function hash(s) {
+  let h = 0x811c9dc5;
+  for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193); }
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  return h >>> 0;
+}
+
+export function identidad(n) {
+  const f = familia(n);
+  const F = FAMILIAS[f];
+  // El mismo negocio da siempre lo mismo: sin mayúsculas, acentos ni espacios de más, y los productos en orden.
+  const base = [n.tipo === 'servicio' ? 'servicio' : 'comida', normal(n.nombre), ...n.productos.map((p) => normal(p.nombre)).sort()].join('|');
+  const elegir = (sal, lista) => lista[hash(`${sal}|${base}`) % lista.length];
+  const clave = { paleta: elegir('paleta', F.paletas), acomodo: elegir('acomodo', ACOMODOS), letras: elegir('letras', F.letras), adorno: elegir('adorno', F.adornos), sello: elegir('sello', SELLOS) };
+  return {
+    familia: f,
+    ...clave,
+    firma: `${clave.paleta}/${clave.acomodo}/${clave.letras}/${clave.adorno}/${clave.sello}`,
+    inicial: (n.nombre.match(/\p{L}|\p{N}/u) || ['C'])[0].toUpperCase(),
+    p: { ...PALETAS[clave.paleta], ...LETRAS[clave.letras], letra: LETRA },
+  };
+}
+
+// Los colores y las letras del negocio, como antes; el resto de la identidad está en identidad().
+export function paleta(n) {
+  return identidad(n).p;
+}
+
+// El sello: la inicial del negocio, con la letra de su título y en sus colores (fondo y tinta, para ponerlo al revés
+// sobre el campo). La letra va en un ::before con data-inicial: no es texto de la página, no la lee un lector de
+// pantalla (aria-hidden) y no cuenta en «Sin relleno». Su forma (cuadro, redondo u hoja) es parte de la identidad.
+// unidad: 'px' en la página y los posts, 'in' en el cartel.
+export const formaSello = (id) => id.sello;
+export function selloCss(clase, p, { tam, forma, fondo, tinta, unidad = 'px' }) {
+  const u = (x) => `${Math.round(x * 1000) / 1000}${unidad}`;
+  const radio = forma === 'redondo' ? '50%' : forma === 'cuadro' ? u(tam * 0.2) : `${u(tam * 0.5)} ${u(tam * 0.5)} ${u(tam * 0.5)} ${u(tam * 0.08)}`;
+  return `.${clase}{display:inline-flex;align-items:center;justify-content:center;flex:none;width:${u(tam)};height:${u(tam)};border-radius:${radio};background:${fondo};color:${tinta};font-family:${p.titulo};font-weight:${p.pesoTitulo};font-style:normal;font-size:${u(tam * 0.58)};line-height:1;letter-spacing:0}
+.${clase}::before{content:attr(data-inicial)}`;
+}
+// El adorno del borde de abajo de un bloque de color (el encabezado de la página y la cabecera del post 2): toldo (el
+// festón de una lona de puesto, solo en comida), arco, ola o recto. Es un SVG propio del color del campo, sin nada de
+// otro sitio. Va en ::after, así que no mueve nada ni se lee.
+export function adornoCss(selector, p, adorno, alto = 18) {
+  const f = p.campo;
+  const forma = {
+    toldo: [`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="18" viewBox="0 0 40 18"><path fill="${f}" d="M0 0H40A20 18 0 0 1 0 0Z"/></svg>`, `0 0/${Math.round(alto * 40 / 18)}px ${alto}px repeat-x`],
+    arco: [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 10" preserveAspectRatio="none"><path fill="${f}" d="M0 0H100Q50 20 0 0Z"/></svg>`, '0 0/100% 100% no-repeat'],
+    ola: [`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="14" viewBox="0 0 80 14"><path fill="${f}" d="M0 0H80V5Q70 12 60 5T40 5T20 5T0 5Z"/></svg>`, `0 0/${Math.round(alto * 80 / 14)}px ${alto}px repeat-x`],
+  }[adorno];
+  if (!forma) return '';
+  return `${selector}{position:relative}
+${selector}::after{content:"";position:absolute;left:0;right:0;top:100%;height:${alto}px;background:url("data:image/svg+xml,${encodeURIComponent(forma[0])}") ${forma[1]};pointer-events:none}`;
+}
+export const sello = (clase, n) => `<span class="${clase}" aria-hidden="true" data-inicial="${esc(identidad(n).inicial)}"></span>`;
 
 // Papel picado (solo el cartel de comida, r8-impeccable P-F3): una tira de banderitas de papel colgadas de un hilo, en chile y verde, con sus cortes.
 // Es un SVG propio en un data: URL, así que no carga nada de otro sitio. alto en px de CSS (el tile es de 72 x 46).

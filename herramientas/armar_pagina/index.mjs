@@ -6,7 +6,8 @@ import { mkdirSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join, extname, relative } from 'node:path';
 import {
   correr, exigir, texto, validarNegocio, enlaceWhatsapp, enlaceMapa, mensajePedido, precioTexto, esc, abrirChrome,
-  palabras, traerPublica, rutaLocal, leerArchivo, escribirArchivo, paleta, numeroLegible, escHora, barrio, direccionConDetalle,
+  palabras, traerPublica, rutaLocal, leerArchivo, escribirArchivo, numeroLegible, escHora, barrio, direccionConDetalle,
+  identidad, selloCss, formaSello, adornoCss, sello,
 } from '../lib/comun.mjs';
 
 const TIPOS_FOTO = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
@@ -45,9 +46,11 @@ const ICONO_WA = `<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height=
 const ICONO_MAPA = `<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 21s-6.5-6.6-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 14.4 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
 const ICONO_RELOJ = `<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.2V12l3.2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
 
-function favicon(n, p) {
-  const letra = esc((n.nombre.match(/\p{L}|\p{N}/u) || ['C'])[0].toUpperCase());
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${p.accion}"/><text x="32" y="45" font-family="Georgia,serif" font-size="40" font-weight="700" text-anchor="middle" fill="${p.sobreAccion}">${letra}</text></svg>`;
+// El ícono de la pestaña es el sello del negocio: su inicial sobre su campo, con la forma de su acomodo.
+function favicon(id) {
+  const p = id.p;
+  const rx = { cuadro: 13, redondo: 32, hoja: 24 }[formaSello(id)];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="${rx}" fill="${p.campo}"/><text x="32" y="45" font-family="Georgia,serif" font-size="38" font-weight="700" text-anchor="middle" fill="${p.sobreCampo}">${esc(id.inicial)}</text></svg>`;
   return 'data:image/svg+xml,' + encodeURIComponent(svg);
 }
 
@@ -73,9 +76,39 @@ function filaProducto(n, w, p, foto) {
 
 // r8-impeccable P-F1 y P-F3: el encabezado va sobre el color pleno de la paleta (campo), sin filete doble ni papel
 // picado, que va solo en el cartel. Sin comentarios dentro del CSS: la página de un servicio no dice «papel picado».
+// Páginas r6: el acomodo de la página, sin cambiar lo que dice ni las clases que lee el revisor. bloque es el de
+// siempre; los tres sirven a 390 y a 1280 px.
+const ACOMODO_CSS = {
+  bloque: '',
+  // Todo al centro, como la carta de una fonda; en escritorio la lista va en una sola columna de 720 px.
+  centrado: `.portada-rejilla{text-align:center}
+.portada-rejilla>div{margin-inline:auto}
+.nombre,.descripcion{margin-inline:auto}
+.hechos{justify-items:center}
+.hechos li{justify-content:center;text-align:left}
+section.lista .envoltura>h2,.indicacion{text-align:center}
+.menu{max-width:720px;margin-inline:auto}
+@media (min-width:900px){.hechos{justify-content:center}.menu{display:block}}`,
+  // En el celular, cada producto en su tarjeta de color hoja. En escritorio, el encabezado es una columna fija a la
+  // izquierda, de toda la altura, y la lista corre a la derecha en una columna.
+  columnas: `.menu{border-top:0;display:grid;gap:10px}
+.producto{background:var(--hoja);border:0;border-radius:14px;padding:14px 16px}
+@media (min-width:900px){
+  body.acomodo-columnas{display:grid;grid-template-columns:minmax(360px,38%) 1fr;align-items:start}
+  body.acomodo-columnas>header.portada{grid-row:1/span 2;position:sticky;top:0;min-height:100vh;display:flex;align-items:center;padding:56px 0}
+  body.acomodo-columnas>header.portada::after{display:none}
+  .portada-rejilla{padding:0 44px}
+  .nombre{font-size:clamp(44px,4.6vw,72px)}
+  body.acomodo-columnas>main,body.acomodo-columnas>footer{grid-column:2}
+  section.lista .envoltura,footer .envoltura{max-width:720px;margin:0;padding:0 56px}
+  .menu{display:grid;grid-template-columns:1fr;gap:12px}
+}`,
+};
+
 function htmlPagina(n, fotos) {
   const w = palabras(n);
-  const p = paleta(n);
+  const id = identidad(n);
+  const p = id.p;
   const general = enlaceWhatsapp(n.whatsapp, mensajePedido(n));
   const descripcionMeta = n.descripcion || n.eslogan || w.descripcionMeta(n.nombre, barrio(n.direccion));
   const filas = n.productos.map((x, i) => filaProducto(n, w, x, fotos[i])).join('');
@@ -103,7 +136,7 @@ function htmlPagina(n, fotos) {
 <meta property="og:image:alt" content="${esc(n.nombre)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="og.png">
-<link rel="icon" href="${favicon(n, p)}">
+<link rel="icon" href="${favicon(id)}">
 <style>
 :root{--fondo:${p.fondo};--hoja:${p.hoja};--tinta:${p.tinta};--suave:${p.suave};--precio:${p.precio};--accion:${p.accion};--accion-honda:${p.accionHonda};--sobre-accion:${p.sobreAccion};--linea:${p.linea};--campo:${p.campo};--sobre-campo:${p.sobreCampo};--titulo:${p.titulo};--producto:${p.producto};--letra:${p.letra}}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -112,7 +145,10 @@ body{font-family:var(--letra);color:var(--tinta);background:var(--fondo);line-he
 a{color:inherit}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .envoltura{width:100%;max-width:1040px;margin:0 auto;padding:0 22px}
-header.portada{background:var(--campo);color:var(--sobre-campo);padding:44px 0 38px}
+header.portada{background:var(--campo);color:var(--sobre-campo);padding:40px 0 38px}
+${selloCss('sello', p, { tam: 52, forma: formaSello(id), fondo: p.sobreCampo, tinta: p.campo })}
+.portada .sello{margin-bottom:20px}
+${adornoCss('header.portada', p, id.adorno)}
 .nombre{font-family:var(--titulo);font-weight:${p.pesoTitulo};font-size:${tamNombre(n.nombre)};line-height:.98;letter-spacing:-.012em;text-wrap:balance;max-width:12em}
 .eslogan{font-family:var(--titulo);font-style:italic;font-size:clamp(20px,5.6vw,28px);line-height:1.25;margin-top:16px;text-wrap:balance}
 .descripcion{margin-top:12px;max-width:34em}
@@ -126,7 +162,7 @@ a:focus-visible{outline:3px solid var(--precio);outline-offset:3px;border-radius
 .portada .boton{display:none;margin-top:26px;background:var(--sobre-campo);color:var(--accion)}
 .portada .boton:hover{background:var(--hoja)}
 .portada a:focus-visible{outline-color:var(--sobre-campo)}
-section.lista{padding:30px 0 12px}
+section.lista{padding:${id.adorno === 'recto' ? 30 : 46}px 0 12px}
 h2{font-family:var(--titulo);font-weight:${p.pesoTitulo};font-size:clamp(28px,7vw,40px);line-height:1.1}
 .indicacion{color:var(--suave);font-size:15px;margin-top:6px}
 .menu{list-style:none;margin-top:16px;border-top:2px solid var(--tinta)}
@@ -154,25 +190,29 @@ footer p+p{margin-top:4px}
   .portada-rejilla>div{max-width:760px}
   .portada-rejilla>div+div{margin-top:28px}
   .portada .boton{display:inline-flex}
+  .portada .sello{width:64px;height:64px;font-size:37px;margin-bottom:26px}
   .hechos{margin-top:0;display:flex;flex-wrap:wrap;gap:10px 36px}
-  section.lista{padding-top:52px}
+  section.lista{padding-top:${id.adorno === 'recto' ? 52 : 68}px}
   .menu{display:grid;grid-template-columns:1fr 1fr;column-gap:56px}
 }
+${ACOMODO_CSS[id.acomodo]}
 @media (prefers-reduced-motion:no-preference){.boton,.pedir{transition:background-color .15s ease,color .15s ease}}
 @media print{
   body{background:#fff;padding:0;font-size:12pt}
   .barra,.portada .boton,.pedir{display:none}
   header.portada{background:none;color:var(--tinta);padding:0 0 12pt}
+  header.portada::after,.portada .sello{display:none}
   .producto{break-inside:avoid}
   .enlace-mapa{display:none}
 }
 </style>
 </head>
-<body>
+<body class="acomodo-${id.acomodo}">
 ${/* r6-paginas 9: en escritorio, una sola columna de 760 px como una portada impresa; los datos y el botón van
 debajo del eslogan. El comentario va fuera del HTML: la página de un servicio no puede decir esa palabra. */ ''}<header class="portada">
   <div class="envoltura portada-rejilla">
     <div>
+      ${sello('sello', n)}
       <h1 class="nombre">${esc(n.nombre)}</h1>
       ${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
       ${n.descripcion ? `<p class="descripcion">${esc(n.descripcion)}</p>` : ''}
@@ -202,7 +242,8 @@ debajo del eslogan. El comentario va fuera del HTML: la página de un servicio n
 
 // La vista previa al compartir el enlace (1200 x 630): el nombre como logotipo y lo que la persona dio.
 function htmlOg(n) {
-  const p = paleta(n);
+  const id = identidad(n);
+  const p = id.p;
   const w = palabras(n);
   const datos = [n.horario, n.direccion].filter(Boolean).map((d) => `<p>${escHora(d)}</p>`).join('');
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>
@@ -213,7 +254,9 @@ h1{font-family:${p.titulo};font-weight:${p.pesoTitulo};font-size:${n.nombre.leng
 .eslogan{font-family:${p.titulo};font-style:italic;font-size:40px;margin-top:26px}
 .pie{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:40px;font-size:26px}
 .pie b{font-size:28px}
-</style></head><body><div class="cuerpo"><h1>${esc(n.nombre)}</h1>${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
+${selloCss('sello', p, { tam: 72, forma: formaSello(id), fondo: p.sobreCampo, tinta: p.campo })}
+.sello{margin-bottom:26px}
+</style></head><body><div class="cuerpo">${sello('sello', n)}<h1>${esc(n.nombre)}</h1>${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
 <div class="pie"><div>${datos}</div><b>${w.marca}</b></div></div></body></html>`;
 }
 
