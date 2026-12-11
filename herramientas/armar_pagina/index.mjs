@@ -148,9 +148,10 @@ footer p+p{margin-top:4px}
   body{padding-bottom:0}
   .barra{display:none}
   header.portada{padding:${p.picado ? 40 : 72}px 0 56px}
-  .portada-rejilla{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:56px;align-items:end}
+  .portada-rejilla>div{max-width:760px}
+  .portada-rejilla>div+div{margin-top:28px}
   .portada .boton{display:inline-flex}
-  .hechos{margin-top:0}
+  .hechos{margin-top:0;display:flex;flex-wrap:wrap;gap:10px 36px}
   section.lista{padding-top:52px}
   .menu{display:grid;grid-template-columns:1fr 1fr;column-gap:56px}
 }
@@ -165,7 +166,8 @@ footer p+p{margin-top:4px}
 </style>
 </head>
 <body>
-${p.picado ? '<div class="picado" aria-hidden="true"></div>\n' : ''}<header class="portada">
+${/* r6-paginas 9: en escritorio, una sola columna de 760 px como una portada impresa; los datos y el botón van
+debajo del eslogan. El comentario va fuera del HTML: la página de un servicio no puede decir esa palabra. */ ''}${p.picado ? '<div class="picado" aria-hidden="true"></div>\n' : ''}<header class="portada">
   <div class="envoltura portada-rejilla">
     <div>
       <h1 class="nombre">${esc(n.nombre)}</h1>

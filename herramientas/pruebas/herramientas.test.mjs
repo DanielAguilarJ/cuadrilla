@@ -454,6 +454,25 @@ test('a6: comida (con y sin tipo) cambia de diseño pero no de datos, y el revis
   assert.equal(c.json.todo_ok, true, JSON.stringify(c.json.comprobante));
 });
 
+test('r6-9: en escritorio, el horario, la dirección y el botón van debajo del eslogan, en una columna con el nombre', async () => {
+  const a = await herramienta('armar_pagina', { negocio: ESTETICA, carpeta_salida: join(tmp, 'sitio-r6-9') });
+  const navegador = await abrirChrome();
+  try {
+    const p = await navegador.newPage({ viewport: { width: 1280, height: 800 } });
+    await p.goto(`file://${join(a.json.carpeta, 'index.html')}`);
+    const m = await p.evaluate(() => {
+      const caja = (s) => document.querySelector(s).getBoundingClientRect();
+      return { nombre: caja('h1.nombre'), eslogan: caja('.portada .eslogan'), hechos: caja('.portada .hechos'), boton: caja('.portada .boton') };
+    });
+    assert.ok(m.hechos.top >= m.eslogan.bottom, 'los datos van debajo del eslogan, no a su lado');
+    assert.ok(Math.abs(m.hechos.left - m.nombre.left) < 2 && Math.abs(m.boton.left - m.nombre.left) < 2, 'alineados a la izquierda con el nombre');
+    assert.ok(m.boton.top >= m.hechos.bottom, 'el botón debajo de los datos');
+    assert.ok(m.hechos.right - m.nombre.left <= 762, 'en una columna de 760 px como mucho');
+  } finally {
+    await navegador.close();
+  }
+});
+
 test('r6-11: el aviso de demostración de la estética va al final del archivo y no sale en la página ni en los posts', async () => {
   assert.ok(ESTETICA.aviso.startsWith('Negocio de demostración'), 'el aviso sigue en el archivo de demo');
   assert.doesNotMatch(ESTETICA.descripcion, /demostración|ficticio/);
