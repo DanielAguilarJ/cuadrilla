@@ -70,6 +70,7 @@ const ESCENAS = [
   ['entrega', '#/e/listo/entrega'],
   ['rechazado', '#/e/rechazado'],
   ['fallo', '#/e/fallo'],
+  ['fallo-sin-cuota', '#/e/sin-cuota'],
 ].filter(([n]) => !solo || solo.includes(n));
 
 const ESCALA1 = ['entrega'];

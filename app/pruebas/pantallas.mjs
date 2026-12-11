@@ -24,7 +24,7 @@ const PERSONAJE_FALSO = () => {
   window.__pjLlega = () => { window.CuadrillaPersonaje = P; window.dispatchEvent(new Event('cuadrilla-personaje-listo')); };
 };
 
-const PANTALLAS_TOQUE = ['#/', '#/e/trabajando-mas', '#/e/devuelto', '#/e/pregunta-tel', '#/e/pregunta-precio', '#/e/listo', '#/e/listo/entrega', '#/e/rechazado', '#/e/fallo'];
+const PANTALLAS_TOQUE = ['#/', '#/e/trabajando-mas', '#/e/devuelto', '#/e/pregunta-tel', '#/e/pregunta-precio', '#/e/listo', '#/e/listo/entrega', '#/e/rechazado', '#/e/fallo', '#/e/sin-cuota'];
 
 const PRUEBAS = {
   'sin conexión al mandar el encargo: lo dice en palabras, sin alert, y el texto sigue': async ({ abrir }) => {
@@ -83,6 +83,20 @@ const PRUEBAS = {
     const tarjeta = p.locator('.tarea[data-id="pagina"]');
     return (await texto(tarjeta, '.tarea-detalle')) === 'La rehace con lo que confirmaste: Champurrado a $28.'
       && !(await tarjeta.locator('.tarea-devuelta').isVisible()) && !(await tarjeta.innerText()).includes('confirmaste.\nLo rehace');
+  },
+  'sin cuota de Kiro dice pausa, no ofrece cambiar el encargo y reintentar queda secundario': async ({ abrir }) => {
+    const p = await abrir('#/e/sin-cuota');
+    return (await texto(p, '#f-ante')) === 'Pausa de nuestro lado' && (await texto(p, '#f-titulo')) === 'Tu encargo quedó en pausa'
+      && !(await p.locator('#f-cambiar').isVisible()) && (await p.locator('#f-otra').isVisible())
+      && (await p.locator('#f-otra').getAttribute('class')).includes('boton-secundario')
+      && (await texto(p, '#f-motivo')).startsWith('Cuadrilla se quedó sin turnos de Kiro por ahora.')
+      && (await texto(p, '#f-tareas')).includes('En pausa') && !(await texto(p, '#f-tareas')).includes('Falló');
+  },
+  'un fallo de verdad sigue ofreciendo cambiar el encargo e intentar otra vez': async ({ abrir }) => {
+    const p = await abrir('#/e/fallo');
+    return (await texto(p, '#f-ante')) === 'Encargo detenido' && (await texto(p, '#f-titulo')) === 'No pudimos terminar tu encargo'
+      && (await p.locator('#f-cambiar').isVisible()) && (await p.locator('#f-otra').getAttribute('class')).includes('boton-principal')
+      && (await texto(p, '#f-tareas')).includes('Falló');
   },
   'todo lo que se toca mide al menos 44 px': async ({ abrir }) => {
     const chicos = [];
@@ -391,6 +405,9 @@ const INVERSIONES = [
   ['dice qué pasa ahora', 'cuadrilla.js', "$('#ahora').textContent = ahoraTexto(e);", ''],
   ['la pieza que regresó el revisor dice por qué, en palabras', 'cuadrilla.js', "'QR del cartel': 'el código QR no llevaba a tu página'", "'QR del cartel': 'QR del cartel'"],
   ['con un precio que confirmó la persona, la tarjeta lo dice una sola vez', 'cuadrilla.js', "pd.hidden = !dev || dev.origen === 'persona';", 'pd.hidden = !dev;'],
+  ['sin cuota de Kiro dice pausa, no ofrece cambiar el encargo y reintentar queda secundario', 'cuadrilla.js', "$('#f-cambiar').hidden = pausa;", ''],
+  ['sin cuota de Kiro dice pausa, no ofrece cambiar el encargo y reintentar queda secundario', 'cuadrilla.js', 'const pausa = e.sin_cuota === true;', 'const pausa = false;'],
+  ['un fallo de verdad sigue ofreciendo cambiar el encargo e intentar otra vez', 'cuadrilla.js', 'const pausa = e.sin_cuota === true;', 'const pausa = true;'],
   ['todo lo que se toca mide al menos 44 px', 'estilos.css', '--toque-min: 48px;', '--toque-min: 30px;'],
   ['«Tus encargos» muestra lo pedido en este navegador con su estado', 'cuadrilla.js', 'const vivos = estados ? l.filter((x) => x.id in estados) : l;', 'const vivos = l;'],
   ['al hacer un encargo queda en «Tus encargos» con lo que escribió', 'cuadrilla.js', 'misAgregar(d.id, cuerpo.texto, new Date().toISOString());', ''],

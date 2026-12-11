@@ -64,7 +64,7 @@ export const NEGOCIO = { nombre: 'Tamales Doña Chayo', tipo: 'comida', producto
 export const NEGOCIO_ESTETICA = { nombre: 'Estética Lupita', tipo: 'servicio', whatsapp: '525500000001',
   productos: [{ nombre: 'Corte de cabello', precio: 150 }, { nombre: 'Tinte', precio: 450 }, { nombre: 'Manicure', precio: 180.5 }] };
 function encargo(id, estado, tareas, extra = {}) {
-  const e = { id, texto: TEXTO, estado, tareas, pregunta: null, entrega: null, rechazado: false, tipo: estado === 'planeando' ? null : 'comida',
+  const e = { id, texto: TEXTO, estado, tareas, pregunta: null, entrega: null, rechazado: false, sin_cuota: false, tipo: estado === 'planeando' ? null : 'comida',
     creado: t(0), actualizado: t(300), ...extra };
   if (!('negocio' in extra)) e.negocio = e.tipo ? NEGOCIO : null;
   return e;
@@ -116,6 +116,10 @@ export function encargos() {
   conFalla.comprobante = COMPROBANTE.map((f) => (f.prueba === 'Vista previa al compartir' ? { ...f, resultado: 'fallo', evidencia: 'La página no declara og:image.' } : f));
   pon('listo-con-falla', encargo('listo-con-falla', 'listo', [JEFE_LISTO, PAG.lista, CAR.lista, POS.lista, REV.lista], { entrega: conFalla }));
   pon('fallo', encargo('fallo', 'fallo', [JEFE_LISTO, PAG.fallo, CAR.pendiente, POS.pendiente, REV.pendiente], { entrega: null }));
+  // Kiro cortó por límite de uso (núcleo 590be26, motor.py SIN_CUOTA): fallo con sin_cuota y el motivo en la tarea cortada.
+  pon('sin-cuota', encargo('sin-cuota', 'fallo', [JEFE_LISTO,
+    tarea('pagina', 'pagina', 'Tu página', 'fallo', 'Cuadrilla se quedó sin turnos de Kiro por ahora. Tu encargo está bien: vuelve a intentarlo en un rato.', 120),
+    CAR.pendiente, POS.pendiente, REV.pendiente], { entrega: null, sin_cuota: true }));
   pon('rechazado', encargo('rechazado', 'fallo', [tarea('jefe', 'jefe', 'Entender tu encargo', 'fallo', 'Nos pediste cobrar con tarjeta desde tu página. La cuadrilla no maneja cobros ni dinero.', 30)],
     { rechazado: true, tipo: null, texto: 'Quiero que mi página cobre con tarjeta y me deposite cada día.' }));
   return E;

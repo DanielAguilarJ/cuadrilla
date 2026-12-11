@@ -254,9 +254,10 @@
 
   <!-- (f2) Fallo -->
   <main class="problema" id="s-fallo" hidden>
-    <p class="antetitulo" style="color:var(--fallo)"><svg class="i i-chico"><use href="#i-alerta"/></svg>Encargo detenido</p>
-    <h1 class="titulo-grande" tabindex="-1">No pudimos terminar tu encargo</h1>
-    <div class="problema-motivo">
+    <!-- Con sin_cuota (Kiro cortó por límite de uso) la pantalla dice pausa, no falla: cuadrilla.js, pantallaFallo. -->
+    <p class="antetitulo ante-fallo" id="f-ante"><svg class="i i-chico"><use href="#i-alerta"/></svg><span>Encargo detenido</span></p>
+    <h1 class="titulo-grande" id="f-titulo" tabindex="-1">No pudimos terminar tu encargo</h1>
+    <div class="problema-motivo" id="f-caja">
       <p class="antetitulo">Qué pasó</p>
       <p id="f-motivo"></p>
     </div>

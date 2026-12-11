@@ -798,7 +798,19 @@
     $('#r-cambiar').href = '#/pedir?texto=' + encodeURIComponent(e.texto);
   }
   function pantallaFallo(e) {
-    mostrar('s-fallo', 'No pudimos terminar tu encargo');
+    // sin_cuota (núcleo 590be26): Kiro se quedó sin turnos. El encargo no estaba mal, así que no se ofrece cambiarlo,
+    // y reintentar enseguida vuelve a fallar: el botón queda como secundario y el motivo dice «en un rato».
+    const pausa = e.sin_cuota === true;
+    const titulo = pausa ? 'Tu encargo quedó en pausa' : 'No pudimos terminar tu encargo';
+    $('#f-titulo').textContent = titulo;
+    mostrar('s-fallo', titulo);
+    const ante = $('#f-ante');
+    ante.className = 'antetitulo ' + (pausa ? 'ante-pausa' : 'ante-fallo');
+    ante.querySelector('use').setAttribute('href', pausa ? '#i-pausa' : '#i-alerta');
+    ante.querySelector('span').textContent = pausa ? 'Pausa de nuestro lado' : 'Encargo detenido';
+    $('#f-caja').classList.toggle('motivo-alcance', pausa);
+    $('#f-cambiar').hidden = pausa;
+    $('#f-otra').className = 'boton ' + (pausa ? 'boton-secundario' : 'boton-principal');
     const mala = e.tareas.find((t) => t.estado === 'fallo');
     $('#f-motivo').textContent = mala ? mala.detalle : 'Algo se detuvo y la cuadrilla no pudo seguir.';
     const comp = (e.entrega && e.entrega.comprobante) || [];
@@ -809,7 +821,8 @@
       let caja = 'icono-caja caja-espera', est = 'e-pendiente', ic = 'espera';
       let palabra = t.estado === 'pendiente' ? 'No empezó' : (ESTADO_TAREA[t.estado] || [t.estado])[0];
       if (t.estado === 'lista') { caja = 'icono-caja caja-ok'; est = 'e-lista'; ic = 'check'; palabra = 'Lista'; }
-      if (t.estado === 'fallo') { caja = 'icono-caja caja-fallo'; est = 'e-fallo'; ic = 'x'; palabra = 'Falló'; }
+      if (t.estado === 'fallo' && pausa) { ic = 'pausa'; palabra = 'En pausa'; }
+      else if (t.estado === 'fallo') { caja = 'icono-caja caja-fallo'; est = 'e-fallo'; ic = 'x'; palabra = 'Falló'; }
       return `<li><span class="${caja}"><svg class="i"><use href="#i-${icono}"/></svg></span>${esc(rol)}<span class="estado ${est}"><svg class="i"><use href="#i-${ic}"/></svg>${palabra}</span></li>`;
     }).join('');
     const pag = e.tareas.find((t) => t.rol === 'pagina');

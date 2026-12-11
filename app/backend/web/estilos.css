@@ -584,6 +584,8 @@ svg.i-chico { width: 18px; height: 18px; }
 .problema-motivo { margin-top: 20px; padding: 16px 18px; border-radius: var(--radio-chico); border-left: 4px solid var(--fallo);
   background: var(--hoja); }
 .problema-motivo.motivo-alcance { border-left-color: var(--cempa); }
+.ante-fallo { color: var(--fallo); }
+.ante-pausa { color: var(--cempa-texto); }
 .problema-motivo .antetitulo { margin-bottom: 6px; }
 .si-podemos { margin-top: 24px; }
 .si-podemos li { display: flex; gap: 12px; align-items: center; min-height: 52px; }
