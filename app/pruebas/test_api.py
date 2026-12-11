@@ -121,37 +121,57 @@ class PruebasPersonaje(unittest.TestCase):
             (web_ / "estado.json").write_text('{"whatsapp": "525512345678"}', encoding="utf-8")
             (Path(d) / "estado.json").write_text('{"whatsapp": "525512345678"}', encoding="utf-8")
             if crear:
-                (carpeta / "modelos" / "sub").mkdir(parents=True)
+                # Como la rama personaje (50f5df2): lo que usa la App y lo que no debe servirse.
+                for sub in ("vendor", "fixtures", "pruebas", "modelos"):
+                    (carpeta / sub).mkdir(parents=True)
                 (carpeta / "personaje.js").write_text("export const a = 1\n", encoding="utf-8")
-                (carpeta / "modelos" / "sub" / "animar.mjs").write_text("export const b = 2\n", encoding="utf-8")
+                (carpeta / "vendor" / "three.min.js").write_text("export const b = 2\n", encoding="utf-8")
+                (carpeta / "personaje.css").write_text(".cp { color: red }\n", encoding="utf-8")
+                (carpeta / "quieta.webp").write_bytes(b"RIFF\x00\x00\x00\x00WEBPVP8 ")
+                for nombre in ("demo.html", "LEEME.md", "package.json", "fixtures/error.json",
+                               "pruebas/guion.test.mjs", "vendor/LICENSE-three.txt"):
+                    (carpeta / nombre).write_text('{"whatsapp": "525512345678"}', encoding="utf-8")
                 (carpeta / "modelos" / "chayo.glb").write_bytes(b"glTF\x02\x00\x00\x00")
                 (carpeta / "fuera.json").symlink_to(web_ / "estado.json")
+                (carpeta / "fuera.js").symlink_to(web_ / "estado.json")  # con un sufijo permitido
             with unittest.mock.patch.object(api, "PERSONAJE", carpeta):
                 asyncio.run(con_cliente(prueba))
 
-    def test_sirve_js_y_mjs_como_javascript_con_subcarpetas(self):
+    def test_sirve_js_css_y_webp_con_su_tipo_y_subcarpetas(self):
+        esperados = (("personaje.js", "text/javascript", b"export const a = 1\n"),
+                     ("vendor/three.min.js", "text/javascript", b"export const b = 2\n"),
+                     ("personaje.css", "text/css", b".cp { color: red }\n"),
+                     ("quieta.webp", "image/webp", b"RIFF\x00\x00\x00\x00WEBPVP8 "))
+
         async def prueba(c, eid):
-            for ruta, cuerpo in (("personaje.js", "export const a = 1\n"), ("modelos/sub/animar.mjs", "export const b = 2\n")):
+            for ruta, tipo, cuerpo in esperados:
                 r = await c.get(f"/web/personaje/{ruta}")
                 self.assertEqual(r.status, 200, ruta)
-                self.assertEqual(r.headers["Content-Type"].split(";")[0], "text/javascript", ruta)
+                self.assertEqual(r.headers["Content-Type"].split(";")[0], tipo, ruta)
                 self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
-                self.assertEqual(await r.text(), cuerpo)
-            r = await c.get("/web/personaje/modelos/chayo.glb")
-            self.assertEqual(r.status, 200)
-            self.assertEqual(await r.read(), b"glTF\x02\x00\x00\x00")
-            # Aunque el registro de tipos del sistema no conozca .js ni .mjs.
+                self.assertEqual(await r.read(), cuerpo)
+            # Aunque el registro de tipos del sistema no conozca ninguno de los tres.
             from backend import api
             with unittest.mock.patch.object(api.mimetypes, "guess_type", return_value=(None, None)):
-                for ruta in ("personaje.js", "modelos/sub/animar.mjs"):
+                for ruta, tipo, _ in esperados:
                     r = await c.get(f"/web/personaje/{ruta}")
-                    self.assertEqual(r.headers["Content-Type"].split(";")[0], "text/javascript", ruta)
+                    self.assertEqual(r.headers["Content-Type"].split(";")[0], tipo, ruta)
+        self.con_personaje(prueba)
+
+    def test_solo_sirve_js_css_y_webp(self):
+        # ensayo-personaje.md, falla 8: la demo, los fixtures, las pruebas y el LEEME no se sirven.
+        async def prueba(c, eid):
+            for ruta in ("demo.html", "LEEME.md", "package.json", "fixtures/error.json", "pruebas/guion.test.mjs",
+                         "vendor/LICENSE-three.txt", "modelos/chayo.glb"):
+                r = await c.get(f"/web/personaje/{ruta}")
+                self.assertEqual(r.status, 404, f"{ruta} -> {r.status}")
+                self.assertNotIn("whatsapp", await r.text(), ruta)
         self.con_personaje(prueba)
 
     def test_no_sale_de_la_carpeta(self):
         malas = ["%2E%2E%2Festado.json", "..%2festado.json", "%2e%2e/%2e%2e/estado.json",
                  "modelos/sub/%2E%2E%2F%2E%2E%2F%2E%2E%2Festado.json", "modelos/..%2f..%2f..%2festado.json",
-                 "fuera.json", "%2E%2E%2Findex.html", "..%5c..%5cestado.json", "no-existe.js"]
+                 "fuera.json", "fuera.js", "%2E%2E%2Findex.html", "..%5c..%5cestado.json", "no-existe.js"]
 
         async def prueba(c, eid):
             for ruta in malas:
@@ -162,7 +182,7 @@ class PruebasPersonaje(unittest.TestCase):
 
     def test_sin_la_carpeta_da_404_sin_error(self):
         async def prueba(c, eid):
-            for ruta in ("personaje.js", "modelos/chayo.glb", "%2E%2E%2Festado.json"):
+            for ruta in ("personaje.js", "personaje.css", "quieta.webp", "%2E%2E%2Festado.json"):
                 r = await c.get(f"/web/personaje/{ruta}")
                 self.assertEqual(r.status, 404, ruta)
         self.con_personaje(prueba, crear=False)

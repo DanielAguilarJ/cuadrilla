@@ -13,7 +13,8 @@
 // false, como motor.py cuando el jefe no arma plan); uno con «sin subir» entrega
 // el cartel y las publicaciones solo en la Mac. Uno con «estética» es un negocio de
 // servicio con cita (Estética Lupita, como herramientas/pruebas/demo-estetica.json), y
-// uno con «revisa el precio» trae una pregunta del revisor (pregunta.de: "revisor").
+// uno con «revisa el precio» trae una pregunta del revisor (pregunta.de: "revisor"). Uno
+// con «sin cuota» se detiene en la página como cuando Kiro corta por cuota (sin_cuota: true).
 
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
@@ -55,6 +56,7 @@ function nuevoEncargo({ texto, whatsapp }) {
     rechazo: /tarjeta|cobrar/i.test(texto),
     sinPlan: /sin plan/i.test(texto),
     sinSubir: /sin subir/i.test(texto),
+    sinCuota: /sin cuota/i.test(texto),
     servicio: /est[eé]tica/i.test(texto),
     preguntaRevisor: /revisa el precio/i.test(texto),
   }
@@ -101,6 +103,12 @@ const PASOS = [
     poner(e, 'posts', 'pendiente', 'Espera la dirección de tu página.')
   },
   (e) => {
+    if (e.sinCuota) {
+      // Como motor.py cuando Kiro corta un turno por cuota (SIN_CUOTA, núcleo r8 y r9).
+      e.estado = 'fallo'
+      poner(e, 'pagina', 'fallo', 'La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está guardado: vuelve a intentarlo más tarde.')
+      return 'fin'
+    }
     if (e.falla) {
       e.estado = 'fallo'
       poner(e, 'pagina', 'fallo', 'Tu página no se pudo publicar en internet. Lo intentamos 3 veces y no respondió.')
@@ -108,7 +116,7 @@ const PASOS = [
     }
     poner(e, 'pagina', 'revisando', 'El revisor la está abriendo para ver que funcione.')
     poner(e, 'cartel', 'trabajando', 'Está haciendo un cartel tamaño carta para pegar en tu puesto.')
-    poner(e, 'posts', 'trabajando', 'Está escribiendo 3 publicaciones para Facebook e Instagram.')
+    poner(e, 'posts', 'trabajando', 'Está escribiendo 3 publicaciones para tu estado de WhatsApp y para Facebook.')
   },
   (e) => {
     poner(e, 'pagina', 'lista', 'Ya está en internet y abre bien.')
@@ -177,8 +185,8 @@ function negocioPublico(e) {
 }
 
 function publico(e) {
-  const { whatsapp, paso, falla, rechazo, sinPlan, sinSubir, servicio, preguntaRevisor, ...resto } = e
-  return { ...resto, negocio: negocioPublico(e), rechazado: rechazo && e.estado === 'fallo' }
+  const { whatsapp, paso, falla, rechazo, sinPlan, sinSubir, sinCuota, servicio, preguntaRevisor, ...resto } = e
+  return { ...resto, negocio: negocioPublico(e), rechazado: rechazo && e.estado === 'fallo', sin_cuota: sinCuota && e.estado === 'fallo' }
 }
 
 function enviar(res, status, body) {

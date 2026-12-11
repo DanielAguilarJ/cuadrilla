@@ -74,7 +74,9 @@ test('el espejo que sube el puente no trae el WhatsApp de negocio', async () => 
     await dormir(100)
   }
   assert.ok(espejo, 'el puente no subió el encargo listo')
-  assert.equal(espejo.detalles[id].negocio, undefined)
+  // Núcleo r9: del negocio solo sube el tipo (el panel dice citas o pedidos), nunca el número.
+  assert.deepEqual(espejo.detalles[id].negocio, { tipo: 'comida' })
+  assert.equal(espejo.detalles[id].sin_cuota, false)
   // Ni en negocio ni dentro de un texto: la evidencia del botón de WhatsApp lo cita.
   for (const s of subidas) {
     for (const forma of [NUMERO, '55 1234 5678', '1234 5678', '12345678']) {
@@ -83,4 +85,25 @@ test('el espejo que sube el puente no trae el WhatsApp de negocio', async () => 
   }
   // La evidencia sigue diciendo algo: solo se tapan los primeros dígitos.
   assert.match(JSON.stringify(espejo.detalles[id].entrega.comprobante), /…5678/)
+})
+
+test('la pausa por cuota llega al panel con sin_cuota y el tipo de una estética', async () => {
+  // Núcleo r9: el panel de Deska necesita sin_cuota para mostrar la pausa, y negocio.tipo para decir citas.
+  const r = await fetch(`http://127.0.0.1:${FALSO}/api/encargos`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ texto: 'Mi estética, sin cuota', whatsapp: '55 8765 4321' }),
+  })
+  const { id } = await r.json()
+  let espejo
+  for (let i = 0; i < 80 && !espejo; i++) {
+    espejo = subidas.map((s) => JSON.parse(s).espejo).find((x) => x && x.detalles[id] && x.detalles[id].estado === 'fallo')
+    await dormir(100)
+  }
+  assert.ok(espejo, 'el puente no subió el encargo en pausa')
+  const d = espejo.detalles[id]
+  assert.equal(d.sin_cuota, true)
+  assert.equal(d.rechazado, false)
+  assert.deepEqual(d.negocio, { tipo: 'servicio' })
+  assert.match(d.tareas.find((t) => t.estado === 'fallo').detalle, /^La cuadrilla llegó a su límite de trabajo por ahora\./)
+  for (const s of subidas) assert.ok(!s.includes('8765 4321') && !s.includes('5587654321'), 'el número salió al relevo')
 })

@@ -1,6 +1,6 @@
 # Puente local de Cuadrilla
 
-Corre en la Mac junto a Cuadrilla. Cada 2.5 s mientras hay trabajo (5 s si el jefe espera una respuesta, 10 s si no pasa nada) le pregunta al relevo si el panel de Deska pidió algo, lo hace con la API local (contrato v1) y sube al relevo el estado de los últimos 15 encargos. Sube solo los campos que muestra el panel: la copia local de cada pieza (`url_local`), la vista del cartel y `negocio` no salen de la Mac, y en los textos un número de 10 cifras o más (el WhatsApp que cita el revisor) queda en sus últimos 4 dígitos (`…5678`). `node --test puente/test/puente.test.mjs` lo prueba con un relevo falso en 127.0.0.1. Solo hace conexiones de salida: la Mac no abre ningún puerto hacia internet.
+Corre en la Mac junto a Cuadrilla. Cada 2.5 s mientras hay trabajo (5 s si el jefe espera una respuesta, 10 s si no pasa nada) le pregunta al relevo si el panel de Deska pidió algo, lo hace con la API local (contrato v1) y sube al relevo el estado de los últimos 15 encargos. Sube solo los campos que muestra el panel: la copia local de cada pieza (`url_local`), la vista del cartel y el negocio no salen de la Mac (del negocio sube solo `tipo`, para que el panel diga citas o pedidos, junto con `sin_cuota` para mostrar la pausa), y en los textos un número de 10 cifras o más (el WhatsApp que cita el revisor) queda en sus últimos 4 dígitos (`…5678`). `node --test puente/test/puente.test.mjs` lo prueba con un relevo falso en 127.0.0.1. Solo hace conexiones de salida: la Mac no abre ningún puerto hacia internet.
 
 ## Primera vez
 

@@ -28,7 +28,10 @@ CARPETAS_PUBLICAS = ("pagina", "cartel", "posts")
 PERSONAJE = AQUI / "web" / "personaje"
 # Con nosniff (guardia) el navegador no corre un módulo que no llegue como JavaScript, y el registro
 # de tipos del sistema no siempre conoce .mjs.
-TIPOS = {".js": "text/javascript", ".mjs": "text/javascript"}
+TIPOS = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".webp": "image/webp"}
+# Núcleo r9 (entregas/ensayo-personaje.md, falla 8): de web/personaje/ solo sale lo que usa la App;
+# la demo, los fixtures, las pruebas y el LEEME de esa carpeta no se sirven.
+SUFIJOS_PERSONAJE = (".js", ".css", ".webp")
 
 
 def crear_app(motor: Any, puerto: int) -> web.Application:
@@ -191,7 +194,10 @@ def crear_app(motor: Any, puerto: int) -> web.Application:
 
     async def personaje(request: web.Request) -> web.StreamResponse:
         # Solo dentro de web/personaje/, con subcarpetas; «..» codificado o un enlace hacia fuera dan 404.
-        return servir(PERSONAJE, "/".join(partes(request.match_info["resto"])))
+        segs = partes(request.match_info["resto"])
+        if not segs or not segs[-1].lower().endswith(SUFIJOS_PERSONAJE):
+            raise web.HTTPNotFound()
+        return servir(PERSONAJE, "/".join(segs))
 
     async def depuracion(request: web.Request) -> web.StreamResponse:
         return web.FileResponse(AQUI / "depuracion.html", headers={"Content-Type": "text/html; charset=utf-8"})

@@ -141,6 +141,11 @@ class PruebasMotor(unittest.TestCase):
         self.assertNotIn("respondió 404", json.dumps(d.vistos, ensure_ascii=False))
         self.assertIn("respondió 404", json.dumps(e["devoluciones"], ensure_ascii=False))
 
+    def test_b17_las_publicaciones_dicen_donde_van(self):
+        # revision/r7-uso.md, B17: la misma frase que la entrega («Sirven para tu estado de WhatsApp y para Facebook.»).
+        self.assertEqual(motor_mod.DETALLE_INICIO["posts"],
+                         "Está escribiendo 3 publicaciones para tu estado de WhatsApp y para Facebook.")
+
     def test_m5_en_plural(self):
         self.assertEqual(motor_mod.encontro(2), "Encontró 2 cosas que no funcionan y se las regresa a quien "
                                                  "las hizo para que las rehaga.")

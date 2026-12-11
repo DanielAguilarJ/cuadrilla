@@ -68,7 +68,10 @@ _MENCIONA_FOTO = re.compile(r"\b(fotos?|imagen(es)?|adjunt\w*|captura)\b")
 # no sirve, así que ningún paso lanza su segundo intento, y la persona no debe leer que pidió algo mal.
 # shortcut: se reconoce por el texto del error; si Kiro Crew da un código propio, mirar ese código.
 _ERROR_CUOTA = re.compile(r"usage limit|quota|cuota|l[ií]mite de uso", re.IGNORECASE)
-SIN_CUOTA = "Cuadrilla se quedó sin turnos de Kiro por ahora. Tu encargo está bien: vuelve a intentarlo en un rato."
+# B5 (revision/r7-uso.md): sin «Kiro» ni «turnos», que la persona no conoce, y sin prometer «en un rato».
+# No se distingue el límite mensual: el 11-dic se resolvió en horas cambiando la cuenta de la copia, así
+# que «el próximo mes» tampoco sería cierto para la persona.
+SIN_CUOTA = "La cuadrilla llegó a su límite de trabajo por ahora. Tu encargo está guardado: vuelve a intentarlo más tarde."
 
 
 class SinCuota(Exception):
@@ -87,7 +90,7 @@ def _unir(partes: list[str], foto: str = "") -> str:
 DETALLE_INICIO = {
     "pagina": "Está poniendo tus {n} {cosas} con su precio y el botón de WhatsApp.",
     "cartel": "Está haciendo un cartel tamaño carta para pegar en tu puesto.",
-    "posts": "Está escribiendo 3 publicaciones para Facebook e Instagram.",
+    "posts": "Está escribiendo 3 publicaciones para tu estado de WhatsApp y para Facebook.",  # B17, como la entrega
 }
 DETALLE_PENDIENTE = {
     "pagina": "Espera a que el jefe termine de repartir el trabajo.",

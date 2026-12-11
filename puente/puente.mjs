@@ -125,8 +125,10 @@ const tapar = (s) => (typeof s === 'string' ? s.replace(TELEFONO, (m) => '…' +
 function paraElPanel(d) {
   const e = d.entrega
   return {
-    ...soloCampos(d, ['id', 'texto', 'estado', 'rechazado', 'creado', 'actualizado']),
+    ...soloCampos(d, ['id', 'texto', 'estado', 'rechazado', 'sin_cuota', 'creado', 'actualizado']),
     texto: tapar(d.texto),
+    // Núcleo r9: del negocio solo el tipo (el panel dice citas o pedidos); nombre, productos y WhatsApp no salen.
+    ...(d.negocio && d.negocio.tipo ? { negocio: { tipo: d.negocio.tipo } } : {}),
     tareas: (d.tareas || []).map((t) => ({ ...soloCampos(t, ['id', 'rol', 'titulo', 'estado', 'detalle', 'actualizado']), detalle: tapar(t.detalle) })),
     pregunta: d.pregunta ? { texto: tapar(d.pregunta.texto), opciones: (d.pregunta.opciones || []).map(tapar), ...(d.pregunta.de ? { de: d.pregunta.de } : {}) } : null,
     entrega: e ? {
