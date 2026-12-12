@@ -145,5 +145,28 @@ class PruebasRaizDeArchivos(unittest.TestCase):
         self.assertIn("fuera de la carpeta de los encargos", asyncio.run(correr()))
 
 
+class PruebasRegistroDeIdentidades(unittest.TestCase):
+    """Código final: el núcleo le da a las herramientas el registro de identidades de la instalación, en su carpeta de
+    datos y no en el repo (identidad() en herramientas/lib/comun.mjs)."""
+
+    def test_armar_pagina_anota_el_negocio_en_el_registro_de_la_carpeta_de_datos(self):
+        neg = {"nombre": "Tamales Doña Chayo", "eslogan": "", "descripcion": "", "whatsapp": "525500000000",
+               "productos": [{"nombre": "Tamal verde", "precio": 25}]}
+
+        async def correr(registro):
+            with tempfile.TemporaryDirectory() as d:
+                almacen = Almacen(Path(d) / "datos")
+                ruta = Path(d) / "datos" / "identidades.json" if registro else None
+                herr = Herramientas(APP.parent / "herramientas", tmpdir=Path(d) / "tmp", raiz=almacen.dir, registro=ruta)
+                await herr.correr("armar_pagina", {"negocio": neg, "carpeta_salida": str(almacen.dir / "e1" / "sitio")})
+                return (json.loads(ruta.read_text()) if ruta else None), sorted(p.name for p in (Path(d) / "datos").iterdir())
+        registro, archivos = asyncio.run(correr(True))
+        self.assertEqual(list(registro), ["comida|tamales dona chayo|comida"])
+        self.assertEqual(len(registro["comida|tamales dona chayo|comida"].split("/")), 5)
+        self.assertIn("identidades.json", archivos)
+        _, archivos = asyncio.run(correr(False))
+        self.assertNotIn("identidades.json", archivos)
+
+
 if __name__ == "__main__":
     unittest.main()

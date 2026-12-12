@@ -1,7 +1,7 @@
 // Piezas compartidas por las herramientas de Cuadrilla.
 // Contrato: cada herramienta lee JSON por stdin y escribe JSON por stdout.
 // Exit 0 si salió bien; exit 1 con {"error": "..."} si falló.
-import { readFileSync, writeFileSync, existsSync, realpathSync, openSync, closeSync, constants } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, realpathSync, openSync, closeSync, constants, renameSync, rmSync } from 'node:fs';
 import { basename, delimiter, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lookup } from 'node:dns/promises';
@@ -260,17 +260,71 @@ function hash(s) {
   return parseInt(createHash('sha256').update(s).digest('hex').slice(0, 12), 16);
 }
 
+const PIEZAS = ['paleta', 'acomodo', 'letras', 'adorno', 'sello'];
+const firmaDe = (c) => PIEZAS.map((k) => c[k]).join('/');
+const listasDe = (F) => [F.paletas, ACOMODOS, F.letras, F.adornos, SELLOS];
+
+// La vuelta 0 es la identidad de siempre; cada vuelta más es otra elección con su propia sal, igual de al azar.
+function candidata(F, base, vuelta) {
+  const s = vuelta ? `|${vuelta}` : '';
+  return Object.fromEntries(listasDe(F).map((lista, i) => [PIEZAS[i], lista[hash(`${PIEZAS[i]}${s}|${base}`) % lista.length]]));
+}
+
+// Registro de identidades (código final, 12 dic): en una misma instalación, un negocio nuevo nunca recibe la firma que
+// ya se le dio a OTRO. CUADRILLA_REGISTRO_IDENTIDADES es un JSON en la carpeta de datos de la App, {"<negocio>":
+// "<firma>"}; lo pone app/backend/herramientas.py, así que ningún agente lo cambia, y nunca va en el repo. El negocio
+// es su tipo, su nombre sin mayúsculas, acentos ni espacios de más, y su familia: si repite, aunque cambie su menú,
+// conserva la suya. Sin registro (las pruebas, otra herramienta) sale la de siempre. Solo cambia la de un negocio
+// nuevo cuya identidad de siempre ya tenga otro: entonces toma la primera vuelta libre, que no depende de la hora.
+// shortcut: un negocio a la vez, como el motor (las herramientas con Chrome van de una en una, herramientas.py); dos
+// instalaciones no se ven entre sí, y los negocios de antes de esta versión no están en el registro.
+const VUELTAS = 2000;
+function leerRegistro(ruta) {
+  let t;
+  try { t = readFileSync(ruta, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return {}; throw e; }
+  let r = null;
+  try { r = JSON.parse(t); } catch { /* abajo */ }
+  // Dañado no se pisa: se perderían las identidades ya dadas.
+  exigir(r && typeof r === 'object' && !Array.isArray(r), `El registro de identidades (${ruta}) no se puede leer; no lo sobrescribo.`);
+  return r;
+}
+function guardarRegistro(ruta, r) {
+  const tmp = `${ruta}.${process.pid}.tmp`;
+  rmSync(tmp, { force: true });
+  writeFileSync(tmp, JSON.stringify(r, null, 1) + '\n', { flag: 'wx' });
+  renameSync(tmp, ruta); // de una vez: quien lo lee ve el de antes o el nuevo, nunca uno a medias
+}
+function claveRegistrada(ruta, F, f, n, base) {
+  const negocio = [n.tipo === 'servicio' ? 'servicio' : 'comida', normal(n.nombre), f].join('|');
+  const r = leerRegistro(ruta);
+  const suya = typeof r[negocio] === 'string' ? r[negocio].split('/') : [];
+  if (suya.length === 5 && listasDe(F).every((lista, i) => lista.includes(suya[i]))) return Object.fromEntries(PIEZAS.map((k, i) => [k, suya[i]]));
+  const ajenas = new Set(Object.entries(r).filter(([k]) => k !== negocio).map(([, v]) => v));
+  let clave = null;
+  for (let v = 0; v < VUELTAS && !clave; v++) { const c = candidata(F, base, v); if (!ajenas.has(firmaDe(c))) clave = c; }
+  // Casi llena (más de 800 negocios de una familia): se recorren todas en orden.
+  const total = listasDe(F).reduce((a, l) => a * l.length, 1);
+  for (let i = 0; i < total && !clave; i++) {
+    let x = i;
+    const c = Object.fromEntries(listasDe(F).map((lista, j) => { const e = lista[x % lista.length]; x = Math.floor(x / lista.length); return [PIEZAS[j], e]; }));
+    if (!ajenas.has(firmaDe(c))) clave = c;
+  }
+  exigir(clave, 'Ya no quedan identidades libres para un negocio de esta familia en esta instalación.');
+  guardarRegistro(ruta, { ...r, [negocio]: firmaDe(clave) });
+  return clave;
+}
+
 export function identidad(n) {
   const f = familia(n);
   const F = FAMILIAS[f];
   // El mismo negocio da siempre lo mismo: sin mayúsculas, acentos ni espacios de más, y los productos en orden.
   const base = [n.tipo === 'servicio' ? 'servicio' : 'comida', normal(n.nombre), ...n.productos.map((p) => normal(p.nombre)).sort()].join('|');
-  const elegir = (sal, lista) => lista[hash(`${sal}|${base}`) % lista.length];
-  const clave = { paleta: elegir('paleta', F.paletas), acomodo: elegir('acomodo', ACOMODOS), letras: elegir('letras', F.letras), adorno: elegir('adorno', F.adornos), sello: elegir('sello', SELLOS) };
+  const ruta = process.env.CUADRILLA_REGISTRO_IDENTIDADES || '';
+  const clave = ruta ? claveRegistrada(ruta, F, f, n, base) : candidata(F, base, 0);
   return {
     familia: f,
     ...clave,
-    firma: `${clave.paleta}/${clave.acomodo}/${clave.letras}/${clave.adorno}/${clave.sello}`,
+    firma: firmaDe(clave),
     inicial: (n.nombre.match(/\p{L}|\p{N}/u) || ['C'])[0].toUpperCase(),
     p: { ...PALETAS[clave.paleta], ...LETRAS[clave.letras], letra: LETRA },
   };

@@ -666,6 +666,66 @@ test('r6 firmas: dos negocios distintos nunca salen iguales y el mismo negocio s
   assert.equal(readFileSync(join(dos.json.carpeta, 'index.html'), 'utf8'), readFileSync(join(tmp, 'r6-firmas', 'TacosElGuero', 'index.html'), 'utf8'));
 });
 
+// Código final (12 dic): sin registro, dos negocios pueden repetir identidad (entregas/paginas-r6.md, prueba de firmas).
+// Con el registro de la instalación, que el núcleo pone en CUADRILLA_REGISTRO_IDENTIDADES, nunca.
+test('registro de identidades: un negocio nuevo nunca recibe la de otro, y el mismo negocio conserva la suya', async () => {
+  const { identidad } = await import('../lib/comun.mjs');
+  const ruta = (k) => join(tmp, 'registro', `identidades-${k}.json`);
+  mkdirSync(join(tmp, 'registro'), { recursive: true });
+  const con = (r, fn) => {
+    const antes = process.env.CUADRILLA_REGISTRO_IDENTIDADES;
+    process.env.CUADRILLA_REGISTRO_IDENTIDADES = r;
+    try { return fn(); } finally { if (antes === undefined) delete process.env.CUADRILLA_REGISTRO_IDENTIDADES; else process.env.CUADRILLA_REGISTRO_IDENTIDADES = antes; }
+  };
+  const sin = (n) => con('', () => identidad(n).firma);
+  // 120 tamalerías inventadas, todas de maíz: sin registro, varias repiten la firma de otra.
+  const lista = Array.from({ length: 120 }, (_, i) => ({ tipo: 'comida', nombre: `Tamalería ${i + 1}`, productos: [{ nombre: 'Tamal verde' }, { nombre: 'Atole' }] }));
+  const deSiempre = lista.map(sin);
+  assert.ok(new Set(deSiempre).size < lista.length, 'sin registro alguna se repite; si no, esta prueba no prueba nada');
+  const j = deSiempre.findIndex((x, k) => deSiempre.indexOf(x) < k);
+  const [a, b] = [lista[deSiempre.indexOf(deSiempre[j])], lista[j]];
+
+  const firmas = con(ruta(1), () => lista.map((n) => identidad(n).firma));
+  assert.equal(new Set(firmas).size, lista.length, 'con registro ninguna se repite');
+  // Solo cambia la de quien habría repetido una ya dada; el primero conserva la de siempre.
+  firmas.forEach((x, k) => assert.ok(x === deSiempre[k] || firmas.slice(0, k).includes(deSiempre[k]), lista[k].nombre));
+  assert.equal(firmas[0], deSiempre[0]);
+  // a y b chocan sin registro; en una instalación donde a llegó primero, b recibe otra.
+  assert.equal(sin(a), sin(b));
+  assert.notEqual(con(ruta(6), () => { identidad(a); return identidad(b).firma; }), sin(a), `${b.nombre} ya no recibe la de ${a.nombre}`);
+  // El mismo negocio, si repite (escrito de otra forma o con otro menú de la misma familia), conserva la suya.
+  con(ruta(1), () => {
+    assert.equal(identidad({ ...b, nombre: `  ${b.nombre.toUpperCase()} ` }).firma, firmas[j]);
+    assert.equal(identidad({ ...b, productos: [...b.productos, { nombre: 'Tamal de rajas' }] }).firma, firmas[j]);
+    assert.equal(identidad(a).firma, firmas[lista.indexOf(a)]);
+  });
+  // Determinista: otra instalación con los mismos negocios en el mismo orden da las mismas.
+  assert.deepEqual(con(ruta(2), () => lista.map((n) => identidad(n).firma)), firmas);
+  // Tamales Doña Chayo, el de las pruebas, conserva la de siempre en una instalación nueva.
+  const tamales = validarNegocio(structuredClone(DEMO));
+  assert.equal(con(ruta(3), () => identidad(tamales).firma), sin(tamales));
+  // El registro guarda cada negocio por tipo, nombre y familia, en el archivo que le dan.
+  const guardado = JSON.parse(readFileSync(ruta(1), 'utf8'));
+  assert.equal(Object.keys(guardado).length, lista.length);
+  assert.equal(guardado['comida|tamaleria 1|comida'], firmas[0]);
+  // Un registro dañado no se pisa: la herramienta falla y lo dice.
+  writeFileSync(ruta(4), '{no es json');
+  assert.throws(() => con(ruta(4), () => identidad(a)), /registro de identidades .* no se puede leer/);
+  assert.equal(readFileSync(ruta(4), 'utf8'), '{no es json');
+
+  // Las herramientas usan el registro que les pone el núcleo: la página de b sale con la suya, no con la de a.
+  const conPagina = (negocio, k) => con(ruta(5), () => herramienta('armar_pagina', { negocio: { ...DEMO, ...negocio, productos: negocio.productos.map((p) => ({ ...p, precio: 25 })) }, carpeta_salida: join(tmp, 'registro', `sitio-${k}`) }));
+  assert.equal((await conPagina(a, 'a')).codigo, 0);
+  const pb = await conPagina(b, 'b');
+  assert.equal(pb.codigo, 0, JSON.stringify(pb.json));
+  const r5 = JSON.parse(readFileSync(ruta(5), 'utf8'));
+  const llave = (x) => `comida|${x.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()}|comida`;
+  const [fa, fb] = [r5[llave(a)], r5[llave(b)]];
+  assert.ok(fa && fb && fa !== fb, JSON.stringify(r5));
+  assert.equal(fa, sin(a));
+  assert.ok(readFileSync(join(tmp, 'registro', 'sitio-b', 'index.html'), 'utf8').includes(`<body class="acomodo-${fb.split('/')[1]}">`));
+});
+
 test('b1: cada tipo y rubro tiene su paleta cerrada, y el papel picado es solo de comida', async () => {
   const { paleta, PALETAS, papelPicado, familia } = await import('../lib/comun.mjs');
   // Páginas r6: cada negocio toma una de las 5 paletas de su familia; la familia sale del tipo y del rubro.

@@ -79,7 +79,8 @@ async def on_startup(ctx: Any) -> None:
     ajustes = leer_ajustes(data_dir)
     puerto = int(ajustes["puerto"])
     almacen = Almacen(data_dir)
-    herr = Herramientas(Path(ajustes["herramientas_dir"]), tmpdir=data_dir / "tmp", raiz=almacen.dir)
+    herr = Herramientas(Path(ajustes["herramientas_dir"]), tmpdir=data_dir / "tmp", raiz=almacen.dir,
+                        registro=data_dir / "identidades.json")
     motor = Motor(almacen, herr, TurnosApp(ctx, int(ajustes["max_concurrent"])), ajustes,
                   f"http://127.0.0.1:{puerto}")
     servidor = Servidor(motor, puerto)

@@ -72,12 +72,16 @@ def _cortar(proc: asyncio.subprocess.Process) -> None:
 
 
 class Herramientas:
-    def __init__(self, carpeta: Path, tmpdir: Path | None = None, raiz: Path | None = None) -> None:
+    def __init__(self, carpeta: Path, tmpdir: Path | None = None, raiz: Path | None = None,
+                 registro: Path | None = None) -> None:
         self.carpeta = Path(carpeta)
         self.tmpdir = tmpdir
         # B1, rutas: las herramientas solo leen y escriben dentro de *raiz* (la carpeta de los encargos).
         # Va en el entorno y no en el JSON, para que ningún agente la cambie (herramientas/lib/comun.mjs).
         self.raiz = raiz
+        # El registro de las identidades ya dadas en esta instalación (identidad() en herramientas/lib/comun.mjs):
+        # un JSON en la carpeta de datos de la App, nunca en el repo. También va en el entorno, no en el JSON.
+        self.registro = registro
         self._navegador = asyncio.Lock()
 
     def disponible(self, nombre: str) -> bool:
@@ -106,6 +110,10 @@ class Herramientas:
             env["CUADRILLA_RAIZ_ARCHIVOS"] = str(self.raiz)
         else:
             env.pop("CUADRILLA_RAIZ_ARCHIVOS", None)
+        if self.registro is not None:
+            env["CUADRILLA_REGISTRO_IDENTIDADES"] = str(self.registro)
+        else:
+            env.pop("CUADRILLA_REGISTRO_IDENTIDADES", None)
         inicio = time.monotonic()
         proc = await asyncio.create_subprocess_exec(
             _node(),
