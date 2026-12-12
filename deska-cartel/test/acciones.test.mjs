@@ -86,6 +86,10 @@ function cumpleSalida(r) {
     if (s.type === 'string') assert.ok(typeof v === 'string' && v.length <= s.maxLength, `${k}`)
     if (s.type === 'boolean') assert.equal(typeof v, 'boolean', k)
     if (s.type === 'integer') assert.ok(Number.isInteger(v) && v >= s.minimum && v <= s.maximum, k)
+    if (s.type === 'array') {
+      assert.ok(Array.isArray(v) && v.length <= s.maxItems, `${k}: hasta ${s.maxItems}`)
+      for (const x of v) assert.ok(typeof x === 'string' && x.length <= s.items.maxLength, `${k}: «${x}»`)
+    }
   }
 }
 
@@ -113,7 +117,38 @@ test('armar_cartel dibuja el cartel de Tamales Doña Chayo y ver_cartel lee su Q
   }
   assert.ok(!dichos.includes('Tamal de dulce'), 'solo los 3 primeros precios')
   const r = await run('ver_cartel', {})
-  assert.deepEqual(r, { hay: true, nombre: 'Tamales Doña Chayo', url: URL_DEMO, qr_dice: URL_DEMO, qr_coincide: true, precios: 3, imagen: id })
+  assert.deepEqual(r, {
+    hay: true, nombre: 'Tamales Doña Chayo', url: URL_DEMO, qr_dice: URL_DEMO, qr_coincide: true, precios: 3, imagen: id,
+    lista: ['Tamal verde de pollo $25', 'Tamal rojo de puerco $25', 'Tamal de rajas con queso $25'],
+  })
+  cumpleSalida(r)
+})
+
+test('ver_cartel da en texto los productos y precios que salen en el cartel, para un agente que no ve la imagen', async () => {
+  const { textos, run } = montar()
+  const estetica = {
+    nombre: 'Estética Lupita', url: 'https://cuadrilla-pruebas-estetica.pages.dev/', tipo: 'servicio', whatsapp: '52 55 0000 0000',
+    productos: ['Corte de dama', 'Tinte', 'Uñas acrílicas'], precios: [180, 650, 250],
+  }
+  await run('armar_cartel', estetica)
+  const r = await run('ver_cartel', {})
+  assert.deepEqual(r.lista, ['Corte de dama $180', 'Tinte $650', 'Uñas acrílicas $250'])
+  // Cada precio de la lista es el mismo texto que el cartel dibujó.
+  const dichos = textos.map((x) => x.t)
+  for (const p of ['$180', '$650', '$250']) assert.ok(dichos.includes(p), `el cartel dibuja ${p}`)
+  assert.equal(r.lista.length, r.precios)
+  cumpleSalida(r)
+})
+
+test('un cartel guardado antes de «lista» no la inventa: ver_cartel la omite', async () => {
+  const { deska, run } = montar()
+  await run('armar_cartel', TAMALES)
+  const { lista, ...viejo } = deska.guardado.get(CLAVE)
+  assert.equal(lista.length, 3)
+  deska.guardado.set(CLAVE, viejo)
+  const r = await run('ver_cartel', {})
+  assert.ok(!('lista' in r), 'sin lista guardada, no hay lista')
+  assert.equal(r.precios, 3)
   cumpleSalida(r)
 })
 
@@ -140,6 +175,7 @@ test('un cartel nuevo reemplaza al anterior: un solo archivo y la revisión sube
   const r = await run('ver_cartel', {})
   assert.equal(r.nombre, 'Estética Lupita')
   assert.equal(r.precios, 0)
+  assert.deepEqual(r.lista, [])
   assert.equal(r.qr_coincide, true)
 })
 

@@ -36,7 +36,7 @@
       },
       {
         "name": "ver_cartel",
-        "description": "Lee el último cartel armado: el negocio, la URL, lo que dice su QR leído de la imagen, si coincide con la URL y la imagen del cartel.",
+        "description": "Lee el último cartel armado: el negocio, la URL, cada producto con su precio en texto tal como sale en el cartel (lista), lo que dice su QR leído de la imagen, si coincide con la URL y la imagen del cartel.",
         "kind": "read",
         "input": { "type": "object" },
         "output": {
@@ -48,6 +48,7 @@
             "qr_dice": { "type": "string", "maxLength": 300 },
             "qr_coincide": { "type": "boolean" },
             "precios": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "lista": { "type": "array", "maxItems": 3, "description": "Cada producto del cartel con su precio, por ejemplo «Corte de dama $180».", "items": { "type": "string", "maxLength": 100 } },
             "imagen": { "type": "string", "maxLength": 36, "format": "deska-file" }
           },
           "required": ["hay"]

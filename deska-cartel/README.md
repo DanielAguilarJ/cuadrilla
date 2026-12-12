@@ -3,7 +3,7 @@
 Hace en tu equipo el cartel con QR de la página de un negocio, tamaño carta, listo para imprimir. Lo arman y lo revisan los agentes de Deska con dos acciones:
 
 - **`armar_cartel`** (escribe): dibuja el cartel con el nombre del negocio, un QR grande a la URL https de su página, hasta 3 productos con su precio y su WhatsApp, si se lo dan. Guarda el PNG en el panel y reemplaza el cartel anterior. No publica nada.
-- **`ver_cartel`** (lee): devuelve la imagen del último cartel y lo que dice su QR, leído de la imagen con jsQR. También dice si ese QR coincide con la URL.
+- **`ver_cartel`** (lee): devuelve la imagen del último cartel y lo que dice su QR, leído de la imagen con jsQR. También dice si ese QR coincide con la URL, y da en texto cada producto con su precio (`lista`), para el agente que no ve imágenes.
 
 **Trabaja sin internet.** El panel no declara `network`, así que no alcanza ningún sitio. Todo pasa en tu equipo: dibuja en un `<canvas>`, guarda en `deska.files` y `deska.storage`, y lee el QR con jsQR. Desde el panel puedes guardar la imagen o copiarla para pegarla en WhatsApp.
 

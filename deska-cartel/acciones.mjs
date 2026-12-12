@@ -6,6 +6,7 @@
 //     lienzo(ancho, alto) -> { ctx, aBlob(): Promise<Blob>, pixeles(): { data, width, height } }
 //     pixelesDe(blob)     -> Promise<{ data, width, height }>   (lee la imagen guardada)
 import { ANCHO, ALTO, validar, dibujar } from './cartel.mjs'
+import { precioTexto } from './comun.mjs'
 
 export const CLAVE = 'cartel'
 const URL_MAX = 300 // el maxLength de url y qr_dice en panel.json
@@ -27,8 +28,10 @@ export function crearAcciones({ deska, QRCode, jsQR, lienzo, pixelesDe, alCambia
     const qrDice = leerQr(l.pixeles()) // lo que dice el QR ya dibujado, no el texto que llegó
     const guardado = await deska.files.put(await l.aBlob())
     const antes = await deska.storage.get(CLAVE)
+    // Los productos que salen en el cartel, en texto, para el agente que no ve la imagen.
+    const lista = d.productos.slice(0, precios).map((p) => `${p.nombre} ${precioTexto(p.precio)}`)
     const cartel = {
-      nombre: d.nombre, url: d.url, tipo: d.tipo, precios, archivo: guardado.id,
+      nombre: d.nombre, url: d.url, tipo: d.tipo, precios, lista, archivo: guardado.id,
       qr_coincide: qrDice === d.url, revision: ((antes && antes.revision) || 0) + 1, hecho: Date.now(),
     }
     await deska.storage.set(CLAVE, cartel)
@@ -46,6 +49,8 @@ export function crearAcciones({ deska, QRCode, jsQR, lienzo, pixelesDe, alCambia
     return {
       hay: true, nombre: c.nombre, url: c.url, qr_dice: qrDice.slice(0, URL_MAX),
       qr_coincide: qrDice === c.url, precios: c.precios, imagen: c.archivo,
+      // Un cartel armado antes de que existiera «lista» no la trae: mejor no decir nada que decir que no hay productos.
+      ...(Array.isArray(c.lista) ? { lista: c.lista } : {}),
     }
   }
 
