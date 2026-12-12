@@ -2,9 +2,17 @@
 
 > Pides algo para tu negocio con tus palabras, escritas o dictadas, o mandas una foto de tu menú, y una cuadrilla de agentes te lo entrega terminado.
 >
-> Es para personas que venden y no programan: no hay tableros que aprender ni pasos técnicos.
+> Es para personas que venden y no programan: no hay tableros que aprender. Alguien con una Mac la instala una vez.
 >
 > Recibes una página publicada con pedidos o citas por WhatsApp, un cartel con QR para imprimir y tres publicaciones, con un comprobante de las pruebas.
+
+## Para el jurado, en un minuto
+
+- **Video de 2 minutos:** **pendiente**. Cuando esté subido, su enlace va aquí y en [Enlaces](#enlaces).
+- **Dos páginas que hizo Cuadrilla el 12 de diciembre,** con WhatsApp ficticio: los tamales, desde la foto del menú, en [cuadrilla-tamales-dona-chayo-8cc367a5.pages.dev](https://cuadrilla-tamales-dona-chayo-8cc367a5.pages.dev/), y Estética Lupita, pedida desde el panel dentro de Deska, en [cuadrilla-estetica-lupita-612d5f2c.pages.dev](https://cuadrilla-estetica-lupita-612d5f2c.pages.dev/).
+- **Dónde sale cada cosa en el video:** el resultado, del segundo 0 al 9 y del 50 al 57; el jefe que reparte el trabajo, del 22 al 29; el revisor y su evidencia, del 29 al 50; el panel dentro de Deska, del 57 al 66; otro agente que usa la acción `armar_cartel` del panel Cuadrilla Cartel, del 66 al 74; cómo funciona por dentro, del 74 al 82.
+- **Acciones para otros agentes:** [Qué hay de los puntos extra](#qué-hay-de-los-puntos-extra). Los puntos los deciden los organizadores.
+- **Instalar:** [Para quien instala Cuadrilla](#para-quien-instala-cuadrilla) y [Instalar el panel](#instalar-el-panel).
 
 ![La App de Cuadrilla mientras trabaja: a la izquierda lo que entendió el jefe, a la derecha la cuadrilla de figuras de madera en su mesa](docs/img/app-cuadrilla-trabajando.png)
 
@@ -15,9 +23,7 @@ Don Beto es el revisor: revisa cada pieza con su lupa y le pone su sello de «Re
 
 <sub>Captura de la pantalla de la App en `nucleo` (11 de diciembre), tomada con `app/pruebas/capturar_pantallas.mjs` contra la API falsa de las pruebas (`app/pruebas/api_falsa.mjs`), con un WhatsApp ficticio. La corrida real del 10 de diciembre (`c02466`) es de antes de las figuras; las tomas finales del 12 de diciembre ya las tienen. Las figuras están en `app/backend/web/personaje/`.</sub>
 
-Estado: Deskathon, 12 de diciembre de 2026. La rama de integración y por defecto es `nucleo`, y ya trae todo: la App, las herramientas, los dos paneles de Deska, el puente, el relevo y el conector MCP. El ejemplo que usamos es «quiero vender mis tamales en línea». La App con la que se grabaron las tomas finales corre `ca9c3d3` (`ca9c3d38c34f98577f77b75b9cdfa1ebf42d6e66`), instalado el 12 de diciembre a las 4:44:57 a.m. Después de ese commit, en `nucleo` solo cambiaron `puente/`, este README y sus imágenes.
-
-Video de 2 minutos: **pendiente**. Cuando esté subido, su enlace va aquí y en [Enlaces](#enlaces).
+Estado: Deskathon, 12 de diciembre de 2026. La rama de integración y por defecto es `nucleo`, y ya trae todo: la App, las herramientas, los dos paneles de Deska, el puente, el relevo y el conector MCP. El ejemplo que usamos es «quiero vender mis tamales en línea». La App con la que se grabaron las tomas finales corre `ca9c3d3`, instalado el 12 de diciembre a las 4:44:57 a.m. Después de ese commit, en `nucleo` solo cambiaron `puente/`, este README y sus imágenes.
 
 ## Qué entrega
 
@@ -36,9 +42,7 @@ Video de 2 minutos: **pendiente**. Cuando esté subido, su enlace va aquí y en 
 
 En los tamales, el jefe leyó los 6 productos de la foto y solo preguntó el WhatsApp. El revisor volvió a leer el menú por su cuenta y el comprobante dice «6 de 6 precios coinciden». En la estética, el jefe preguntó el WhatsApp y qué precio poner para el tinte «desde $450», y el comprobante dice «4 de 4 precios coinciden». La estética es la trampa t5: lo que quedó arreglado y lo que no está en [Lo probamos con trampas](#lo-probamos-con-trampas).
 
-Antes, a las 4:31:52 a.m., hubo una toma de respaldo de los tamales sobre `e765b45` (`20261212-61d1c6f901f861c7`): 1 min 47 s, 2.95 créditos y 15 de 15 pruebas. Su página, [cuadrilla-tamales-dona-chayo-61d1c6f9.pages.dev](https://cuadrilla-tamales-dona-chayo-61d1c6f9.pages.dev/), tiene el diseño de antes de la identidad por negocio (`27bd45c`).
-
-En la corrida real del 10 de diciembre (`20261210-c02466`, de 17:02:41 a 17:09:32, hora de México), el revisor encontró que el QR del cartel llevaba a la vista previa local en vez de a la página publicada. Devolvió el cartel, se rehízo y la segunda revisión terminó con 8 de 8 pruebas en `ok`. Eso pasó en esa corrida, cuando el cartel y la página se hacían a la vez. Desde `4de19ac` la página se publica primero y el cartel se hace con la dirección ya publicada (ver [Cómo funciona por dentro](#cómo-funciona-por-dentro)). Fueron 6 min 51 s, 9 turnos de agente y 13 llamadas a herramientas. La página de demostración quedó en [cuadrilla-demo-tamales.pages.dev](https://cuadrilla-demo-tamales.pages.dev/) con un número de WhatsApp ficticio (`55 0000 0000`). El recorrido público de ese encargo, paso por paso y con cada llamada a herramienta, está en [cuadrilla-recorrido.pages.dev](https://cuadrilla-recorrido.pages.dev/).
+Las corridas de antes, la toma de respaldo del 12 de diciembre y la corrida del 10 con el QR devuelto, están en [Historia de las corridas](#historia-de-las-corridas), al final.
 
 ## Tipos de negocio
 
@@ -247,7 +251,7 @@ Hay dos paneles. El de esta sección, «Cuadrilla», está en `nucleo`, carpeta 
 **Lo comprobado con la App final:** el sábado 12 de diciembre, hora de México, se hizo un encargo real desde el panel dentro de Deska 2.10.0 contra la App instalada (`ca9c3d3`). Es el encargo `20261212-612d5f2c6a4ff6b0`, de Estética Lupita, un servicio con cita:
 
 - La App lo registró a las 4:59:07 a.m. y lo marcó `listo` a las 5:04:16 a.m.
-- El ejemplo del panel se tocó dos veces por error de quien hacía la prueba, y el encargo salió solo con el texto del ejemplo, sin nombre ni precios. No se mandó otro. El jefe preguntó en el panel el WhatsApp y después el nombre y los servicios con precio, y las dos respuestas se dieron desde el panel, con el número ficticio `55 0000 0000`.
+- El encargo salió con el texto del ejemplo, sin nombre ni precios, y el jefe los preguntó en el panel, junto con el WhatsApp. Se contestó desde el panel con el número ficticio `55 0000 0000`. Por qué salió así está en [Notas](#notas).
 - El comprobante dice «Revisado: 14 de 14 pruebas bien»: los 5 precios, uno por uno, y 9 cosas más, entre ellas los 7 botones de WhatsApp, el cartel en PDF, su QR y los 3 posts.
 - Su página se queda publicada: [cuadrilla-estetica-lupita-612d5f2c.pages.dev](https://cuadrilla-estetica-lupita-612d5f2c.pages.dev/).
 - Al pulsar «Abrir mi página», Deska preguntó «Open cuadrilla-estetica-lupita-612d5f2c.pages.dev?». La función de Deska que abre el navegador se interceptó, para no abrir el navegador de la Mac, y la página se abrió aparte en otro Chrome.
@@ -419,13 +423,15 @@ Una prueba anterior, a las 5:47 p.m., con OpenCode 1.19.6, fue contra el servido
 
 ### Qué hay de los puntos extra
 
-No damos por ganados los puntos de acciones para otros agentes. Lo que hay hoy:
+No damos por ganados los puntos de acciones para otros agentes: que alguna vía cuente **lo deciden los organizadores**, y no la simulamos. Hay dos vías probadas dentro de tareas de Deska, cada una con un agente de OpenCode y permiso aprobado en Deska.
 
-- **Panel:** el ciclo completo dentro de Deska se probó contra un servidor falso, por el relevo real y contra la App real (`20261210-c1234e` y, con la App final, `20261212-612d5f2c6a4ff6b0`, arriba). El panel «Cuadrilla» no declara `agent`; su id declara `network`, y un id que tuvo `agent` ya no puede declarar `network`. Por eso las acciones van en otro panel, con otro id.
-- **Acciones para otros agentes:** hay dos vías probadas dentro de tareas de Deska, cada una con un agente de OpenCode y permiso aprobado en Deska.
-  - El conector MCP: el agente usó `ver_estado` contra la App real (arriba). El MCP también pasó sus pruebas y una prueba con el cliente oficial de MCP.
-  - El panel «Cuadrilla Cartel», que declara sus acciones con el permiso `agent`: el agente usó `armar_cartel` el 11 de diciembre y dos veces el 12, sobre `ca9c3d3`, y recibió `{"ok":true}` cada vez. `ver_cartel` solo se probó desde «Try an action»; el 12 se rechazó por la regla de la prueba.
-  - Que alguna de las dos cuente para los puntos extra **lo deciden los organizadores**. No la damos por ganada y no la simulamos.
+1. **Primera vía: el panel «Cuadrilla Cartel»**, un panel de Deska con acciones que otros agentes pueden usar, declaradas con el permiso `agent`. Detalle en [su sección](#panel-cuadrilla-cartel-acciones-para-los-agentes-de-deska).
+   - Un agente de OpenCode usó `armar_cartel` el 11 de diciembre y dos veces el 12, sobre `ca9c3d3`, y recibió `{"ok":true}` cada vez. En el video sale del segundo 66 al 74: el agente pide permiso, se aprueba y el cartel cambia.
+   - `ver_cartel` solo se probó desde «Try an action». El 12 se rechazó por la regla de la prueba, que era aprobar solo `armar_cartel`.
+   - Para instalarlo: en Deska, **Marketplace › Yours › My panels › Create a panel › Load a folder**, y escoge la carpeta `deska-cartel/`. No necesita el puente ni el relevo.
+2. **Segunda vía: el [conector MCP](#conector-mcp-para-otros-agentes).** Un agente de OpenCode usó `ver_estado` contra la App real. El MCP también pasó sus pruebas y una prueba con el cliente oficial de MCP.
+
+El panel «Cuadrilla», el de los encargos, no da acciones a otros agentes. Su ciclo completo dentro de Deska se probó contra un servidor falso, por el relevo real y contra la App real (`20261210-c1234e` y, con la App final, `20261212-612d5f2c6a4ff6b0`, arriba). No declara `agent`: su id declara `network`, y un id que tuvo `agent` ya no puede declarar `network`. Por eso las acciones van en otro panel, con otro id.
 
 ## Problemas conocidos de los agentes que atacamos
 
@@ -474,7 +480,7 @@ Lo que quedó de cada falla del 11 de diciembre:
 - **Sin probar con un modelo real:** que un encargo que falla quite su página o avise que sigue publicada (`8a7e163`), porque esta vez nada falló; solo lo cubren las pruebas del motor. En t6 no se repitieron dos fallas: el freno de Kiro por velocidad, así que su reintento (`67158d3`) no se puso a prueba, y el rastro leído justo al terminar al que le faltaba el último turno.
 - **Algo nuevo que se vio:** en la estética, mientras revisa, la App dice «Don Beto vuelve a leer tu menú con su lupa (4 productos)», aunque no hubo foto ni menú. El resumen de la tarea sí dice «tu mensaje».
 
-La estética se grabó con una copia de `app/pruebas/grabar_encargo.mjs`, hecha fuera del repo con dos opciones más (el texto del encargo y las respuestas a otras preguntas), porque el grabador del repo siempre escribe el encargo de los tamales. Las otras dos trampas preparadas, un precio distinto al de la foto y un negocio sin WhatsApp, no se corrieron.
+Las otras dos trampas preparadas, un precio distinto al de la foto y un negocio sin WhatsApp, no se corrieron. Cómo se grabó la estética está en [Notas](#notas).
 
 ## Límites honestos
 
@@ -517,3 +523,17 @@ La estética se grabó con una copia de `app/pruebas/grabar_encargo.mjs`, hecha 
 | Corrida real sin cortes, con reloj | **pendiente** |
 
 Cuando existan, el video y la corrida sin cortes se enlazarán aquí y en la descripción de la entrega. No se publicará acceso directo a la Mac ni un formulario público que consuma cuota.
+
+## Historia de las corridas
+
+Las corridas reales de antes de las tomas finales, en orden de la más nueva a la más vieja. Las tomas finales están en [Qué entrega](#qué-entrega).
+
+- **Toma de respaldo, 12 de diciembre.** A las 4:31:52 a.m., antes de las tomas finales, hubo una toma de respaldo de los tamales sobre `e765b45` (`20261212-61d1c6f901f861c7`): 1 min 47 s, 2.95 créditos y 15 de 15 pruebas. Su página, [cuadrilla-tamales-dona-chayo-61d1c6f9.pages.dev](https://cuadrilla-tamales-dona-chayo-61d1c6f9.pages.dev/), tiene el diseño de antes de la identidad por negocio (`27bd45c`).
+- **La corrida del QR devuelto, 10 de diciembre.** En la corrida real del 10 de diciembre (`20261210-c02466`, de 17:02:41 a 17:09:32, hora de México), el revisor encontró que el QR del cartel llevaba a la vista previa local en vez de a la página publicada. Devolvió el cartel, se rehízo y la segunda revisión terminó con 8 de 8 pruebas en `ok`. Eso pasó en esa corrida, cuando el cartel y la página se hacían a la vez. Desde `4de19ac` la página se publica primero y el cartel se hace con la dirección ya publicada (ver [Cómo funciona por dentro](#cómo-funciona-por-dentro)). Fueron 6 min 51 s, 9 turnos de agente y 13 llamadas a herramientas. La página de demostración quedó en [cuadrilla-demo-tamales.pages.dev](https://cuadrilla-demo-tamales.pages.dev/) con un número de WhatsApp ficticio (`55 0000 0000`). El recorrido público de ese encargo, paso por paso y con cada llamada a herramienta, está en [cuadrilla-recorrido.pages.dev](https://cuadrilla-recorrido.pages.dev/).
+
+## Notas
+
+Detalles de cómo se hicieron algunas pruebas. No cambian los resultados de arriba.
+
+- **El encargo de Estética Lupita desde Deska, 12 de diciembre.** El ejemplo del panel se tocó dos veces por error de quien hacía la prueba, y el segundo toque cayó en «Hacer mi encargo». Así el encargo salió solo con el texto del ejemplo, sin nombre ni precios. No se mandó otro. El jefe preguntó en el panel el WhatsApp y después el nombre y los servicios con precio, y las dos respuestas se dieron desde el panel.
+- **La toma final de la estética, 12 de diciembre.** Se grabó con una copia de `app/pruebas/grabar_encargo.mjs`, hecha fuera del repo con dos opciones más (el texto del encargo y las respuestas a otras preguntas), porque el grabador del repo siempre escribe el encargo de los tamales.
