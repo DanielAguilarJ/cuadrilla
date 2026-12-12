@@ -14,7 +14,7 @@
 
 - **Video de 2 minutos:** **pendiente**. Cuando esté subido, su enlace va aquí y en [Enlaces](#enlaces).
 - **Dos páginas que hizo Cuadrilla el 12 de diciembre,** con WhatsApp ficticio: los tamales, desde la foto del menú, en [cuadrilla-tamales-dona-chayo-8cc367a5.pages.dev](https://cuadrilla-tamales-dona-chayo-8cc367a5.pages.dev/), y Estética Lupita, pedida desde el panel dentro de Deska, en [cuadrilla-estetica-lupita-612d5f2c.pages.dev](https://cuadrilla-estetica-lupita-612d5f2c.pages.dev/).
-- **Dónde sale cada cosa en el video:** el resultado, del segundo 0 al 9 y del 50 al 57; el jefe que reparte el trabajo, del 22 al 29; el revisor y su evidencia, del 29 al 50; el panel dentro de Deska, del 57 al 66; otro agente que usa la acción `armar_cartel` del panel Cuadrilla Cartel, del 66 al 74; cómo funciona por dentro, del 74 al 82.
+- **Dónde sale cada cosa en el video:** el resultado, del segundo 0 al 9 y del 65 al 72; la cuadrilla de madera en grande, del 9 al 18, y la hoja «Tu cuadrilla», del 18 al 24; el jefe que reparte el trabajo, del 36 al 44; el revisor y su evidencia, del 44 al 65; el panel dentro de Deska, del 72 al 81; otro agente que usa la acción `armar_cartel` del panel Cuadrilla Cartel, del 81 al 89; cómo funciona por dentro, del 89 al 97.
 - **Acciones para otros agentes:** [Qué hay de los puntos extra](#qué-hay-de-los-puntos-extra). Los puntos los deciden los organizadores.
 - **Instalar:** [Para quien instala Cuadrilla](#para-quien-instala-cuadrilla) y [Instalar el panel](#instalar-el-panel).
 
@@ -23,11 +23,11 @@
 Mientras trabaja, la App enseña a la cuadrilla como figuras de madera que hacen cada parte del encargo frente a la persona: Chuy dirige, Lupe hace la página, Toño el cartel y Rosa los posts.
 Don Beto es el revisor: revisa cada pieza con su lupa y le pone su sello de «Revisado», o «No pasa» si la devuelve.
 
-**La persona solo manda su encargo, y la cuadrilla hace todo lo demás.** Escribe o dicta lo que necesita, o manda la foto de su menú, da su WhatsApp (sirve con +52 o sin él) y contesta si la cuadrilla le pregunta algo. No programa ni configura nada: tampoco elige colores, letras ni diseño, porque la cuadrilla le da a cada negocio su propia identidad. Al final abre su página, su cartel y sus posts. Lo que hoy sí le toca, porque Cuadrilla no lo hace por ella: imprimir el cartel y subir los posts a sus redes, con un botón «Compartir» en cada post. Y alguien tiene que haberle instalado Cuadrilla antes: la App corre en la Mac de quien la instala, o se usa desde el panel de Deska, que se conecta una vez con un código de ocho letras de esa Mac. No hay todavía una dirección pública donde cualquiera pueda hacer un encargo. La instalación está aparte, en [Para quien instala Cuadrilla](#para-quien-instala-cuadrilla).
+**La persona solo manda su encargo, y la cuadrilla hace todo lo demás.** Escribe o dicta lo que necesita, o manda la foto de su menú, da su WhatsApp (sirve con +52 o sin él) y contesta si la cuadrilla le pregunta algo. No programa ni configura nada: tampoco elige los colores, las letras ni el diseño de su página, porque la cuadrilla le da a cada negocio su propia identidad. Si quiere, en la hoja «Tu cuadrilla» de la App cambia el nombre, el color y el sombrero de su jefe, pero no hace falta. Al final abre su página, su cartel y sus posts. Lo que hoy sí le toca, porque Cuadrilla no lo hace por ella: imprimir el cartel y subir los posts a sus redes, con un botón «Compartir» en cada post. Y alguien tiene que haberle instalado Cuadrilla antes: la App corre en la Mac de quien la instala, o se usa desde el panel de Deska, que se conecta una vez con un código de ocho letras de esa Mac. No hay todavía una dirección pública donde cualquiera pueda hacer un encargo. La instalación está aparte, en [Para quien instala Cuadrilla](#para-quien-instala-cuadrilla).
 
 <sub>Captura de la pantalla de la App del 11 de diciembre, tomada contra la API falsa de las pruebas, con un WhatsApp ficticio. La corrida real del 10 de diciembre es de antes de las figuras; las tomas finales del 12 de diciembre ya las tienen.</sub>
 
-Estado: Deskathon, 12 de diciembre de 2026. La rama de integración y por defecto es `nucleo`, y ya trae todo: la App, las herramientas, los dos paneles de Deska, el puente, el relevo y el conector MCP. El ejemplo que usamos es «quiero vender mis tamales en línea». Las tomas finales se grabaron con la versión de la App instalada el 12 de diciembre a las 4:44 a.m. Después de esa versión, en `nucleo` solo cambiaron `puente/`, este README y sus imágenes. Los commits y las horas exactas de esta parte del README están en [Notas](#notas).
+Estado: Deskathon, 12 de diciembre de 2026. La rama de integración y por defecto es `nucleo`, y ya trae todo: la App, las herramientas, los dos paneles de Deska, el puente, el relevo y el conector MCP. El ejemplo que usamos es «quiero vender mis tamales en línea». Las tomas finales se grabaron con la versión de la App instalada el 12 de diciembre a las 4:44 a.m. Después de esa versión, en `nucleo` solo cambiaron `puente/`, el panel Cuadrilla Cartel (su acción `ver_cartel` ahora también da en texto cada producto con su precio), este README y sus imágenes. Los commits y las horas exactas de esta parte del README están en [Notas](#notas).
 
 ## Qué entrega
 
@@ -349,7 +349,7 @@ El segundo panel está en [`deska-cartel/`](deska-cartel/), con su propio id, `c
 Da dos acciones que cualquier agente de Deska puede usar (`deska-cartel/panel.json`):
 
 - **`armar_cartel`** (escribe): recibe el nombre del negocio, la dirección https de su página, el tipo, el eslogan, el WhatsApp y los productos con sus precios. Dibuja en el equipo el cartel tamaño carta con su QR y lo guarda. Es un dibujo nuevo, hecho en el panel, no el PDF de un encargo.
-- **`ver_cartel`** (lee): vuelve a leer el QR en la imagen guardada y dice si lleva a la página (`qr_coincide`), con la imagen del cartel para el agente.
+- **`ver_cartel`** (lee): vuelve a leer el QR en la imagen guardada y dice si lleva a la página (`qr_coincide`), con la imagen del cartel para el agente. Desde `effd583` (12 de diciembre, 9:18 a.m., después de las pruebas de abajo) también da en texto cada producto con su precio (`lista`), para el agente que no ve imágenes.
 
 **Lo comprobado con la versión final,** el sábado 12 de diciembre, hora de México, en Deska 2.10.0 y con la carpeta `deska-cartel/` igual a la de `ca9c3d3`:
 
@@ -374,7 +374,7 @@ Lo que esa prueba no comprobó:
 - Desde «Try an action», con el panel cerrado y abierto, `armar_cartel` devolvió `{"ok":true}` y `ver_cartel` devolvió `"qr_coincide":true` con la imagen del cartel.
 - En una tarea supervisada de OpenCode (modelo DeepSeek V4.1 Flash Free), a las 5:07 p.m., el agente llamó a `armar_cartel` y recibió `{"ok":true,"revision":"r1"}`. Justo después, el plan gratis de OpenCode pidió iniciar sesión («OpenCode's free models refused this computer's address»). No iniciamos sesión en ningún proveedor.
 
-Sus pruebas en Node pasan 15 de 15 (`node --test deska-cartel/test/*.test.mjs`): las reglas que Deska revisa al cargar, las dos acciones con un SDK falso y un QR leído con jsQR, y que el código copiado de `herramientas/lib/comun.mjs` siga igual.
+Sus pruebas en Node pasan 17 de 17 sobre `effd583` (`node --test deska-cartel/test/*.test.mjs`, 12 de diciembre a las 9:29 a.m.): las reglas que Deska revisa al cargar, las dos acciones con un SDK falso y un QR leído con jsQR, y que el código copiado de `herramientas/lib/comun.mjs` siga igual.
 
 **Para instalarlo** (quien instala Cuadrilla): en Deska, **Marketplace › Yours › My panels › Create a panel › Load a folder**, y escoge la carpeta `deska-cartel/`. No necesita el puente ni el relevo. Para probarlo sin agente, usa **Try an action** debajo de la carpeta ([`deska-cartel/README.md`](deska-cartel/README.md)). Para usarlo desde una tarea, el agente de Deska tiene que estar listo en esa cuenta: en la prueba fue OpenCode 1.19.6, porque los modelos gratis piden 1.18 o más nueva.
 
@@ -432,7 +432,7 @@ Una prueba anterior, a las 5:47 p.m., con OpenCode 1.19.6, fue contra el servido
 No damos por ganados los puntos de acciones para otros agentes: que alguna vía cuente **lo deciden los organizadores**, y no la simulamos. Hay dos vías probadas dentro de tareas de Deska, cada una con un agente de OpenCode y permiso aprobado en Deska.
 
 1. **Primera vía: el panel «Cuadrilla Cartel»**, un panel de Deska con acciones que otros agentes pueden usar, declaradas con el permiso `agent`. Detalle en [su sección](#panel-cuadrilla-cartel-acciones-para-los-agentes-de-deska).
-   - Un agente de OpenCode usó `armar_cartel` el 11 de diciembre y dos veces el 12, sobre `ca9c3d3`, y recibió `{"ok":true}` cada vez. En el video sale del segundo 66 al 74: el agente pide permiso, se aprueba y el cartel cambia.
+   - Un agente de OpenCode usó `armar_cartel` el 11 de diciembre y dos veces el 12, sobre `ca9c3d3`, y recibió `{"ok":true}` cada vez. En el video sale del segundo 81 al 89: el agente pide permiso, se aprueba y el cartel cambia.
    - `ver_cartel` solo se probó desde «Try an action». El 12 se rechazó por la regla de la prueba, que era aprobar solo `armar_cartel`.
    - Para instalarlo: en Deska, **Marketplace › Yours › My panels › Create a panel › Load a folder**, y escoge la carpeta `deska-cartel/`. No necesita el puente ni el relevo.
 2. **Segunda vía: el [conector MCP](#conector-mcp-para-otros-agentes).** Un agente de OpenCode usó `ver_estado` contra la App real. El MCP también pasó sus pruebas y una prueba con el cliente oficial de MCP.
@@ -549,7 +549,7 @@ Detalles de cómo se hicieron algunas pruebas. No cambian los resultados de arri
 Lo que la parte de arriba del README, hasta «Cómo funciona por dentro», dice sin commits, rutas ni segundos. Va en el orden de esas secciones.
 
 - **Captura de arriba:** tomada con `app/pruebas/capturar_pantallas.mjs` contra `app/pruebas/api_falsa.mjs`. La corrida del 10 de diciembre es `c02466`. Las figuras están en `app/backend/web/personaje/`.
-- **Estado:** la App de las tomas finales corre `ca9c3d3` (`ca9c3d38c34f98577f77b75b9cdfa1ebf42d6e66`), instalado el 12 de diciembre a las 4:44:57 a.m. Esa hora es el arranque que da `/salud`.
+- **Estado:** la App de las tomas finales corre `ca9c3d3` (`ca9c3d38c34f98577f77b75b9cdfa1ebf42d6e66`), instalado el 12 de diciembre a las 4:44:57 a.m. Esa hora es el arranque que da `/salud`. El cambio de `ver_cartel` es `effd583`, del 12 de diciembre a las 9:18:10 a.m., en `deska-cartel/acciones.mjs` y `deska-cartel/panel.json`.
 - **Qué entrega:**
   - El botón «Compartir» de cada post: `bab36db`; `app/backend/web/cuadrilla.js:792`, `:842`.
   - Tomas finales, las dos sobre `ca9c3d3`: los tamales son `20261212-8cc367a500dd65b4`, de 4:46:21 a 4:48:23 a.m., y la estética es `20261212-a318cc9fbac8c4b2`, de 4:49:50 a 4:52:11 a.m.
