@@ -7,7 +7,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import QRCode from 'qrcode';
 import {
-  correr, exigir, texto, validarNegocio, esc, abrirChrome, palabras, rutaLocal, escribirArchivo, identidad, selloCss, formaSello, sello, papelPicado, numeroLegible, precioTexto, escHora,
+  correr, exigir, texto, validarNegocio, esc, conChrome, palabras, rutaLocal, escribirArchivo, identidad, selloCss, formaSello, sello, papelPicado, numeroLegible, precioTexto, escHora,
 } from '../lib/comun.mjs';
 
 const PRECIOS_EN_CARTEL = 3;
@@ -75,21 +75,19 @@ correr(async (entrada) => {
   const svgQr = await QRCode.toString(url, { type: 'svg', errorCorrectionLevel: 'M', margin: 3, color: { dark: '#000000', light: '#ffffff' } });
   const html = htmlCartel(negocio, url, svgQr);
 
-  const navegador = await abrirChrome();
-  try {
-    const pagina = await navegador.newPage({ viewport: { width: 816, height: 1056 }, deviceScaleFactor: 2 });
-    await pagina.setContent(html, { waitUntil: 'load' });
+  // Cada paso con Chrome tiene su tope (conChrome): un Chrome trabado ya no cuelga el encargo.
+  await conChrome('El cartel', async (navegador, paso) => {
+    const pagina = await paso(navegador.newPage({ viewport: { width: 816, height: 1056 }, deviceScaleFactor: 2 }));
+    await paso(pagina.setContent(html, { waitUntil: 'load' }));
     // Un nombre, un eslogan o un horario largos no caben con las letras grandes: el nombre baja de 2 en 2 pt (hasta
     // 30 pt) antes que los precios, el WhatsApp o el QR, que son lo que se lee de lejos y lo que se escanea.
-    await pagina.evaluate(() => {
+    await paso(pagina.evaluate(() => {
       const marco = document.querySelector('.marco');
       const h1 = document.querySelector('h1');
       for (let pt = parseFloat(getComputedStyle(h1).fontSize) * 0.75; marco.scrollHeight > marco.clientHeight + 1 && pt > 30; pt -= 2) h1.style.fontSize = `${pt - 2}pt`;
-    });
-    escribirArchivo(pdf, await pagina.pdf({ format: 'Letter', printBackground: true, preferCSSPageSize: true }), 'El PDF');
-    escribirArchivo(pngVista, await pagina.screenshot(), 'La vista del cartel');
-  } finally {
-    await navegador.close();
-  }
+    }));
+    escribirArchivo(pdf, await paso(pagina.pdf({ format: 'Letter', printBackground: true, preferCSSPageSize: true })), 'El PDF');
+    escribirArchivo(pngVista, await paso(pagina.screenshot()), 'La vista del cartel');
+  });
   return { pdf, png_vista: pngVista };
 });

@@ -8,7 +8,7 @@
 import { mkdirSync, existsSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import {
-  correr, exigir, texto, validarNegocio, esc, precioTexto, abrirChrome, palabras, rutaLocal, leerArchivo, escribirArchivo,
+  correr, exigir, texto, validarNegocio, esc, precioTexto, conChrome, palabras, rutaLocal, leerArchivo, escribirArchivo,
   paleta, numeroLegible, identidad, selloCss, formaSello, adornoCss, sello, productosDelPost, postDeLugar, escHora, barrio,
 } from '../lib/comun.mjs';
 
@@ -185,21 +185,20 @@ correr(async (entrada) => {
     return { html: diseñoProducto(negocio, urlCorta, x), texto: t.producto(x) };
   };
 
-  const posts = [];
-  const navegador = await abrirChrome();
-  try {
-    const pagina = await navegador.newPage({ viewport: { width: 1080, height: 1080 }, deviceScaleFactor: 1 });
+  // Cada paso con Chrome tiene su tope (conChrome): un Chrome trabado ya no cuelga el encargo.
+  const posts = await conChrome('Los posts', async (navegador, paso) => {
+    const lista = [];
+    const pagina = await paso(navegador.newPage({ viewport: { width: 1080, height: 1080 }, deviceScaleFactor: 1 }));
     for (let i = 0; i < cantidad; i++) {
       const { html, texto: txt } = pieza(i);
-      await pagina.setContent(`<!doctype html><html lang="es"><head><meta charset="utf-8"></head><body>${html}</body></html>`, { waitUntil: 'load' });
+      await paso(pagina.setContent(`<!doctype html><html lang="es"><head><meta charset="utf-8"></head><body>${html}</body></html>`, { waitUntil: 'load' }));
       const png = join(carpeta, `post-${i + 1}.png`);
-      escribirArchivo(png, await pagina.screenshot(), `La imagen del post ${i + 1}`);
+      escribirArchivo(png, await paso(pagina.screenshot()), `La imagen del post ${i + 1}`);
       escribirArchivo(join(carpeta, `post-${i + 1}.txt`), txt + '\n', `El texto del post ${i + 1}`);
-      posts.push({ png, texto: txt });
+      lista.push({ png, texto: txt });
     }
-  } finally {
-    await navegador.close();
-  }
+    return lista;
+  });
   // portada_productos queda en la salida por el contrato: la presentación ya no lleva lista de productos, así que es 0.
   return { posts, portada_productos: 0 };
 });

@@ -567,3 +567,34 @@ export async function abrirChrome() {
     throw new Error('No pude abrir Google Chrome. Instálalo o pon su ruta en CUADRILLA_CHROME. Detalle: ' + String(e.message).split('\n')[0]);
   }
 }
+
+// Núcleo r10 y Páginas r6 (entregas/nucleo-r12.md): cada paso con Chrome (abrirlo, abrir la página, dibujar y
+// capturar) tiene su tope, como la imagen para compartir de armar_pagina. Si uno se pasa, se cierra ese Chrome y se
+// intenta una vez más con uno nuevo; si vuelve a pasarse, la herramienta falla con un error claro en vez de colgar el
+// encargo. close() tiene 5 s; si Chrome ni así responde, o si ni terminó de abrir, Playwright lo mata cuando la
+// herramienta termina (su manejador de 'exit'). trabajo(navegador, paso) envuelve cada espera en paso().
+export const TOPE_CHROME_MS = Number(process.env.CUADRILLA_TOPE_CHROME_MS) || 30000; // la variable es solo para las pruebas
+class TopeChrome extends Error {}
+export async function conChrome(que, trabajo) {
+  for (let intento = 1; intento <= 2; intento++) {
+    const relojes = new Set();
+    const paso = (promesa) => {
+      let reloj;
+      const tope = new Promise((_, no) => { reloj = setTimeout(() => no(new TopeChrome()), TOPE_CHROME_MS); relojes.add(reloj); });
+      return Promise.race([promesa, tope]).finally(() => { clearTimeout(reloj); relojes.delete(reloj); });
+    };
+    const abriendo = abrirChrome();
+    let navegador = null;
+    const corriendo = (async () => { navegador = await paso(abriendo); return trabajo(navegador, paso); })();
+    try {
+      return await corriendo;
+    } catch (e) {
+      if (!(e instanceof TopeChrome)) throw e;
+    } finally {
+      for (const r of relojes) clearTimeout(r);
+      if (navegador) await Promise.race([navegador.close().catch(() => {}), new Promise((s) => setTimeout(s, 5000))]);
+      else abriendo.then((b) => b.close().catch(() => {}), () => {});
+    }
+  }
+  throw new Error(`${que}: Chrome no respondió en ${TOPE_CHROME_MS / 1000} s, dos veces. Vuelve a intentarlo.`);
+}
