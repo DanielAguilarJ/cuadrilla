@@ -31,7 +31,7 @@ Don Beto es el revisor: revisa cada pieza con su lupa y le pone su sello de «Re
 
 <sub>Captura de la pantalla de la App del 11 de diciembre, tomada contra la API falsa de las pruebas, con un WhatsApp ficticio. La corrida real del 10 de diciembre es de antes de las figuras; las tomas finales del 12 de diciembre ya las tienen.</sub>
 
-Las tomas finales son del 12 de diciembre, con la App instalada a las 4:44 a.m. Qué versión es y qué cambió después está en [Notas](#notas).
+Las tomas finales son del 12 de diciembre, con la App instalada a las 4:44 a.m. Qué versión es y qué arreglos llegaron después al código está en [Notas](#notas).
 
 ## Qué entrega
 
@@ -73,11 +73,12 @@ Cada negocio recibe su propia identidad, y su página, su cartel y sus posts la 
 
 <sub>Páginas armadas con `armar_pagina`, con datos inventados para las pruebas y WhatsApp ficticio. La de Tamales y la de la panadería quedan en un café parecido; cambian el acomodo, las letras, el adorno y el sello.</sub>
 
-Lo que está probado: en una prueba con 13 negocios parecidos (taquerías con el mismo menú, estéticas con los mismos servicios, plomerías con nombres casi iguales), ninguna identidad se repite, y dos negocios de la misma familia comparten 2 de las 5 piezas como mucho. El mismo negocio escrito de otra forma da la misma identidad.
+Lo que está probado: en una prueba con 13 negocios parecidos (taquerías con el mismo menú, estéticas con los mismos servicios, plomerías con nombres casi iguales), ninguna identidad se repite, y dos negocios de la misma familia comparten 2 de las 5 piezas como mucho. El mismo negocio escrito de otra forma da la misma identidad. La prueba «registro de identidades» arma 120 tamalerías inventadas: sin registro, algunas repiten identidad; con registro, ninguna, y los Tamales Doña Chayo de las pruebas conservan la suya.
 
 Lo que no está garantizado:
 
-- **No hay un registro de las identidades ya dadas**, así que dos negocios de la misma familia pueden repetirla o parecerse mucho. Los Tamales Doña Chayo de las pruebas y unas gorditas comparten 3 de las 5 piezas (paleta, acomodo y sello) y en el celular se ven casi iguales a primera vista. En 100 negocios inventados por familia salieron de 92 a 97 identidades distintas. Para garantizarlo, el motor tendría que guardar las que ya dio.
+- **Dos negocios ya no repiten identidad en una misma instalación, pero pueden parecerse.** En el código de después de las tomas, el motor guarda las identidades que dio en `identidades.json`, en la carpeta de datos de la App. Si un negocio nuevo saldría igual que otro, recibe otra, siempre la misma para los mismos datos. El mismo negocio, si repite, conserva la suya aunque cambie su menú. Pueden compartir hasta 4 de las 5 piezas: los Tamales Doña Chayo de las pruebas y unas gorditas comparten 3 (paleta, acomodo y sello) y en el celular se ven casi iguales a primera vista. El registro no conoce los negocios de antes de esta versión ni los de otra Mac.
+- **La App de las tomas finales no tiene ese registro.** Ahí dos negocios de la misma familia pueden repetir identidad: en 100 negocios inventados por familia salieron de 92 a 97 identidades distintas.
 - **Las letras son las de la Mac.** Quien visite la página desde Android o Windows ve las letras de respaldo, así que ahí dos negocios con letras distintas pueden verse con la misma.
 - **Las páginas publicadas antes de este cambio conservan su diseño:** la demo del 10 de diciembre y la toma de respaldo del 12. Las dos tomas finales ya tienen su identidad.
 
@@ -144,7 +145,7 @@ Cuando algo sale mal, el motor no deja nada a medias:
 
 - **Un encargo que falla quita su página de internet** y lo dice en el motivo. Si no se pudo quitar, dice que sigue publicada y qué le faltó. Ninguna tarea se queda en «trabajando» ni en «revisando». `cuadrilla-demo-tamales` nunca se borra.
 - **Una pieza devuelta que vuelve idéntica no gasta más rondas:** el encargo falla con «El revisor devolvió tus publicaciones y al rehacerlas salieron iguales. Dejamos de intentarlo, porque otra vuelta no las iba a cambiar.»
-- **Un precio «desde $450» no se guarda como si fuera fijo.** El plan no se guarda hasta que la persona dé un precio fijo, o hasta que la descripción del producto diga «Desde $450»; el jefe le pregunta una vez. La página y el comprobante dicen «Desde $450», pero el cartel, el post de precios, el mensaje de WhatsApp y la lista de precios de la App todavía dicen «$450».
+- **Un precio «desde $450» no se guarda como si fuera fijo.** El plan no se guarda hasta que la persona dé un precio fijo, o hasta que la descripción del producto diga «Desde $450»; el jefe le pregunta una vez. La página y el comprobante dicen «Desde $450». En el código de después de las tomas, también el cartel, el post de precios (imagen y texto), el mensaje de WhatsApp y la lista de precios del comprobante en la App, con pruebas de las herramientas y de las pantallas. No se ha visto con un modelo real. La App de las tomas finales no lo tiene: ahí el cartel, el post de precios, el mensaje de WhatsApp y la lista de precios de la App dicen «$450».
 - **El comprobante dice de dónde salió cada precio:** «El revisor leyó $25 en tu menú» o, si lo dio la persona al responder, «Tú nos dijiste $45».
 - **Si Kiro frena un turno por velocidad**, el motor espera un minuto y lo repite una sola vez. Con el límite mensual no reintenta: el encargo queda en pausa y la pantalla lo dice.
 
@@ -237,6 +238,8 @@ node --test puente/test/*.test.mjs relevo/test/relevo.test.mjs mcp/test/mcp.test
 ```
 
 La última vuelta completa, una suite a la vez, fue el 12 de diciembre de 4:17 a 4:27 a.m. sobre `c1f5e71`: Python 152 de 152, pantallas 78, dictado 19 de 19, herramientas 43 con 1 saltada, panel de Deska 60, Cuadrilla Cartel 15, puente 7 (8 desde `2e615bc`), relevo 6, conector 6, y la prueba simulada «todo bien», con 54 comprobaciones. Sobre la punta de las herramientas (`ca9c3d3`), `npm test` dio 45 y 1 saltada, sin fallas. Las cifras van a cambiar; el resultado que vale es el que imprime cada comando.
+
+El 12 de diciembre, de 9:19 a 10:06 a.m., sobre `efa3ac1`, `5be9f2b` y `6346917`, una suite a la vez: herramientas 48 con 1 saltada, pantallas 79, Python 154 de 154, guion del personaje 33, la copia de Cuadrilla Cartel 4, y la prueba simulada «todo bien», con 51 comprobaciones. El resto de las suites no se volvió a correr.
 
 Para un encargo real contra la App que ya está corriendo, que consume turnos de agente y publica:
 
@@ -486,9 +489,9 @@ El 11 de diciembre, de 12:29 a 12:41, hora de México, corrimos cuatro encargos 
 Lo que quedó de cada falla del 11 de diciembre:
 
 - **Arregladas:** el post 3 del servicio, el que daba «casi en blanco», pasó la prueba de los posts a la primera (t5). El comprobante de la estética ya no dice «y cuánto dura» sin duraciones, y la página no inventa ninguna (t5). En t6, el comprobante dice «Tú nos dijiste $45» de los precios que dio la persona, y «El revisor leyó $… en tu menú» de los otros 3.
-- **A medias, y se queda así:** el precio «desde $450» (t5). El jefe preguntó qué precio poner, y la página y el comprobante dicen «Desde $450». Pero el cartel, el post de precios, el mensaje de WhatsApp y la lista de precios de la App dicen «$450». No lo vamos a arreglar antes del cierre.
+- **Arreglado en el código después de las tomas:** el precio «desde $450» (t5). El jefe preguntó qué precio poner, y la página y el comprobante dicen «Desde $450». En la toma, el cartel, el post de precios, el mensaje de WhatsApp y la lista de precios de la App decían «$450». Desde `efa3ac1` dicen «desde», con sus pruebas. No se repitió con un modelo real, y la App de las tomas (`ca9c3d3`) no lo tiene.
 - **Sin probar con un modelo real:** que un encargo que falla quite su página o avise que sigue publicada (`8a7e163`), porque esta vez nada falló; solo lo cubren las pruebas del motor. En t6 no se repitieron dos fallas: el freno de Kiro por velocidad, así que su reintento (`67158d3`) no se puso a prueba, y el rastro leído justo al terminar al que le faltaba el último turno.
-- **Algo nuevo que se vio:** en la estética, mientras revisa, la App dice «Don Beto vuelve a leer tu menú con su lupa (4 productos)», aunque no hubo foto ni menú. El resumen de la tarea sí dice «tu mensaje».
+- **Algo nuevo que se vio:** en la estética, mientras revisa, la App dice «Don Beto vuelve a leer tu menú con su lupa (4 productos)», aunque no hubo foto ni menú. El resumen de la tarea sí dice «tu mensaje». Desde `6346917`, sin foto dice «tu mensaje» y en un servicio cuenta «servicios»; lo cubre la prueba del guion, no un encargo real.
 
 Las otras dos trampas preparadas, un precio distinto al de la foto y un negocio sin WhatsApp, no se corrieron. Cómo se grabó la estética está en [Notas](#notas).
 
@@ -503,8 +506,8 @@ Las otras dos trampas preparadas, un precio distinto al de la foto y un negocio 
 - **Un encargo a la vez**. El pool tiene dos turnos concurrentes por omisión. En la corrida `c02466`, cartel y redes ocuparon esos dos lugares mientras esperaban la URL, y la página tardó unos cinco minutos en empezar. Desde `4de19ac` la página va primero y el cartel y los posts esperan sin ocupar lugar. La corrida del 10 de diciembre es de antes de ese cambio.
 - **No hay memoria entre encargos ni «aprendizaje»**. El estado, las devoluciones y los comprobantes se guardan por encargo. Nada cambia automáticamente el siguiente trabajo.
 - **El panel y el MCP no sustituyen a la App para la foto**. El panel no adjunta foto. El MCP toma texto y, si ya se conoce, WhatsApp. Dentro de una tarea de Deska, del MCP solo se probó `ver_estado`, y de «Cuadrilla Cartel», `armar_cartel`.
-- **La identidad por negocio no es única garantizada.** Dos negocios pueden repetirla o parecerse mucho: lo explica [Cada negocio con su identidad](#cada-negocio-con-su-identidad).
-- **Un precio «desde» solo llega completo a la página y al comprobante.** El cartel, el post de precios, el mensaje de WhatsApp y la lista de precios de la App lo dicen sin el «desde». Está en [Lo probamos con trampas](#lo-probamos-con-trampas).
+- **La identidad por negocio es única solo dentro de una instalación.** Dos negocios no la repiten, pero pueden parecerse, y otra Mac no sabe cuáles ya se dieron: lo explica [Cada negocio con su identidad](#cada-negocio-con-su-identidad). La App de las tomas finales (`ca9c3d3`) no tiene el registro, así que ahí sí pueden repetirla.
+- **Un precio «desde» llega a la página, el comprobante, el cartel, los posts y el mensaje de WhatsApp desde `efa3ac1`**, pero la ficha «Tus servicios» de la App y el panel de Deska todavía lo dicen sin el «desde». No se ha visto con un modelo real. En la App de las tomas finales (`ca9c3d3`) solo llega a la página y al comprobante. Está en [Lo probamos con trampas](#lo-probamos-con-trampas).
 - **El dictado usa la voz del navegador** (Chrome o Safari, en español de México; `app/backend/web/cuadrilla.js:128-147`). Está probado con un reconocedor de voz falso, no con la voz de una persona. Si el navegador no lo tiene, el botón «Dictar» no aparece; si falla, la App dice qué pasó y se escribe con el teclado.
 - **«Compartir» no se ha probado en un celular de verdad.** Las pruebas usan un «compartir» falso en Chrome. En Safari, copiar el texto después de compartir puede fallar sin aviso.
 - **La instalación en otra Mac y la prueba con una persona no programadora están por probar**. No las damos por hechas.
@@ -554,6 +557,11 @@ Lo que la parte de arriba del README, hasta «Cómo funciona por dentro», dice 
 
 - **Captura de arriba:** tomada con `app/pruebas/capturar_pantallas.mjs` contra `app/pruebas/api_falsa.mjs`. La corrida del 10 de diciembre es `c02466`. Las figuras están en `app/backend/web/personaje/`.
 - **Estado** (el párrafo que estaba arriba, tal cual): «Deskathon, 12 de diciembre de 2026. La rama de integración y por defecto es `nucleo`, y ya trae todo: la App, las herramientas, los dos paneles de Deska, el puente, el relevo y el conector MCP. El ejemplo que usamos es «quiero vender mis tamales en línea». Las tomas finales se grabaron con la versión de la App instalada el 12 de diciembre a las 4:44 a.m. Después de esa versión, en `nucleo` solo cambiaron `puente/`, el panel Cuadrilla Cartel (su acción `ver_cartel` ahora también da en texto cada producto con su precio), este README y sus imágenes.»
+- **Lo que llegó después, también en el código:** de 9:52 a 10:04 a.m. del 12 de diciembre entraron a `nucleo` tres arreglos, aprobados por el coordinador a las 10:07:
+  - `efa3ac1`: un precio «desde» dice «desde» en el cartel, el post de precios, el mensaje de WhatsApp y la lista de precios del comprobante en la App.
+  - `5be9f2b`: el registro de identidades por instalación.
+  - `6346917`: Don Beto dice «tu menú» solo si el encargo traía foto.
+  - La App de las tomas finales sigue en `ca9c3d3` y no tiene ninguno de los tres. Ninguno se ha visto con un modelo real.
 - **La versión de la App:** la App de las tomas finales corre `ca9c3d3` (`ca9c3d38c34f98577f77b75b9cdfa1ebf42d6e66`), instalado el 12 de diciembre a las 4:44:57 a.m. Esa hora es el arranque que da `/salud`. El cambio de `ver_cartel` es `effd583`, del 12 de diciembre a las 9:18:10 a.m., en `deska-cartel/acciones.mjs` y `deska-cartel/panel.json`.
 - **Qué entrega:**
   - El botón «Compartir» de cada post: `bab36db`; `app/backend/web/cuadrilla.js:792`, `:842`.
@@ -565,6 +573,7 @@ Lo que la parte de arriba del README, hasta «Cómo funciona por dentro», dice 
   - La prueba de los 13 negocios parecidos es `r6 firmas`.
   - Entró en `27bd45c`, `2577b42` y `c1f5e71`, y las cuatro páginas de la imagen se armaron sobre `c1f5e71`.
   - La toma de respaldo del 12 es `61d1c6f9`, y las tomas finales, que ya tienen la identidad, son de `ca9c3d3`.
+  - El registro de identidades entró en `5be9f2b`: `herramientas/lib/comun.mjs:268-327` (`candidata()`, `leerRegistro()`, `guardarRegistro()`, `claveRegistrada()` e `identidad()`), con la variable `CUADRILLA_REGISTRO_IDENTIDADES` que pone `app/backend/herramientas.py:113-116` y el archivo que fija `app/backend/hooks.py:82-83`. Su prueba es «registro de identidades» (`herramientas/pruebas/herramientas.test.mjs:671`). Que pueden compartir hasta 4 de las 5 piezas sale de `entregas/codigo-final.md`, fuera del repositorio.
 - **Cómo funciona por dentro:**
   - Los agentes están en `app/agents/jefe.json`, `app/agents/trabajador.json` y `app/agents/revisor.json`, y las diez herramientas en `app/app.json`. El backend las ejecuta desde `app/backend/herramientas.py`.
   - Estados, dos intentos por turno y tres rondas de revisión: `app/backend/motor.py:353-433`, `:515-568`.
@@ -577,7 +586,7 @@ Lo que la parte de arriba del README, hasta «Cómo funciona por dentro», dice 
   - Cuando algo sale mal: `8a7e163`, `4e4d4bf`, `a9741c5` y `67158d3`.
     - Quitar la página: `app/backend/motor.py:246-325`.
     - La pieza que vuelve idéntica: `motor.py:515-568`.
-    - El precio «desde»: `app/backend/validar.py:142`.
+    - El precio «desde»: `app/backend/validar.py:142`. El «desde» en el cartel, los posts, el mensaje de WhatsApp y la lista del comprobante entró en `efa3ac1`: `esDesde()` y `precioDe()` en `herramientas/lib/comun.mjs:505-516`, `herramientas/cartel_qr/index.mjs:58`, `herramientas/posts/index.mjs:88` y `:153`, y `app/backend/web/cuadrilla.js:461-463`. Sus pruebas son «r11 t5 falla 3» en `herramientas/pruebas/herramientas.test.mjs:807` y en `app/pruebas/pantallas.mjs:166`.
     - De dónde salió cada precio: `app/backend/comparar.py:207-208`.
     - El freno por velocidad: `motor.py:71-73`, en `_turno`.
     - Las pruebas: `app/pruebas/test_trampas_r6.py`.
