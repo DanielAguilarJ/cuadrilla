@@ -1,5 +1,9 @@
 # Cuadrilla
 
+![La cuadrilla de madera en su mesa de trabajo, con el letrero «Tamales Doña Chayo»: Chuy, el jefe; Lupe con la página; Toño con el cartel; Rosa con los posts, y Don Beto, el revisor. Cada pieza tiene el sello «Revisado». Al llegar el «¡Listo!», Chuy alza los brazos y cae papel picado.](docs/img/cuadrilla-grande.gif)
+
+<sub>Repetición del rastro real del encargo de las 4:46 a.m. del 12 de diciembre, el de Tamales Doña Chayo. Las acciones van en el orden real; la velocidad no es la real, y es una animación del módulo de las figuras, no una grabación en vivo.</sub>
+
 > Pides algo para tu negocio con tus palabras, escritas o dictadas, o mandas una foto de tu menú, y una cuadrilla de agentes te lo entrega terminado.
 >
 > Es para personas que venden y no programan: no hay tableros que aprender. Alguien con una Mac la instala una vez.
@@ -506,7 +510,7 @@ Las otras dos trampas preparadas, un precio distinto al de la foto y un negocio 
 - **Kiro Crew**, [github.com/kirodotdev/KiroCrew](https://github.com/kirodotdev/KiroCrew), licencia **Apache-2.0**, es una dependencia fijada al commit `c3f67348d86ae3b01079a37ac092bf1a1aeb8618`. No está copiado en este repositorio y no modificamos su núcleo. Su licencia y sus avisos se conservan en ese proyecto.
 - El código de Cuadrilla se escribió durante el Deskathon. El paquete `herramientas/package.json` declara licencia MIT. Las dependencias de las herramientas se instalan con npm y conservan sus licencias (`jsqr` Apache-2.0, `playwright-core` Apache-2.0, `pngjs` MIT, `qrcode` MIT, `wrangler` MIT o Apache-2.0). El único código de terceros copiado dentro del repo está en `deska-cartel/vendor/`: `jsQR.js` (Apache-2.0) y `qrcode.mjs` (MIT, con `dijkstrajs`, MIT), cada uno con su aviso de licencia al lado (`LICENSE-jsQR.txt`, `LICENSE-qrcode.txt`, `LICENSE-dijkstrajs.txt`). La vista previa de Deska se clona aparte desde `0xPasho/deska-panels-examples` (MIT); no forma parte de este repo.
 - Las páginas que genera `armar_pagina` usan fuentes del sistema, no cargan scripts, estilos ni imágenes de terceros y no incluyen formularios.
-- Las capturas de `docs/img/` están reducidas a 1200 px de ancho y no traen datos personales: los WhatsApp son ficticios y los negocios de prueba son inventados. `app-cuadrilla-trabajando.png` es de la App con la API falsa de las pruebas, e `identidad-cuatro-negocios.png` junta cuatro páginas de prueba de `armar_pagina`. Las demás son de la ventana de Deska: `deska-pregunta-del-jefe.png` y `deska-listo-8-de-8.png` del encargo `20261210-c1234e`, `deska-mcp-*.png` de la tarea de OpenCode del 10 de diciembre a las 7:28 p.m., y `deska-cartel-agente-12dic.png` de la tarea del 12 de diciembre a las 6:08 a.m.
+- Las capturas de `docs/img/` están reducidas a 1200 px de ancho y no traen datos personales: los WhatsApp son ficticios y los negocios de prueba son inventados. `cuadrilla-grande.gif`, el de arriba, es una repetición del rastro del encargo `20261212-8cc367a500dd65b4` con el módulo de las figuras (`demo.js`, a `?vel=2`), recortada a 1200 × 396 px. `app-cuadrilla-trabajando.png` es de la App con la API falsa de las pruebas, e `identidad-cuatro-negocios.png` junta cuatro páginas de prueba de `armar_pagina`. Las demás son de la ventana de Deska: `deska-pregunta-del-jefe.png` y `deska-listo-8-de-8.png` del encargo `20261210-c1234e`, `deska-mcp-*.png` de la tarea de OpenCode del 10 de diciembre a las 7:28 p.m., y `deska-cartel-agente-12dic.png` de la tarea del 12 de diciembre a las 6:08 a.m.
 
 ## Enlaces
 
