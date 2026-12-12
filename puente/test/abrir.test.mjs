@@ -133,6 +133,31 @@ test('un pedido del panel también cuenta como panel conectado (una Mac que empa
   }
 })
 
+// Deska r12, visto en la ventana: decía «vence a las 04:40 a.m..», con dos puntos, porque es-MX ya termina «a.m.».
+test('la página del código dice la hora como el panel, sin punto doble', async () => {
+  const datos = mkdtempSync(join(carpeta, 'e-'))
+  modo.usado = false
+  for (const [hora, minuto] of [[4, 40], [16, 5]]) {
+    const d = new Date()
+    d.setHours(hora, minuto, 0, 0)
+    if (d <= new Date()) d.setDate(d.getDate() + 1) // vigente
+    modo.expira = () => d.getTime()
+    const p = arrancar(datos, '')
+    try {
+      let html = ''
+      for (const fin = Date.now() + 9000; Date.now() < fin && !/vence a las/.test(html); await dormir(150)) {
+        html = await fetch(`http://127.0.0.1:${PAGINA}/`).then((r) => r.text()).catch(() => '')
+      }
+      const linea = (html.match(/<p>(Sirve una vez[^<]*)<\/p>/) || [])[1]
+      assert.ok(linea, 'la página dice cuándo vence el código')
+      assert.doesNotMatch(linea, /\.\.$/, `sin punto doble: «${linea}»`)
+      assert.match(linea, new RegExp(`vence a las ${hora % 12 || 12}:${String(minuto).padStart(2, '0')}\\s[ap]\\.\\s?m\\.$`), `«${linea}»`)
+    } finally {
+      await parar(p)
+    }
+  }
+})
+
 test('con PUENTE_ABRIR vacío no abre nada', async () => {
   const datos = mkdtempSync(join(carpeta, 'c-'))
   modo.usado = false

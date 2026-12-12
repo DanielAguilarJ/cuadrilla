@@ -315,6 +315,12 @@ function abrirPagina() {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
+// «4:40 a.m.» como la hora del panel. es-MX ya termina en punto con «a.m.»/«p.m.»: no se le pone otro (Deska r12).
+function venceA(fecha) {
+  const h = new Date(fecha).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })
+  return `Sirve una vez y vence a las ${h}${h.endsWith('.') ? '' : '.'}`
+}
+
 function pagina() {
   const vigente = estado.codigo && new Date(estado.expira) > new Date()
   const linea = (nombre, s) => `<li><b>${nombre}:</b> <span class="${s.ok ? 'ok' : 'mal'}">${esc(s.mensaje)}</span></li>`
@@ -326,7 +332,7 @@ function pagina() {
 <body><h1>Conectar Cuadrilla con Deska</h1>
 <p>Para conectar el panel de Deska, escribe este código en el panel:</p>
 <p class="codigo">${vigente ? esc(estado.codigo) : '—'}</p>
-<p>${vigente ? `Sirve una vez y vence a las ${esc(new Date(estado.expira).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }))}.` : 'No hay código vigente.'}</p>
+<p>${vigente ? esc(venceA(estado.expira)) : 'No hay código vigente.'}</p>
 <p><button id="nuevo" type="button">Pedir un código nuevo</button></p>
 <script>document.getElementById('nuevo').onclick = async () => {
   const r = await fetch('/codigo', { method: 'POST', headers: { 'x-cuadrilla-local': '1' } })
