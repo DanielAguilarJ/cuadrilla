@@ -373,7 +373,8 @@ export function validarNegocio(n) {
     // duracion: texto corto como «45 min». Si llega un número, son minutos.
     const duracion = typeof p.duracion === 'number' && Number.isFinite(p.duracion) ? `${p.duracion} min` : texto(p.duracion);
     exigir(duracion.length <= 30, `La duración de "${p.nombre}" es muy larga: usa un texto corto, como «45 min».`);
-    return { nombre: texto(p.nombre), precio, descripcion: texto(p.descripcion), foto: texto(p.foto), duracion };
+    const desde = esDesde(precio, typeof p.precio === 'string' ? p.precio : '', p.descripcion);
+    return { nombre: texto(p.nombre), precio, desde, descripcion: texto(p.descripcion), foto: texto(p.foto), duracion };
   });
   return {
     tipo,
@@ -442,14 +443,33 @@ export function precioTexto(p) {
   return '$' + (Number.isInteger(p) ? conMiles : `${conMiles}.${centavos}`);
 }
 
+// Un precio «desde» (revision/r11-tomas-finales.md, t5 falla 3). El motor solo acepta «desde $450» si el jefe lo
+// escribe en la descripción del producto («Desde $450, depende del largo del cabello.»), así que el producto es
+// «desde» si su descripción lo dice con ese mismo precio, o si su precio llegó escrito así. Las mismas formas que
+// _DESDE en app/backend/validar.py: «desde $450», «a partir de 450», «$450 en adelante», «300 o más».
+const DESDE = /\b(?:desde|a ?partir de)\s*\$?\s*(\d[\d.,]*\d|\d)|(\d[\d.,]*\d|\d)\s*(?:pesos\s*|mxn\s*)?(?:en adelante|o mas)\b/g;
+export function esDesde(precio, ...textos) {
+  return textos.some((t) => [...normal(t).matchAll(DESDE)].some((m) => {
+    const d = decimalDe(m[1] || m[2]);
+    return d !== null && Math.abs(Number(d) - precio) < 0.005;
+  }));
+}
+
+// El precio como lo dice cada pieza: «$450», o «Desde $450» si no es fijo (al empezar un renglón) y «desde $450»
+// dentro de una frase. El cartel, los posts, el mensaje de WhatsApp y comprobar usan este.
+export function precioDe(producto, inicio = true) {
+  const t = precioTexto(producto.precio);
+  return producto.desde ? `${inicio ? 'Desde' : 'desde'} ${t}` : t;
+}
+
 export function mensajePedido(negocio, producto) {
   if (negocio.tipo === 'servicio') {
     if (!producto) return `Hola, ${negocio.nombre}. Quiero agendar una cita.`;
-    return `Hola, ${negocio.nombre}. Quiero agendar una cita para: ${producto.nombre} (${precioTexto(producto.precio)}). ¿Qué días y horarios tienen libres?`;
+    return `Hola, ${negocio.nombre}. Quiero agendar una cita para: ${producto.nombre} (${precioDe(producto, false)}). ¿Qué días y horarios tienen libres?`;
   }
   // r6-paginas 3: termina en «Cantidad: » y WhatsApp deja el cursor al final, así el cliente solo escribe el número.
   if (!producto) return `Hola, ${negocio.nombre}. Quiero pedir: `;
-  return `Hola, ${negocio.nombre}. Quiero pedir: ${producto.nombre} (${precioTexto(producto.precio)}). Cantidad: `;
+  return `Hola, ${negocio.nombre}. Quiero pedir: ${producto.nombre} (${precioDe(producto, false)}). Cantidad: `;
 }
 
 // Los productos que el TEXTO del post i (desde 0) lleva con su precio. posts arma los textos con esta regla y

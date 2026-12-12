@@ -8,7 +8,7 @@
 import { mkdirSync, existsSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import {
-  correr, exigir, texto, validarNegocio, esc, precioTexto, conChrome, palabras, rutaLocal, leerArchivo, escribirArchivo,
+  correr, exigir, texto, validarNegocio, esc, precioTexto, precioDe, conChrome, palabras, rutaLocal, leerArchivo, escribirArchivo,
   paleta, numeroLegible, identidad, selloCss, formaSello, adornoCss, sello, productosDelPost, postDeLugar, escHora, barrio,
 } from '../lib/comun.mjs';
 
@@ -85,7 +85,7 @@ li i{flex:1}
 li b{color:${p.precio};font-size:${fila + 4}px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pie{margin-top:auto;padding-top:26px}</style>
 <div class="c"><div class="cabeza"><p class="marca">${sello('sello', n)}<span>${esc(n.nombre)}</span></p><h2 class="t">${w.tituloLista}</h2></div>
-<ul>${lista.map((x) => `<li><span>${esc(x.nombre)}${n.tipo === 'servicio' && x.duracion ? ` <small>${esc(x.duracion)}</small>` : ''}</span><i></i><b>${esc(precioTexto(x.precio))}</b></li>`).join('')}</ul>
+<ul>${lista.map((x) => `<li><span>${esc(x.nombre)}${n.tipo === 'servicio' && x.duracion ? ` <small>${esc(x.duracion)}</small>` : ''}</span><i></i><b>${esc(precioDe(x))}</b></li>`).join('')}</ul>
 <div class="pie"><p class="chico">${w.llamado}</p><p class="url">${esc(url)}</p></div></div>`;
 }
 
@@ -126,12 +126,13 @@ ${selloCss('sello', p, { tam: 56, forma: formaSello(identidad(n)), fondo: p.camp
 .f{width:100%;height:400px;object-fit:cover;border-radius:16px;margin-top:30px}
 h2{font-size:${foto ? 80 : tamNombre(x.nombre, 120)}px;line-height:1.02;margin-top:${foto ? 30 : 'auto'};text-wrap:balance}
 .precio{font-weight:800;color:${p.precio};font-size:${foto ? 84 : 150}px;line-height:1;margin-top:22px;font-variant-numeric:tabular-nums}
+.precio small{font-size:.45em}
 .dur{font-size:40px;font-weight:700;color:${p.suave};margin-top:14px}
 .d{font-size:34px;color:${p.suave};margin-top:14px;line-height:1.3}
 .pie{margin-top:auto;padding-top:26px;border-top:2px solid ${p.tinta}}</style>
 <div class="c"><p class="marca">${sello('sello', n)}<span>${esc(n.nombre)}</span></p>
 ${foto ? `<img class="f" src="${foto}" alt="">` : ''}
-<h2 class="t">${esc(x.nombre)}</h2><p class="precio">${esc(precioTexto(x.precio))}</p>${dur ? `<p class="dur">Dura ${esc(x.duracion)}</p>` : ''}${x.descripcion ? `<p class="d">${esc(x.descripcion)}</p>` : ''}
+<h2 class="t">${esc(x.nombre)}</h2><p class="precio">${x.desde ? '<small>Desde</small> ' : ''}${esc(precioTexto(x.precio))}</p>${dur ? `<p class="dur">Dura ${esc(x.duracion)}</p>` : ''}${x.descripcion ? `<p class="d">${esc(x.descripcion)}</p>` : ''}
 <div class="pie" style="${foto ? '' : 'margin-top:60px'}"><p class="chico">${w.llamado}</p><p class="url">${esc(url)}</p></div></div>`;
 }
 
@@ -149,7 +150,7 @@ function textos(n, url, extra) {
   // plantilla de redes; negocio.etiquetas se sigue aceptando (el contrato no cambia) y ya no se usa.
   void extra;
   const tags = etiqueta(n.nombre).length > 1 ? etiqueta(n.nombre) : '';
-  const linea = (x) => `${x.nombre}${servicio && x.duracion ? ` (${x.duracion})` : ''}: ${precioTexto(x.precio)}`;
+  const linea = (x) => `${x.nombre}${servicio && x.duracion ? ` (${x.duracion})` : ''}: ${precioDe(x, false)}`;
   const como = servicio ? 'Agenda tu cita por WhatsApp' : 'Haz tu pedido por WhatsApp';
   const presentacion = punto(`${n.nombre}${n.eslogan ? `: ${n.eslogan}` : ''}`);
   const datos = [n.horario && `Horario: ${n.horario}`, n.direccion && `Dónde estamos: ${n.direccion}`].filter(Boolean).join('\n');

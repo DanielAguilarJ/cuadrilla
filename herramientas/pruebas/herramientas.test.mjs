@@ -735,6 +735,65 @@ test('servicio: cartel, posts y comprobar en verde con la estética', async () =
   assert.match(json.comprobante.find((x) => x.prueba === 'Servicios y precios').evidencia, /y cuánto dura \(por ejemplo Corte de dama a \$180, 45 min\)/);
 });
 
+// Cuántos pixeles cambian entre dos PNG del mismo tamaño.
+function pixelesDistintos(a, b) {
+  const [x, y] = [PNG.sync.read(readFileSync(a)), PNG.sync.read(readFileSync(b))];
+  assert.equal(`${x.width}x${x.height}`, `${y.width}x${y.height}`);
+  let n = 0;
+  for (let i = 0; i < x.data.length; i += 4) if (x.data.readUInt32BE(i) !== y.data.readUInt32BE(i)) n++;
+  return n;
+}
+
+test('r11 t5 falla 3: un precio «desde» dice «desde» en el cartel, el post de precios y el mensaje de WhatsApp, y comprobar lo acepta', async () => {
+  // Como lo deja el motor: el precio es el número y la descripción dice el «desde» (app/backend/validar.py, desde_sin_aclarar).
+  const conDesde = { ...ESTETICA, productos: ESTETICA.productos.map((p) => (p.nombre === 'Tinte completo' ? { ...p, descripcion: 'Desde $650, depende del largo del cabello.' } : p)) };
+  const n = validarNegocio(conDesde);
+  assert.deepEqual(n.productos.map((p) => p.desde), [false, false, true, false, false]);
+  assert.ok(!validarNegocio(ESTETICA).productos.some((p) => p.desde), 'sin «desde» ningún precio cambia');
+  const uno = (p) => validarNegocio({ ...ESTETICA, productos: [{ nombre: 'Tinte', ...p }] }).productos[0].desde;
+  assert.equal(uno({ precio: 'desde $450' }), true);
+  assert.equal(uno({ precio: 450, descripcion: '$450 en adelante, según el largo.' }), true);
+  assert.equal(uno({ precio: 450, descripcion: 'Desde $300 el corto, $450 el largo.' }), false, 'el «desde» es de otro precio');
+  assert.equal(uno({ precio: 450, descripcion: 'Con la misma receta desde 1990.' }), false);
+  assert.equal(mensajePedido(n, n.productos[2]), 'Hola, Estética Lupita. Quiero agendar una cita para: Tinte completo (desde $650). ¿Qué días y horarios tienen libres?');
+  assert.equal(mensajePedido(n, n.productos[0]), 'Hola, Estética Lupita. Quiero agendar una cita para: Corte de dama ($180). ¿Qué días y horarios tienen libres?');
+  const pastel = validarNegocio({ ...DEMO, productos: [{ nombre: 'Pastel', precio: 300, descripcion: 'A partir de $300, según el tamaño.' }] });
+  assert.equal(mensajePedido(pastel, pastel.productos[0]), 'Hola, Tamales Doña Chayo. Quiero pedir: Pastel (desde $300). Cantidad: ');
+
+  // La página: el botón del tinte manda «(desde $650)».
+  const a = await herramienta('armar_pagina', { negocio: conDesde, carpeta_salida: join(tmp, 'sitio-desde') });
+  assert.equal(a.codigo, 0, JSON.stringify(a.json));
+  const html = readFileSync(join(a.json.carpeta, 'index.html'), 'utf8');
+  assert.ok(html.includes(encodeURIComponent('Tinte completo (desde $650).')), 'el WhatsApp del tinte dice «desde»');
+  assert.ok(html.includes(encodeURIComponent('Corte de dama ($180).')));
+  const url = urlLocal.replace('/sitio/', '/sitio-desde/');
+
+  // El cartel y el post de precios cambian solo por el «desde»: la descripción no sale en ninguno de los dos.
+  const cartel = {};
+  const posts = {};
+  for (const [k, negocio] of [['desde', conDesde], ['fijo', ESTETICA]]) {
+    cartel[k] = await herramienta('cartel_qr', { negocio, url, ruta_pdf: join(tmp, `cartel-${k}`, 'cartel.pdf') });
+    assert.equal(cartel[k].codigo, 0, JSON.stringify(cartel[k].json));
+    posts[k] = await herramienta('posts', { negocio, url, carpeta_salida: join(tmp, `posts-${k}`), cantidad: k === 'desde' ? 6 : 2 });
+    assert.equal(posts[k].codigo, 0, JSON.stringify(posts[k].json));
+  }
+  assert.ok(pixelesDistintos(cartel.desde.json.png_vista, cartel.fijo.json.png_vista) > 500, 'el cartel del tinte dice «Desde $650»');
+  assert.ok(pixelesDistintos(posts.desde.json.posts[1].png, posts.fijo.json.posts[1].png) > 500, 'la imagen del post de precios dice «Desde $650»');
+  const p = posts.desde.json.posts;
+  assert.match(p[1].texto, /\n• Tinte completo \(2 h\): desde \$650\n/);
+  assert.match(p[1].texto, /\n• Corte de dama \(45 min\): \$180\n/);
+  assert.match(p[5].texto, /^Tinte completo \(2 h\): desde \$650\. Desde \$650, depende del largo del cabello\.\n/);
+
+  // comprobar acepta las piezas con «desde» y rechaza un post que lo pierde.
+  const ok = await herramienta('comprobar', { negocio: conDesde, url, pdf: cartel.desde.json.pdf, posts: p });
+  assert.deepEqual(ok.json.comprobante.filter((x) => x.resultado !== 'ok'), []);
+  assert.equal(ok.json.todo_ok, true);
+  const sinDesde = p.map((x, i) => (i === 1 ? { ...x, texto: x.texto.replace(': desde $650', ': $650') } : x));
+  const mal = await herramienta('comprobar', { negocio: conDesde, url, pdf: cartel.desde.json.pdf, posts: sinDesde, piezas: ['posts'] });
+  assert.equal(mal.json.todo_ok, false);
+  assert.match(JSON.stringify(mal.json.comprobante), /dice «Tinte completo» a \$650 y debe decir desde \$650/);
+});
+
 test('comprobar: una página con precios cambiados o con CSS de otro sitio da todo_ok false', async () => {
   // Parte de la página buena de Tamales (la arma la prueba de armar_pagina) y la altera.
   const buena = readFileSync(join(tmp, 'sitio', 'index.html'), 'utf8');

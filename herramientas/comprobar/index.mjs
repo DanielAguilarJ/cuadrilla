@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import {
-  correr, exigir, texto, validarNegocio, palabras, precioTexto, abrirChrome, exigirUrl, traerPublica, rutaLocal,
+  correr, exigir, texto, validarNegocio, palabras, precioTexto, precioDe, abrirChrome, exigirUrl, traerPublica, rutaLocal,
   leerArchivo, leerPrecio, mensajePedido, productosDelPost, numeroLegible,
 } from '../lib/comun.mjs';
 
@@ -338,13 +338,15 @@ const PRECIO_EN_TEXTO = /\$\s?\d[\d.,]*\d|\$\s?\d/g;
 function revisarTextoPost(neg, t, lleva, i) {
   const problemas = [];
   for (const p of lleva) {
-    const linea = new RegExp(`(?:^|[\\n•] ?)${escRe(p.nombre)}(?: \\([^)\\n]*\\))?(?::| a) ${escRe(precioTexto(p.precio))}(?![\\d]|[.,]\\d)`);
+    // r11 t5 falla 3: un precio «desde» se escribe «Tinte: desde $450», como lo arma posts (precioDe).
+    const linea = new RegExp(`(?:^|[\\n•] ?)${escRe(p.nombre)}(?: \\([^)\\n]*\\))?(?::| a) ${escRe(precioDe(p, false))}(?![\\d]|[.,]\\d)`);
     if (linea.test(t)) continue;
     const dice = t.match(new RegExp(`${escRe(p.nombre)}[^\\n$]*(\\$\\s?[\\d.,]*\\d)`));
-    problemas.push(dice ? `el texto de la publicación ${i + 1} dice «${p.nombre}» a ${dice[1]} y debe decir ${precioTexto(p.precio)}` : `el texto de la publicación ${i + 1} no trae «${p.nombre}» con su precio (${precioTexto(p.precio)})`);
+    problemas.push(dice ? `el texto de la publicación ${i + 1} dice «${p.nombre}» a ${dice[1]} y debe decir ${precioDe(p, false)}` : `el texto de la publicación ${i + 1} no trae «${p.nombre}» con su precio (${precioDe(p, false)})`);
   }
   let sinDatos = t;
-  for (const propio of [neg.eslogan, neg.descripcion]) if (propio) sinDatos = sinDatos.split(propio).join('');
+  // La descripción de un producto también es de la persona: la de un «desde» repite su precio («Desde $450, …»).
+  for (const propio of [neg.eslogan, neg.descripcion, ...lleva.map((p) => p.descripcion)]) if (propio) sinDatos = sinDatos.split(propio).join('');
   const precios = (sinDatos.match(PRECIO_EN_TEXTO) || []).length;
   if (!problemas.length && precios > lleva.length) problemas.push(`el texto de la publicación ${i + 1} trae ${precios - lleva.length} precio${precios - lleva.length === 1 ? '' : 's'} que no ${precios - lleva.length === 1 ? 'es' : 'son'} de tu ${palabras(neg).cosas === 'servicios' ? 'lista' : 'menú'}`);
   return problemas;

@@ -7,7 +7,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import QRCode from 'qrcode';
 import {
-  correr, exigir, texto, validarNegocio, esc, conChrome, palabras, rutaLocal, escribirArchivo, identidad, selloCss, formaSello, sello, papelPicado, numeroLegible, precioTexto, escHora,
+  correr, exigir, texto, validarNegocio, esc, conChrome, palabras, rutaLocal, escribirArchivo, identidad, selloCss, formaSello, sello, papelPicado, numeroLegible, precioDe, escHora,
 } from '../lib/comun.mjs';
 
 const PRECIOS_EN_CARTEL = 3;
@@ -55,7 +55,7 @@ ${n.eslogan ? `<p class="eslogan">${esc(n.eslogan)}</p>` : ''}
 <p class="llamado">${w.llamadoCartel}</p>
 <div class="qr">${svgQr}</div>
 <p class="url">${esc(corta)}</p>
-<ul class="precios">${lista.map((x) => `<li><span>${esc(x.nombre)}</span><i></i><b>${esc(precioTexto(x.precio))}</b></li>`).join('')}</ul>
+<ul class="precios">${lista.map((x) => `<li><span>${esc(x.nombre)}</span><i></i><b>${esc(precioDe(x))}</b></li>`).join('')}</ul>
 ${resto > 0 ? `<p class="mas">y ${resto} más en la página</p>` : ''}
 <div class="pie"><p class="wa">${sello('sello', n)}<span>WhatsApp <b>${esc(numeroLegible(n.whatsapp))}</b></span></p>${n.horario ? `<p class="horario">${escHora(n.horario)}</p>` : ''}</div>
 </div></body></html>`;

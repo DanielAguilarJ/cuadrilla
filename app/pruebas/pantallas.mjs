@@ -163,6 +163,21 @@ const PRUEBAS = {
     const v = await p.locator('#c-pruebas .precio-valor').allInnerTexts();
     return v.length === 6 && v.includes('$22.50') && !v.some((x) => x.trim().endsWith('.'));
   },
+  'r11 t5 falla 3: un precio «desde» sale «Desde $25» en la lista del comprobante, como en la página': async ({ abrir }) => {
+    const p = await abrir('#/e/listo', { init: () => {
+      const f0 = window.fetch;
+      window.fetch = async (u, o) => {
+        const r = await f0(u, o);
+        if (!/\/api\/encargos\/listo$/.test(String(u))) return r;
+        const e = await r.json();
+        // Como lo escribe comparar.py cuando la página dice el «desde» en la descripción.
+        e.entrega.comprobante.find((f) => /^Precio: /.test(f.prueba)).evidencia = 'El revisor leyó «desde $25» en tu foto, y tu página lo dice: «Desde $25, según el relleno.».';
+        return new Response(JSON.stringify(e), { status: r.status, headers: { 'content-type': 'application/json' } });
+      };
+    } });
+    const v = await p.locator('#c-pruebas .precio-valor').allInnerTexts();
+    return v.length === 6 && v[0] === 'Desde $25' && v.filter((x) => x === '$25').length === 3;
+  },
   'la foto se nombra solo si el encargo traía foto': async ({ abrir }) => {
     // Sin foto, el motor dice «tu mensaje» donde con foto dice «tu menú» (motor.py, _fuente).
     const sinFoto = () => {
@@ -739,6 +754,8 @@ const INVERSIONES = [
   ['al cambiar de pantalla el foco va al título', 'cuadrilla.js', 'if (h) h.focus({ preventScroll: true });', ''],
   ['con el plan, el subtítulo dice «Para <negocio>» y la ficha trae lo del plan', 'cuadrilla.js', "$('#fichaProductos').innerHTML = n.productos.map(", "$('#fichaProductos').innerHTML = [].map("],
   ['en el celular la ficha enseña 3 productos y un botón para verlos todos', 'cuadrilla.js', "$('#fichaProductos').classList.toggle('plegada');", ''],
+  ['r11 t5 falla 3: un precio «desde» sale «Desde $25» en la lista del comprobante, como en la página', 'cuadrilla.js',
+    "precio = desde ? 'Desde ' + desde[1] :", 'precio = desde ? desde[1] :'],
   ['una estética dice citas y servicios, con centavos', 'cuadrilla.js', "'$' + (Number.isInteger(p) ? p : p.toFixed(2))", "'$' + p"],
   ['sin «negocio» en la API no hay ficha ni nombre inventado', 'cuadrilla.js', 'const negocioDe = (e) => (e.negocio && e.negocio.nombre ? limpiarNegocio(e.negocio) : null);',
     "const negocioDe = (e) => limpiarNegocio(e.negocio || { nombre: 'Tu negocio', whatsapp: '520000000000' });"],

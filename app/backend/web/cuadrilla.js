@@ -458,7 +458,9 @@
   // Las pruebas de precio, una por producto, van dentro de «Tus productos están con su precio».
   function filaPrecio(f) {
     // Sin el punto que cierra la frase del núcleo: «Tú confirmaste $22.» da «$22» (como deska/app.js, precioDe).
-    const ok = f.resultado === 'ok', nombre = f.prueba.replace(/^(Precio|Producto): /, ''), precio = (String(f.evidencia).match(/\$\s?\d+(?:[.,]\d+)*/) || [''])[0];
+    // r11 t5 falla 3: «El revisor leyó «desde $450» en tu mensaje…» (comparar.py) da «Desde $450», como la página.
+    const ok = f.resultado === 'ok', nombre = f.prueba.replace(/^(Precio|Producto): /, ''), ev = String(f.evidencia),
+      desde = ev.match(/«desde (\$\s?\d+(?:[.,]\d+)*)»/), precio = desde ? 'Desde ' + desde[1] : (ev.match(/\$\s?\d+(?:[.,]\d+)*/) || [''])[0];
     return `<li data-resultado="${ok ? 'ok' : 'fallo'}"><svg class="i i-chico" aria-hidden="true"><use href="#i-${ok ? 'check' : 'x'}"/></svg>
       <span class="precio-nombre">${esc(nombre)}${ok ? '' : `<span class="precio-mal">${esc(f.evidencia)}</span>`}</span>${ok && precio ? `<span class="precio-valor">${esc(precio)}</span>` : ''}
       <span class="oculto">${ok ? 'bien' : 'no funciona'}</span></li>`;
