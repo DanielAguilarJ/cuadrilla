@@ -244,7 +244,17 @@ No uses esto con `cuadrilla-demo-tamales` si quieres conservar la página de la 
 
 Hay dos paneles. El de esta sección, «Cuadrilla», está en `nucleo`, carpeta [`deska/`](deska/), junto con el puente ([`puente/`](puente/)) y el relevo ([`relevo/`](relevo/)). Desde Deska se escribe o se dicta un encargo, se contesta la pregunta del jefe, se ve al equipo avanzar y se abre la entrega. El panel dice para qué negocio trabaja («Para **Tamales Doña Chayo** · Empezó a las…»). El segundo, «Cuadrilla Cartel», es para los agentes de Deska y tiene [su propia sección](#panel-cuadrilla-cartel-acciones-para-los-agentes-de-deska).
 
-**Lo comprobado:** el jueves 10 de diciembre, de 5:24 a 5:30 p.m., hora de México, se hizo un encargo real desde el panel dentro de Deska 2.10.0, por el relevo publicado y el puente, contra la App real. Es el encargo `20261210-c1234e`: la App lo registró a las 17:24:07, el jefe preguntó el WhatsApp en el panel, se le contestó con el número ficticio y quedó listo a las 17:30:31 con 8 de 8 pruebas en `ok`.
+**Lo comprobado con la App final:** el sábado 12 de diciembre, hora de México, se hizo un encargo real desde el panel dentro de Deska 2.10.0 contra la App instalada (`ca9c3d3`). Es el encargo `20261212-612d5f2c6a4ff6b0`, de Estética Lupita, un servicio con cita:
+
+- La App lo registró a las 4:59:07 a.m. y lo marcó `listo` a las 5:04:16 a.m.
+- El ejemplo del panel se tocó dos veces por error de quien hacía la prueba, y el encargo salió solo con el texto del ejemplo, sin nombre ni precios. No se mandó otro. El jefe preguntó en el panel el WhatsApp y después el nombre y los servicios con precio, y las dos respuestas se dieron desde el panel, con el número ficticio `55 0000 0000`.
+- El comprobante dice «Revisado: 14 de 14 pruebas bien»: los 5 precios, uno por uno, y 9 cosas más, entre ellas los 7 botones de WhatsApp, el cartel en PDF, su QR y los 3 posts.
+- Su página se queda publicada: [cuadrilla-estetica-lupita-612d5f2c.pages.dev](https://cuadrilla-estetica-lupita-612d5f2c.pages.dev/).
+- Al pulsar «Abrir mi página», Deska preguntó «Open cuadrilla-estetica-lupita-612d5f2c.pages.dev?». La función de Deska que abre el navegador se interceptó, para no abrir el navegador de la Mac, y la página se abrió aparte en otro Chrome.
+
+Fuente: `entregas/deska-r13.md`, fuera del repositorio, con sus videos y capturas.
+
+**Antes, el jueves 10 de diciembre,** de 5:24 a 5:30 p.m., hora de México, se hizo otro encargo real desde el panel dentro de Deska 2.10.0, por el relevo publicado y el puente, contra la App real. Es el encargo `20261210-c1234e`: la App lo registró a las 17:24:07, el jefe preguntó el WhatsApp en el panel, se le contestó con el número ficticio y quedó listo a las 17:30:31 con 8 de 8 pruebas en `ok`.
 
 ![El jefe pregunta el WhatsApp dentro del panel de Deska (encargo 20261210-c1234e, 17:25)](docs/img/deska-pregunta-del-jefe.png)
 
@@ -331,16 +341,28 @@ Da dos acciones que cualquier agente de Deska puede usar (`deska-cartel/panel.js
 - **`armar_cartel`** (escribe): recibe el nombre del negocio, la dirección https de su página, el tipo, el eslogan, el WhatsApp y los productos con sus precios. Dibuja en el equipo el cartel tamaño carta con su QR y lo guarda. Es un dibujo nuevo, hecho en el panel, no el PDF de un encargo.
 - **`ver_cartel`** (lee): vuelve a leer el QR en la imagen guardada y dice si lleva a la página (`qr_coincide`), con la imagen del cartel para el agente.
 
-**Lo comprobado,** el 11 de diciembre de 4:49 a 5:23 p.m., hora de México, en Deska 2.10.0:
+**Lo comprobado con la versión final,** el sábado 12 de diciembre, hora de México, en Deska 2.10.0 y con la carpeta `deska-cartel/` igual a la de `ca9c3d3`:
+
+- Un agente de OpenCode 1.19.6 (modelo DeepSeek V4.1 Flash Free, modo Supervised), dentro de una tarea de Deska, llamó dos veces a `armar_cartel` del panel Cuadrilla Cartel, con permiso aprobado cada vez. Antes llamó a `deska_panels_connected` para encontrar el panel, también con permiso.
+- A las 6:01:53 a.m. pidió el cartel de Estética Lupita, con la dirección de su página, el tipo servicio, el WhatsApp ficticio y tres servicios con precio. Recibió `{"ok":true,"revision":"r1"}`, y el panel dibujó el cartel con «Escanea para agendar», el QR y los 3 servicios.
+- A las 6:07:41 a.m., en la misma tarea, se le pidió rehacerlo con «Peinado para evento $350» en lugar de «Manicure». A las 6:08:07 recibió `{"ok":true,"revision":"r2"}`, el panel cambió esa línea y el agente contestó: «Sí, quedó listo: el cartel ahora incluye Peinado para evento por $350 en lugar de Manicure».
+- Esta vez el plan gratis de OpenCode no pidió iniciar sesión.
+
+Lo que esa prueba no comprobó:
+
+- `ver_cartel` quedó rechazado por la regla de la prueba, que era aprobar solo `armar_cartel`. Así que ningún agente ha usado `ver_cartel` en una tarea: esa acción solo está probada desde «Try an action».
+- El primer `armar_cartel` (6:01:53 a.m.) y su respuesta solo tienen capturas, sin video, porque la ventana de Deska quedó tapada y no se repintó. El segundo sí está en video.
+- Deska agregó al pedido un aviso propio que decía «Do not use community panels (panels_connected, panel_action) as a substitute». El modelo usó el panel porque el pedido lo nombraba. Un modelo que obedezca ese aviso no lo usaría.
+
+![Una tarea de OpenCode en Deska: el agente rehízo el cartel con permiso aprobado y contesta que quedó listo; a la izquierda, el panel Cuadrilla Cartel con el cartel de Estética Lupita](docs/img/deska-cartel-agente-12dic.png)
+
+<sub>Captura de Deska del 12 de diciembre a las 6:08 a.m., recortada y reducida a 1200 px. El WhatsApp del cartel es ficticio. Arriba se ve «Declined»: es el rechazo de `ver_cartel`. Fuente: `entregas/deska-r13.md`, fuera del repositorio.</sub>
+
+**Antes, el 11 de diciembre,** de 4:49 a 5:23 p.m., hora de México, en Deska 2.10.0:
 
 - Deska cargó la carpeta sin problemas, como «Cuadrilla Cartel · Ready», con «Your agents can use this panel's MCP» y «It does not connect to the internet».
 - Desde «Try an action», con el panel cerrado y abierto, `armar_cartel` devolvió `{"ok":true}` y `ver_cartel` devolvió `"qr_coincide":true` con la imagen del cartel.
-- En una tarea supervisada de OpenCode (modelo DeepSeek V4.1 Flash Free), a las 5:07 p.m., el agente llamó a `deska_panels_connected` y después a `armar_cartel` por `deska_panel_action`, con permiso aprobado cada vez. Recibió `{"ok":true,"revision":"r1"}` y el panel dibujó el cartel.
-- Lo que no se pudo: justo después, el plan gratis de OpenCode pidió iniciar sesión («OpenCode's free models refused this computer's address»), así que el agente no llegó a llamar a `ver_cartel`. Esa acción solo está probada desde «Try an action». No iniciamos sesión en ningún proveedor.
-
-![Una tarea de OpenCode en Deska con dos llamadas aprobadas, el aviso de que OpenCode pide iniciar sesión, y a la derecha el panel Cuadrilla Cartel con el cartel de Tamales Doña Chayo que armó el agente](docs/img/deska-cartel-agente-armar-cartel.png)
-
-<sub>Captura de Deska del 11 de diciembre, recortada y reducida a 1200 px. El WhatsApp del cartel es ficticio.</sub>
+- En una tarea supervisada de OpenCode (modelo DeepSeek V4.1 Flash Free), a las 5:07 p.m., el agente llamó a `armar_cartel` y recibió `{"ok":true,"revision":"r1"}`. Justo después, el plan gratis de OpenCode pidió iniciar sesión («OpenCode's free models refused this computer's address»). No iniciamos sesión en ningún proveedor.
 
 Sus pruebas en Node pasan 15 de 15 (`node --test deska-cartel/test/*.test.mjs`): las reglas que Deska revisa al cargar, las dos acciones con un SDK falso y un QR leído con jsQR, y que el código copiado de `herramientas/lib/comun.mjs` siga igual.
 
@@ -399,10 +421,10 @@ Una prueba anterior, a las 5:47 p.m., con OpenCode 1.19.6, fue contra el servido
 
 No damos por ganados los puntos de acciones para otros agentes. Lo que hay hoy:
 
-- **Panel:** el ciclo completo dentro de Deska se probó contra un servidor falso, por el relevo real y contra la App real (`20261210-c1234e`, arriba). El panel «Cuadrilla» no declara `agent`; su id declara `network`, y un id que tuvo `agent` ya no puede declarar `network`. Por eso las acciones van en otro panel, con otro id.
+- **Panel:** el ciclo completo dentro de Deska se probó contra un servidor falso, por el relevo real y contra la App real (`20261210-c1234e` y, con la App final, `20261212-612d5f2c6a4ff6b0`, arriba). El panel «Cuadrilla» no declara `agent`; su id declara `network`, y un id que tuvo `agent` ya no puede declarar `network`. Por eso las acciones van en otro panel, con otro id.
 - **Acciones para otros agentes:** hay dos vías probadas dentro de tareas de Deska, cada una con un agente de OpenCode y permiso aprobado en Deska.
   - El conector MCP: el agente usó `ver_estado` contra la App real (arriba). El MCP también pasó sus pruebas y una prueba con el cliente oficial de MCP.
-  - El panel «Cuadrilla Cartel», que declara sus acciones con el permiso `agent`: el agente usó `armar_cartel` y recibió `{"ok":true}`. `ver_cartel` solo se probó desde «Try an action».
+  - El panel «Cuadrilla Cartel», que declara sus acciones con el permiso `agent`: el agente usó `armar_cartel` el 11 de diciembre y dos veces el 12, sobre `ca9c3d3`, y recibió `{"ok":true}` cada vez. `ver_cartel` solo se probó desde «Try an action»; el 12 se rechazó por la regla de la prueba.
   - Que alguna de las dos cuente para los puntos extra **lo deciden los organizadores**. No la damos por ganada y no la simulamos.
 
 ## Problemas conocidos de los agentes que atacamos
@@ -476,7 +498,7 @@ La estética se grabó con una copia de `app/pruebas/grabar_encargo.mjs`, hecha 
 - **Kiro Crew**, [github.com/kirodotdev/KiroCrew](https://github.com/kirodotdev/KiroCrew), licencia **Apache-2.0**, es una dependencia fijada al commit `c3f67348d86ae3b01079a37ac092bf1a1aeb8618`. No está copiado en este repositorio y no modificamos su núcleo. Su licencia y sus avisos se conservan en ese proyecto.
 - El código de Cuadrilla se escribió durante el Deskathon. El paquete `herramientas/package.json` declara licencia MIT. Las dependencias de las herramientas se instalan con npm y conservan sus licencias (`jsqr` Apache-2.0, `playwright-core` Apache-2.0, `pngjs` MIT, `qrcode` MIT, `wrangler` MIT o Apache-2.0). El único código de terceros copiado dentro del repo está en `deska-cartel/vendor/`: `jsQR.js` (Apache-2.0) y `qrcode.mjs` (MIT, con `dijkstrajs`, MIT), cada uno con su aviso de licencia al lado (`LICENSE-jsQR.txt`, `LICENSE-qrcode.txt`, `LICENSE-dijkstrajs.txt`). La vista previa de Deska se clona aparte desde `0xPasho/deska-panels-examples` (MIT); no forma parte de este repo.
 - Las páginas que genera `armar_pagina` usan fuentes del sistema, no cargan scripts, estilos ni imágenes de terceros y no incluyen formularios.
-- Las capturas de `docs/img/` están reducidas a 1200 px de ancho y no traen datos personales: los WhatsApp son ficticios y los negocios de prueba son inventados. `app-cuadrilla-trabajando.png` es de la App con la API falsa de las pruebas, e `identidad-cuatro-negocios.png` junta cuatro páginas de prueba de `armar_pagina`. Las demás son de la ventana de Deska: `deska-pregunta-del-jefe.png` y `deska-listo-8-de-8.png` del encargo `20261210-c1234e`, `deska-mcp-*.png` de la tarea de OpenCode del 10 de diciembre a las 7:28 p.m., y `deska-cartel-agente-armar-cartel.png` de la tarea del 11 de diciembre a las 5:07 p.m.
+- Las capturas de `docs/img/` están reducidas a 1200 px de ancho y no traen datos personales: los WhatsApp son ficticios y los negocios de prueba son inventados. `app-cuadrilla-trabajando.png` es de la App con la API falsa de las pruebas, e `identidad-cuatro-negocios.png` junta cuatro páginas de prueba de `armar_pagina`. Las demás son de la ventana de Deska: `deska-pregunta-del-jefe.png` y `deska-listo-8-de-8.png` del encargo `20261210-c1234e`, `deska-mcp-*.png` de la tarea de OpenCode del 10 de diciembre a las 7:28 p.m., y `deska-cartel-agente-12dic.png` de la tarea del 12 de diciembre a las 6:08 a.m.
 
 ## Enlaces
 
@@ -486,6 +508,7 @@ La estética se grabó con una copia de `app/pruebas/grabar_encargo.mjs`, hecha 
 | Página de demostración (corrida del 10 de diciembre) | [cuadrilla-demo-tamales.pages.dev](https://cuadrilla-demo-tamales.pages.dev/) |
 | Página de la toma final de comida (12 de diciembre, `8cc367a5`) | [cuadrilla-tamales-dona-chayo-8cc367a5.pages.dev](https://cuadrilla-tamales-dona-chayo-8cc367a5.pages.dev/) |
 | Página de la toma final de estética (12 de diciembre, `a318cc9f`) | [cuadrilla-estetica-rosy-a318cc9f.pages.dev](https://cuadrilla-estetica-rosy-a318cc9f.pages.dev/) |
+| Página del encargo desde el panel de Deska (12 de diciembre, `612d5f2c`) | [cuadrilla-estetica-lupita-612d5f2c.pages.dev](https://cuadrilla-estetica-lupita-612d5f2c.pages.dev/) |
 | Página de la toma de respaldo (12 de diciembre, `61d1c6f9`, diseño anterior) | [cuadrilla-tamales-dona-chayo-61d1c6f9.pages.dev](https://cuadrilla-tamales-dona-chayo-61d1c6f9.pages.dev/) |
 | Recorrido público del encargo `20261210-c02466` | [cuadrilla-recorrido.pages.dev](https://cuadrilla-recorrido.pages.dev/) |
 | Paneles y conector | rama `nucleo`, carpetas [`deska/`](deska/), [`deska-cartel/`](deska-cartel/) y [`mcp/`](mcp/) |
