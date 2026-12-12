@@ -2,7 +2,7 @@
 
 ![La cuadrilla de madera en su mesa de trabajo, con el letrero «Tamales Doña Chayo»: Chuy, el jefe; Lupe con la página; Toño con el cartel; Rosa con los posts, y Don Beto, el revisor. Cada pieza tiene el sello «Revisado». Al llegar el «¡Listo!», Chuy alza los brazos y cae papel picado.](docs/img/cuadrilla-grande.gif)
 
-<sub>Repetición del rastro real del encargo de las 4:46 a.m. del 12 de diciembre, el de Tamales Doña Chayo. Las acciones van en el orden real; la velocidad no es la real, y es una animación del módulo de las figuras, no una grabación en vivo.</sub>
+<sub>Es el final de una repetición del rastro real del encargo de las 4:46 a.m. del 12 de diciembre, el de Tamales Doña Chayo: el «¡Listo!» con las tres piezas selladas. Es una animación del módulo de las figuras, no una grabación en vivo.</sub>
 
 > Pides algo para tu negocio con tus palabras, escritas o dictadas, o mandas una foto de tu menú, y una cuadrilla de agentes te lo entrega terminado.
 >
@@ -12,7 +12,7 @@
 
 ## Para el jurado, en un minuto
 
-- **Video de 2 minutos:** **pendiente**. Cuando esté subido, su enlace va aquí y en [Enlaces](#enlaces).
+- **Video (1 min 45 s):** **pendiente**. **La corrida de los tamales sin cortes, con reloj:** **pendiente**.
 - **Dos páginas que hizo Cuadrilla el 12 de diciembre,** con WhatsApp ficticio: los tamales, desde la foto del menú, en [cuadrilla-tamales-dona-chayo-8cc367a5.pages.dev](https://cuadrilla-tamales-dona-chayo-8cc367a5.pages.dev/), y Estética Lupita, pedida desde el panel dentro de Deska, en [cuadrilla-estetica-lupita-612d5f2c.pages.dev](https://cuadrilla-estetica-lupita-612d5f2c.pages.dev/).
 - **Dónde sale cada cosa en el video:** el resultado, del segundo 0 al 9 y del 65 al 72; la cuadrilla de madera en grande, del 9 al 18, y la hoja «Tu cuadrilla», del 18 al 24; el jefe que reparte el trabajo, del 36 al 44; el revisor y su evidencia, del 44 al 65; el panel dentro de Deska, del 72 al 81; otro agente que usa la acción `armar_cartel` del panel Cuadrilla Cartel, del 81 al 89; cómo funciona por dentro, del 89 al 97.
 - **Acciones para otros agentes:** [Qué hay de los puntos extra](#qué-hay-de-los-puntos-extra). Los puntos los deciden los organizadores.
@@ -23,11 +23,15 @@
 Mientras trabaja, la App enseña a la cuadrilla como figuras de madera que hacen cada parte del encargo frente a la persona: Chuy dirige, Lupe hace la página, Toño el cartel y Rosa los posts.
 Don Beto es el revisor: revisa cada pieza con su lupa y le pone su sello de «Revisado», o «No pasa» si la devuelve.
 
-**La persona solo manda su encargo, y la cuadrilla hace todo lo demás.** Escribe o dicta lo que necesita, o manda la foto de su menú, da su WhatsApp (sirve con +52 o sin él) y contesta si la cuadrilla le pregunta algo. No programa ni configura nada: tampoco elige los colores, las letras ni el diseño de su página, porque la cuadrilla le da a cada negocio su propia identidad. Si quiere, en la hoja «Tu cuadrilla» de la App cambia el nombre, el color y el sombrero de su jefe, pero no hace falta. Al final abre su página, su cartel y sus posts. Lo que hoy sí le toca, porque Cuadrilla no lo hace por ella: imprimir el cartel y subir los posts a sus redes, con un botón «Compartir» en cada post. Y alguien tiene que haberle instalado Cuadrilla antes: la App corre en la Mac de quien la instala, o se usa desde el panel de Deska, que se conecta una vez con un código de ocho letras de esa Mac. No hay todavía una dirección pública donde cualquiera pueda hacer un encargo. La instalación está aparte, en [Para quien instala Cuadrilla](#para-quien-instala-cuadrilla).
+**La persona solo manda su encargo, y la cuadrilla hace todo lo demás.**
+
+- **Lo que hace la persona:** escribe o dicta lo que necesita, o manda la foto de su menú. Da su WhatsApp (sirve con +52 o sin él) y contesta si la cuadrilla le pregunta algo. Al final abre su página, su cartel y sus posts. Lo que hoy sí le toca, porque Cuadrilla no lo hace por ella, es imprimir el cartel y subir los posts a sus redes, con un botón «Compartir» en cada post.
+- **Lo que no tiene que hacer, y lo opcional:** no programa ni configura nada. Tampoco elige los colores, las letras ni el diseño de su página, porque la cuadrilla le da a cada negocio su propia identidad. Si quiere, en la hoja «Tu cuadrilla» de la App cambia el nombre, el color y el sombrero de su jefe, pero no hace falta.
+- **Quién instala Cuadrilla:** alguien tiene que habérsela instalado antes. La App corre en la Mac de quien la instala, o se usa desde el panel de Deska, que se conecta una vez con un código de ocho letras de esa Mac. No hay todavía una dirección pública donde cualquiera pueda hacer un encargo. La instalación está aparte, en [Para quien instala Cuadrilla](#para-quien-instala-cuadrilla).
 
 <sub>Captura de la pantalla de la App del 11 de diciembre, tomada contra la API falsa de las pruebas, con un WhatsApp ficticio. La corrida real del 10 de diciembre es de antes de las figuras; las tomas finales del 12 de diciembre ya las tienen.</sub>
 
-Estado: Deskathon, 12 de diciembre de 2026. La rama de integración y por defecto es `nucleo`, y ya trae todo: la App, las herramientas, los dos paneles de Deska, el puente, el relevo y el conector MCP. El ejemplo que usamos es «quiero vender mis tamales en línea». Las tomas finales se grabaron con la versión de la App instalada el 12 de diciembre a las 4:44 a.m. Después de esa versión, en `nucleo` solo cambiaron `puente/`, el panel Cuadrilla Cartel (su acción `ver_cartel` ahora también da en texto cada producto con su precio), este README y sus imágenes. Los commits y las horas exactas de esta parte del README están en [Notas](#notas).
+Las tomas finales son del 12 de diciembre, con la App instalada a las 4:44 a.m. Qué versión es y qué cambió después está en [Notas](#notas).
 
 ## Qué entrega
 
@@ -549,7 +553,8 @@ Detalles de cómo se hicieron algunas pruebas. No cambian los resultados de arri
 Lo que la parte de arriba del README, hasta «Cómo funciona por dentro», dice sin commits, rutas ni segundos. Va en el orden de esas secciones.
 
 - **Captura de arriba:** tomada con `app/pruebas/capturar_pantallas.mjs` contra `app/pruebas/api_falsa.mjs`. La corrida del 10 de diciembre es `c02466`. Las figuras están en `app/backend/web/personaje/`.
-- **Estado:** la App de las tomas finales corre `ca9c3d3` (`ca9c3d38c34f98577f77b75b9cdfa1ebf42d6e66`), instalado el 12 de diciembre a las 4:44:57 a.m. Esa hora es el arranque que da `/salud`. El cambio de `ver_cartel` es `effd583`, del 12 de diciembre a las 9:18:10 a.m., en `deska-cartel/acciones.mjs` y `deska-cartel/panel.json`.
+- **Estado** (el párrafo que estaba arriba, tal cual): «Deskathon, 12 de diciembre de 2026. La rama de integración y por defecto es `nucleo`, y ya trae todo: la App, las herramientas, los dos paneles de Deska, el puente, el relevo y el conector MCP. El ejemplo que usamos es «quiero vender mis tamales en línea». Las tomas finales se grabaron con la versión de la App instalada el 12 de diciembre a las 4:44 a.m. Después de esa versión, en `nucleo` solo cambiaron `puente/`, el panel Cuadrilla Cartel (su acción `ver_cartel` ahora también da en texto cada producto con su precio), este README y sus imágenes.»
+- **La versión de la App:** la App de las tomas finales corre `ca9c3d3` (`ca9c3d38c34f98577f77b75b9cdfa1ebf42d6e66`), instalado el 12 de diciembre a las 4:44:57 a.m. Esa hora es el arranque que da `/salud`. El cambio de `ver_cartel` es `effd583`, del 12 de diciembre a las 9:18:10 a.m., en `deska-cartel/acciones.mjs` y `deska-cartel/panel.json`.
 - **Qué entrega:**
   - El botón «Compartir» de cada post: `bab36db`; `app/backend/web/cuadrilla.js:792`, `:842`.
   - Tomas finales, las dos sobre `ca9c3d3`: los tamales son `20261212-8cc367a500dd65b4`, de 4:46:21 a 4:48:23 a.m., y la estética es `20261212-a318cc9fbac8c4b2`, de 4:49:50 a 4:52:11 a.m.
