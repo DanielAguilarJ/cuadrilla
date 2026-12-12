@@ -1178,8 +1178,9 @@ class Motor:
             e["relectura"] = {"cuando": ahora(), "clave": clave, "nombre": nombre, "productos": productos}
         await self.almacen.cambiar(eid, fn)
         legibles = sum(1 for p in productos if p["precio"] is not None)
+        # r11: «foto» le dice al personaje si releyó tu menú o tu mensaje (guion.js, leer_menu).
         return {"ok": True, "productos": len(productos),
-                "_rastro": {"productos": len(productos), "con_precio": legibles}}
+                "_rastro": {"productos": len(productos), "con_precio": legibles, "foto": bool(e.get("foto"))}}
 
     async def _h_comprobar(self, eid: str, a: dict[str, Any]) -> dict[str, Any]:
         e = self._requiere(eid, ("revisando",))

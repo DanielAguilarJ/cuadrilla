@@ -109,6 +109,14 @@ class PruebasRelectura(unittest.TestCase):
             self.assertNotIn(del_jefe, sin_azar)
         self.assertIn(str(motor.almacen.carpeta(eid).resolve() / "foto.png"), relectura["prompt"])
 
+    def test_el_rastro_de_la_relectura_dice_si_habia_foto(self):
+        # r11: con esto el personaje dice «tu menú» o «tu mensaje» (app/backend/web/personaje/guion.js, leer_menu).
+        lectura = [{"nombre": "Tamal verde de pollo", "precio": 25}, {"nombre": "Tamal de dulce", "precio": 99}]
+        for foto in (True, False):
+            motor, eid, _, _ = en_revision(lectura, foto=foto)
+            fila = next(f for f in motor.almacen.obtener(eid)["rastro"] if f["herramienta"] == "cuadrilla_guardar_lectura")
+            self.assertEqual(json.loads(fila["salida"]), {"productos": 2, "con_precio": 2, "foto": foto})
+
     def test_precio_distinto_se_le_pregunta_a_la_persona_y_se_rehace_todo(self):
         motor, eid, _, herr = en_revision([{"nombre": "Tamal verde de pollo", "precio": 25},
                                            {"nombre": "Tamal de dulce", "precio": 22}])

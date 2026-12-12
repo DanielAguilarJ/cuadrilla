@@ -272,7 +272,11 @@ Guion.prototype.desdeHerramienta = function (h, comps) {
     }
     case 'guardar_lectura': {
       const n = dato(h.salida, 'productos');
-      return this.accion('leer_menu', 'h:' + h.n, ['revisor'], `Don Beto vuelve a leer tu menú con su lupa${Number.isFinite(n) ? ` (${n} productos)` : ''} para comparar los precios.`, {});
+      // r11: sin foto no hay menú que releer. El motor dice en el rastro si el encargo traía foto («foto», como
+      // _fuente en motor.py); un rastro de antes no lo dice, y entonces se adivina por el texto, como en leer_foto.
+      const foto = dato(h.salida, 'foto');
+      const fuente = !(typeof foto === 'boolean' ? foto : this.conFoto) ? 'tu mensaje' : this.tipo === 'servicio' ? 'tu lista de precios' : 'tu menú';
+      return this.accion('leer_menu', 'h:' + h.n, ['revisor'], `Don Beto vuelve a leer ${fuente} con su lupa${Number.isFinite(n) ? ` (${n} ${this.tipo === 'servicio' ? 'servicios' : 'productos'})` : ''} para comparar los precios.`, {});
     }
     case 'comprobar': {
       const piezas = this.piezasDelEncargo();

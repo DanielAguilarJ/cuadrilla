@@ -252,6 +252,25 @@ test('punto 3: «listo» y el sello solo llevan las piezas del plan', () => {
   assert.deepEqual(acc.find((a) => a.tipo === 'listo').datos.piezas, ['pagina']);
 });
 
+test('r11: Don Beto vuelve a leer «tu menú» solo si el encargo traía foto', () => {
+  const leer = (texto, tipo, salida) => {
+    const g = nuevo();
+    const h = { n: 1, rol: 'revisor', tarea: 'revisor', herramienta: 'cuadrilla_guardar_lectura', inicio: '2026-12-12T10:50:01Z', fin: '2026-12-12T10:50:02Z', resultado: 'ok', salida };
+    const acc = g.recibir({ encargo: { id: 'm', estado: 'recibido', texto, tipo, tareas: [] }, rastro: { id: 'm', herramientas: [], historial: [] } })
+      .concat(g.recibir({ encargo: { id: 'm', estado: 'revisando', texto, tipo, tareas: [] }, rastro: { id: 'm', herramientas: [h], historial: [] } }));
+    return acc.find((a) => a.tipo === 'leer_menu').texto;
+  };
+  // La estética de r11 (t5), escrita y sin foto: el motor pone «foto»: false en el rastro.
+  assert.equal(leer('Tengo una estética. Corte de dama $150, tinte desde $450, uñas acrílicas $300 y planchado $200.', 'servicio', '{"productos": 4, "con_precio": 4, "foto": false}'),
+    'Don Beto vuelve a leer tu mensaje con su lupa (4 servicios) para comparar los precios.');
+  assert.equal(leer('Tamales Doña Chayo', 'comida', '{"productos": 6, "con_precio": 6, "foto": true}'),
+    'Don Beto vuelve a leer tu menú con su lupa (6 productos) para comparar los precios.');
+  assert.match(leer('Estética Rosy', 'servicio', '{"productos": 4, "con_precio": 4, "foto": true}'), /vuelve a leer tu lista de precios con su lupa \(4 servicios\)/);
+  // Un rastro de antes de este cambio, sin «foto»: se adivina por el texto, como «lee tu encargo y la foto de tu menú».
+  assert.match(leer('Te mando la foto de mi menú', 'comida', '{"productos": 6, "con_precio": 6}'), /vuelve a leer tu menú/);
+  assert.match(leer('Vendo tamales verdes a $25', 'comida', '{"productos": 1, "con_precio": 1}'), /vuelve a leer tu mensaje/);
+});
+
 test('punto 7: el fallo dice el motivo real, y sin cuota es una pausa', () => {
   const g = nuevo();
   g.recibir({ encargo: { id: 'f', estado: 'planeando', tareas: [] } });
